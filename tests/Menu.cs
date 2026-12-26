@@ -44,16 +44,23 @@ namespace Traduz {
        menu.ShowImageMargin=false;
        int mudancas=0;bool ingles=false;
        var sel=Visual.Seletor(false,v=>{ingles=v;mudancas++;});
-       foreach(string s in new[]{"Traduz","","Outros idiomas\tPortuguês","-","Pronto para traduzir","Aviso","-"}){
-         if(menu.Items.Count==1)menu.Items.Add(sel);
-         else if(s=="-")menu.Items.Add(new ToolStripSeparator());else menu.Items.Add(s).Enabled=false;
-       }
-       menu.Items[5].Visible=false;
-       menu.Items.Add("Pausar",null,(s,e)=>hit++);
-       menu.Items.Add("Reconectar ao ChatGPT");
+       var titulo=menu.Items.Add("Traduz · "+Tecla.Padrao);titulo.Name="Titulo";titulo.Tag="GPT-6.2 Sol · Baixo";
+       var estado=menu.Items.Add("Pronto para traduzir");estado.Name="Estado";estado.Enabled=false;
+       var notice=menu.Items.Add("Aviso");notice.Name="Aviso";notice.Enabled=false;notice.Visible=false;
+       var reconectar=menu.Items.Add("Reconectar ao ChatGPT");reconectar.Name="Reconectar";reconectar.Visible=false;
+       menu.Items.Add(sel);
+       menu.Items.Add("Última tradução");
+       menu.Items.Add("Histórico temporário");
+       menu.Items.Add(new ToolStripSeparator());
+       menu.Items.Add("Preferências").Tag="Profissional";
+       menu.Items.Add("Conta ChatGPT");
+       menu.Items.Add("Praticar atalho");
+       menu.Items.Add("Diagnóstico");
+       menu.Items.Add(new ToolStripSeparator());
+       menu.Items.Add("Pausar "+Tecla.Padrao,null,(s,e)=>hit++);
        menu.Items.Add("Sair");
-       menu.Items[8].Visible=false;
        Visual.Menu(menu);
+       titulo.Enabled=true;
        foreach(var btn in new[]{MouseButtons.Left,MouseButtons.Right}){
          Click(b,btn,p); OK(menu.Visible && a.Contains(menu.Bounds),btn+" abriu");
          // Desativação enviada ao nosso próprio HWND no desktop descartável.
@@ -67,14 +74,32 @@ namespace Traduz {
        Click(b,MouseButtons.Middle,p);OK(!menu.Visible,"botão do meio");
        Click(b,MouseButtons.Left,new Point(a.Left+6,a.Top+2));OK(a.Contains(menu.Bounds),"canto superior");
        OK(!menu.Bounds.Contains(new Point(a.Left+6,a.Top+2)),"o menu não cobre o ponto do clique");
-       menu.Items[5].Text="Não consegui confirmar a seleção. Selecione o trecho antes de tentar outra vez.";
-       menu.Items[5].Visible=true;Visual.Reajustar(menu);b.Ajustar();Pump();
-       OK(menu.Visible && a.Contains(menu.Bounds) && menu.Items[5].Height>23,"aviso longo sem cortar");
+       notice.Text="Não consegui confirmar a seleção. Selecione o trecho antes de tentar outra vez.";
+       notice.Visible=true;Visual.Reajustar(menu);b.Ajustar();Pump();
+       OK(menu.Visible && a.Contains(menu.Bounds) && notice.Height>23,"aviso longo sem cortar");
        var grupo=((ToolStripControlHost)sel).Control;
        var en=(RadioButton)grupo.Controls[1];var es=(RadioButton)grupo.Controls[0];
+       OK(grupo.ClientRectangle.Contains(en.Bounds)&&grupo.ClientRectangle.Contains(es.Bounds)&&
+          !en.Bounds.IntersectsWith(es.Bounds)&&grupo.AccessibleDescription.Contains("português"),"idiomas alinhados e direção informada");
        en.PerformClick();Pump();OK(ingles&&en.Checked&&!es.Checked&&menu.Visible,"escolher inglês no menu");
        es.PerformClick();Pump();OK(!ingles&&!en.Checked&&es.Checked&&menu.Visible,"voltar ao espanhol");
        Visual.DefinirIdioma(sel,true);OK(mudancas==2&&en.Checked,"restaurar sem regravar");
+       var seta=Message.Create(grupo.Handle,0x100,(IntPtr)Keys.Left,IntPtr.Zero);
+       OK(grupo.PreProcessMessage(ref seta)&&es.Checked&&mudancas==3&&menu.Visible,
+          "seta escolhe o idioma sem fechar o menu");
+       titulo.Text="Traduz · Ctrl + Alt + Shift + Num 7";titulo.Tag="GPT-6.3 Astra · Extra alto";
+       reconectar.Visible=true;
+       estado.Text="Ctrl + Alt + Shift + Num 7 em uso por outro aplicativo";
+       menu.Items.Insert(10,new ToolStripMenuItem("Limite atingido · Gerenciar uso"));
+       var baixa=new Size(1024,480);
+       foreach(bool claro in new[]{true,false}){
+         ((Visual.Tray)menu.Renderer).Ajustar(menu,2f,baixa,new Visual.Theme(claro));
+         b.Ajustar();Pump();
+         var sair=menu.Items[menu.Items.Count-1];
+         OK(menu.Height<=baixa.Height&&sair.Bounds.Bottom<=menu.ClientSize.Height&&sair.Visible&&
+            grupo.ClientRectangle.Contains(es.Bounds)&&grupo.ClientRectangle.Contains(en.Bounds),
+            "menu com avisos cabe em tela baixa no tema "+(claro?"claro":"escuro"));
+       }
        b.Fechar();OK(hit==0,"fechar sem acionar itens");
        OK(TraduzApp.Estado(true,false,false,false,false,true,null)=="Atalho pausado","pausado");
        OK(TraduzApp.Estado(false,true,false,false,false,true,null).Contains("em uso"),"conflito");
@@ -204,7 +229,7 @@ namespace Traduz {
          var antes=ler.Conteudo;
          ler.Recolher();ler.Recolher();ler.Focar();
          OK(ler.Visible&&!ler.Recolhida&&ler.ActiveControl==caixa&&caixa.Focused&&ler.Conteudo==antes,
-            "o atalho retoma e dá foco à mesma versão");
+            "o foco retoma a mesma versão");
          Botao(ler,"Inicial").PerformClick();
          OK(ler.Conteudo=="Hola","a inicial permanece acessível ao comparar a última alternativa");
          ler.Recolher();ler.Mostrar(lista,true,false);
@@ -223,7 +248,7 @@ namespace Traduz {
               Botao(ler,"Copiar tradução").Enabled&&Botao(ler,"Copiar original").Enabled,
               "inserção parcial permite recuperar ambos os textos na versão "+i);
            foreach(Control c in ler.Controls)
-             if(c is Button&&c.Visible&&(c.Text=="Colar"||c.Text=="Ajustar"||c.Text=="Conferir em português"))
+             if(c is Button&&c.Visible&&(c.Text=="Colar"||c.Text=="Ajustes"||c.Text=="Corrigir original"||c.Text=="Conferir em português"))
                throw new Exception("Ação indevida na recuperação: "+c.Text);
          }
          ler.Limpar();

@@ -12,6 +12,6 @@
 | Pedido demorando | Clique em **Cancelar** ou pressione Esc. Se a escrita já começou, confira o campo antes de tentar de novo. |
 | Conexão interrompida | Mantenha o trecho selecionado e clique em **Tentar de novo**. A ação pode consumir cota. Se você já mudou o texto, use o atalho em uma nova seleção. |
 | Inserção incompleta | O painel oferece o original e o resultado. Confira qual parte entrou antes de copiar o texto desejado. |
-| Ctrl + Alt + F6 indisponível | Use **Última tradução** na bandeja. O atalho de foco só é reservado com o painel visível. |
+| Preciso de Insert no editor ou no leitor de tela | Clique na tecla no alto do menu e grave outra combinação, como **Ctrl + Shift + E**. |
 
 Para relatar um problema, use a aba **Issues** do repositório do Traduz mantido por **Tuunelis**. Informe versão do Windows, versão do Traduz, aplicativo de origem, comportamento observado e passos com uma frase inventada. Evite conteúdo de trabalho, e-mails, códigos de login, links de retorno, capturas reais e arquivos da sessão. Para problemas de segurança, consulte a política SECURITY.md do repositório.

@@ -38,7 +38,7 @@ namespace Traduz {
         if(c is Label)((Label)c).UseMnemonic=false;
         Controls.Add(c);
       };
-      por(titulo,24,19,343,37);por(passo,372,19,84,30);
+      por(titulo,24,19,343,35);por(passo,372,21,84,23);
       por(instrucao,24,59,430,47);
       por(tipo,24,112,430,25);
       trecho.Multiline=true;trecho.ReadOnly=true;trecho.BorderStyle=BorderStyle.None;
@@ -72,6 +72,12 @@ namespace Traduz {
     protected override void OnPaint(PaintEventArgs e){
       base.OnPaint(e);
       e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+      using(var feito=new SolidBrush(tema.mint))
+      using(var restante=new SolidBrush(tema.edge)){
+        for(int i=0;i<2;i++)
+          using(var parte=Visual.Round((390+35*i)*escala,45*escala,31*escala,4*escala,2*escala))
+            e.Graphics.FillPath(i==0||etapa>=2?feito:restante,parte);
+      }
       using(var p=Visual.Round(24*escala,137*escala,432*escala,52*escala,8*escala))
       using(var fundo=new SolidBrush(tema.hover))
       using(var borda=new Pen(tema.edge,escala)){
@@ -86,7 +92,7 @@ namespace Traduz {
       bool recebida=etapa>=2,traduzido=etapa%2==1;
       titulo.Text=recebida?"Leia uma mensagem":"Traduza um rascunho";
       passo.Text=recebida?"2 de 2":"1 de 2";
-      tipo.Text=recebida?"Mensagem recebida":"Seu rascunho";
+      tipo.Text=recebida?"Mensagem em espanhol":traduzido?(ingles?"Inglês":"Espanhol"):"Rascunho em português";
       string entrada=recebida?"¿Puedes revisar la propuesta hoy?":"Podemos conversar amanhã?";
       string saida=recebida?"Você pode revisar a proposta hoje?":
         ingles?"Can we talk tomorrow?":"¿Podemos hablar mañana?";
@@ -94,9 +100,10 @@ namespace Traduz {
       instrucao.Text=traduzido?(recebida?"A mensagem continua intacta. A tradução aparece separada.":"O trecho mudou no próprio campo. Revise antes de enviar."):
         tecla==null?"O atalho está pausado ou ocupado. Use o botão para praticar.":"A frase já está selecionada. Pressione "+tecla+".";
       estado.Text=traduzido&&recebida?saida:traduzido?"O Traduz não envia mensagens. Experimente agora o modo de leitura.":
-        "Esta simulação não usa seu plano. Em outros aplicativos, selecione apenas o trecho que quer traduzir.";
+        "Esta simulação funciona no computador e não consome sua cota.";
       estado.ForeColor=traduzido&&recebida?tema.mint:tema.sub;
       estado.Font=traduzido&&recebida?fontes[3]:fontes[0];
+      Invalidate();
       proximo.Text=etapa==3?"Concluir":etapa==1?"Testar mensagem":"Simular tradução";
       sair.Text=etapa==0?"Fechar":"Voltar";
       trecho.AccessibleDescription=instrucao.Text;

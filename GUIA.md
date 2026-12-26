@@ -8,31 +8,26 @@ O Traduz funciona na bandeja do Windows x64, perto do relógio. Requer .NET Fram
 2. Clique em **Continuar com ChatGPT** e autorize no navegador. Revise a conta e o plano. Você pode consumir franquia ou créditos. Consulte **Gerenciar uso**.
 3. Experimente a simulação inicial ou abra **Praticar atalho** no menu perto do relógio. Ela usa frases prontas e não consome cota. **Voltar** permite repetir e **Esc** sai a qualquer momento.
 4. Escolha espanhol ou inglês no menu. Para trocar a combinação, clique no atalho no topo do menu, pressione a nova combinação e salve. Se outra cópia já estiver aberta, use o ícone dessa cópia.
-5. Selecione uma frase fictícia como “Dá para mudar a reunião para sexta?” e aperte **Alt + E**. Solte as teclas e mantenha a seleção até o resultado. Revise antes de enviar.
+5. Selecione uma frase fictícia como “Dá para mudar a reunião para sexta?” e aperte **Insert** ou seu atalho personalizado. Solte a tecla e mantenha a seleção até o resultado. Revise antes de enviar.
 
 O texto em português vai para o idioma escolhido. Os demais idiomas vão para português brasileiro. Uma palavra isolada ou uma frase multilíngue pode ser ambígua.
 
 - **Rascunho** · Em campo editável confirmado, o app tenta substituir apenas a seleção, uma única vez. A entrada automática é limitada a uma linha de até 512 unidades UTF-16, tanto no original quanto no resultado. Certos caracteres ocupam duas unidades.
 - **Leitura** · Mensagens recebidas, trechos com várias linhas e destinos incertos vão para o painel, desde que a seleção esteja confirmada. O máximo da entrada normal é 6.000 unidades UTF-16. Se o aplicativo não expõe o trecho à acessibilidade do Windows, o Traduz interrompe a operação.
-- **Revisão** · Use **Ajustar** ou **Última tradução** para rever versões. Escolha Natural, Profissional, Informal, Direto ou Outra versão. O tom inicial já aparece na primeira versão. As mudanças aparecem destacadas em textos curtos. Clique em **Copiar** para usar a escolhida. Os ajustes preservam seu rascunho.
+- **Revisão** · Use **Ajustar** no aviso ou **Última tradução** na bandeja. No painel, abra **Ajustes** para ver os tons. Escolha Natural, Profissional, Informal, Direto ou Outra versão. Use as setas para rever as versões. **Corrigir original** mostra uma revisão no idioma de origem. **Copiar original** recupera o texto selecionado. As mudanças aparecem destacadas em textos curtos. Clique em **Copiar** para usar a escolhida. Os ajustes preservam seu rascunho.
 - **Recuperação** · Se o app detectar que só parte do texto entrou, escolha **Copiar original** para recuperar o rascunho ou copie a versão completa. Confira o campo antes de substituir qualquer coisa.
 
 Se o Windows só identificar a janela, o Traduz procura o controle interno com foco. Em aplicativos compatíveis, se a leitura falhar, ele pode usar **Ctrl + C** automaticamente para recuperar o trecho e mostrar a tradução no painel. A cópia pode entrar no histórico do Windows. A restauração do texto anterior é limitada e pode perder formatação. Consulte [Privacidade](PRIVACIDADE.md).
 
 Se aparecer uma amostra com **Confirmar**, confira o trecho selecionado. Repita o atalho ou clique em **Traduzir** para ver a tradução no painel. **Esc** cancela. Isso pode acontecer se o foco estiver fora do editor e a cópia automática não estiver disponível.
 
-## Atalhos
+## Um atalho global
 
-| Atalho | Ação |
-|---|---|
-| Alt + E | Traduz a seleção. Personalizável. |
-| Esc ou Cancelar | Cancela enquanto a escrita ainda não começou. |
-| Ctrl + Alt + F6 | Traz o painel aberto ou recolhido para o teclado, se a combinação estiver disponível. |
-| Alt + ← ou → | Troca de versão no painel em foco. |
-| Ctrl + Shift + C | Copia a versão selecionada com o painel em foco. |
-| Ctrl + R | Confere em português uma versão em espanhol ou inglês no painel. |
+**Insert** traduz a seleção. Se você já escolheu outra combinação, o Traduz mantém a preferência. Clique na tecla no topo do menu para trocar ou restaurar o padrão. Em teclados sem Insert, experimente **Ctrl + Shift + E**.
 
-**Extras opcionais** em Preferências usam Ctrl + Alt junto com F7 para espanhol, F8 para inglês, F9 para corrigir o texto no idioma original e F10 para restaurar o original. Para restaurar, selecione a última tradução inserida e confirmada no mesmo campo sem outras mudanças, em até cinco minutos. Se o campo não permitir essa conferência, use o desfazer do editor.
+Enquanto o Traduz estiver ativo com Insert, a tecla sozinha deixa de alternar a sobrescrita em editores. Para liberar a tecla, pause o Traduz ou escolha outra combinação. **Ctrl + Insert** e **Shift + Insert** continuam disponíveis.
+
+Use **Cancelar** ou **Esc** antes que a escrita comece. Para desfazer uma substituição, use a função Desfazer do editor. Para conferir o sentido de uma tradução em espanhol ou inglês, escolha **Conferir em português** no painel.
 
 ## Personalização e saída
 

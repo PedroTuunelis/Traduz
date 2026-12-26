@@ -48,7 +48,7 @@ namespace Traduz {
         Exception erro=null;
         f.Shown+=(s,e)=>{
           try{
-            Exigir(f.Controls["Plano"].Text=="Usando plano ChatGPT"&&f.Controls["GerenciarUso"].Text=="Gerenciar uso",
+            Exigir(f.Controls["Plano"].Text=="ChatGPT conectado"&&f.Controls["GerenciarUso"].Text=="Gerenciar uso",
               "plano conectado e acesso ao uso sem identificação");
             var modelo=(ComboBox)f.Controls["Modelo"];
             var nivel=(ComboBox)f.Controls["Esforço"];
@@ -64,7 +64,20 @@ namespace Traduz {
             string instrucao=dica.Text;
             Exigir(!salvar.Enabled&&Combinar(f,Keys.Menu|Keys.Alt)&&dica.Text==instrucao,"aguarda a tecla principal");
             Exigir(Combinar(f,Keys.Alt|Keys.F4)&&f.DialogResult==DialogResult.None,"Alt + F4 não fecha durante a captura");
-            Exigir(Combinar(f,Keys.G)&&dica.Text!=instrucao&&!salvar.Enabled,"erro de atalho inválido em linha");
+            Exigir(instrucao.Contains("Insert")&&Combinar(f,Keys.G)&&dica.Text!=instrucao&&!salvar.Enabled,
+              "orienta Insert e rejeita letra solta");
+            Exigir(Combinar(f,Keys.Insert)&&f.AtalhoEscolhido.Combinacao==Keys.Insert&&gravar.Text=="Insert"&&
+              salvar.Enabled&&!restaurar.Enabled&&chamadas==0,"Insert sozinho é exibido e fica pendente");
+            f.ReceberAtalho(inicial);
+            Exigir(gravar.Text=="Insert","fora da captura, o atalho ativo não altera a escolha");
+            gravar.PerformClick();f.ReceberAtalho(inicial);
+            Exigir(gravar.Text==inicial.ToString()&&salvar.Enabled&&chamadas==0,
+              "captura também recebe a combinação que o Windows já registrou");
+            gravar.PerformClick();Combinar(f,Keys.Insert);
+            gravar.PerformClick();
+            Exigir(Combinar(f,inicial.Combinacao)&&gravar.Text==inicial.ToString()&&restaurar.Enabled&&chamadas==0,
+              "troca de Insert de volta à combinação anterior");
+            gravar.PerformClick();
             Exigir(Combinar(f,Keys.Escape)&&Combinar(f,Keys.Escape,true)&&salvar.Enabled&&
               f.AtalhoEscolhido.Combinacao==inicial.Combinacao&&f.DialogResult==DialogResult.None,"Esc cancela só a captura");
             restaurar.PerformClick();
@@ -135,12 +148,18 @@ namespace Traduz {
             Exigir(salvar.Enabled&&Combinar(f,Keys.Control|Keys.Tab)&&!termos.Visible,"corrige glossário e abre Sistema");
             ConferirLayout(f);
             if(imagem)Previa(f,"sistema");
-            foreach(Control c in f.Controls)if(c is CheckBox&&c.Visible)((CheckBox)c).Checked=!((CheckBox)c).Checked;
+            int opcoes=0;
+            foreach(Control c in f.Controls)if(c is CheckBox&&c.Visible){
+              ((CheckBox)c).Checked=!((CheckBox)c).Checked;
+              opcoes++;
+            }
+            Exigir(opcoes==3,"Sistema contém só modo discreto, histórico e inicialização");
             var p=f.NovoPerfil();
-            Exigir(p.Valido&&p.Discreto&&p.Iniciar&&p.Extras&&!p.Historico&&p.Formalidade&&
+            Exigir(p.Valido&&p.Discreto&&p.Iniciar&&!p.Historico&&p.Formalidade&&
               p.Glossario=="CLI\nAPI"&&p.Regiao=="Argentina"&&p.Contexto=="Tecnologia e produto","opções independentes entre abas");
-            f.GravarAtalho();Combinar(f,Keys.Control|Keys.Alt|Keys.F7);salvar.PerformClick();
-            Exigir(salvos==0&&f.Controls["DicaAtalho"].Text.Contains("adicionais"),"conflito com atalho adicional não chama a gravação");
+            f.GravarAtalho();Combinar(f,Keys.Control|Keys.Alt|Keys.F7);
+            Exigir(salvos==0&&salvar.Enabled&&f.AtalhoEscolhido.Combinacao==(Keys.Control|Keys.Alt|Keys.F7),
+              "combinação liberada pode ser o único atalho");
             ((Button)f.Controls["Restaurar"]).PerformClick();
             Exigir(Combinar(f,Keys.Control|Keys.Shift|Keys.Tab)&&Opcao(f,"Sistema").Checked,"Ctrl + Shift + Tab volta à última seção");
             Combinar(f,Keys.Control|Keys.S);
@@ -150,6 +169,11 @@ namespace Traduz {
         if(erro!=null)throw erro;
         Exigir(resultado==DialogResult.OK&&salvos==1,"Ctrl + S grava uma vez");
       }
+    }
+    static void AcaoPainel(Leitura painel,string nome){
+      foreach(Control c in painel.Controls)
+        if(c is Button&&c.Visible&&c.Enabled&&c.Text==nome){((Button)c).PerformClick();return;}
+      throw new Exception("Ação do painel indisponível: "+nome);
     }
     static void Conferencia(){
       var area=new Rectangle(-1366,-80,1366,720);
@@ -164,12 +188,18 @@ namespace Traduz {
         f.Mostrar(lista,true,false);
         ConferirLayout(f);
         var pt=(TextBox)f.Controls[1];
-        Exigir(f.AccessibleDescription==lista.Aviso&&Combinar(f,Keys.Control|Keys.R)&&pedidos==1&&f.Esperando,"conferência explícita");
+        Combinar(f,Keys.Control|Keys.R);
+        Exigir(f.AccessibleDescription==lista.Aviso&&pedidos==0&&!f.Esperando,"Ctrl + R não pede uma conferência");
+        AcaoPainel(f,"Conferir em português");
+        Exigir(pedidos==1&&f.Esperando,"conferência explícita");
         f.MostrarReversa("Oi!",true);
         Exigir(pt.Visible&&pt.ReadOnly&&pt.Text=="Oi!"&&f.Conteudo=="Hi!"&&f.AccessibleDescription.Contains("nomes"),
           "a conferência preserva a tradução e o alerta");
         ConferirLayout(f);
-        Exigir(Combinar(f,Keys.Alt|Keys.Left)&&!pt.Visible&&pt.TextLength==0&&f.Conteudo=="Hello!","mudar de versão limpa a conferência");
+        Combinar(f,Keys.Alt|Keys.Left);Combinar(f,Keys.Control|Keys.PageUp);
+        Exigir(pt.Visible&&f.Conteudo=="Hi!","atalhos antigos não trocam a versão");
+        AcaoPainel(f,"Anterior");
+        Exigir(!pt.Visible&&pt.TextLength==0&&f.Conteudo=="Hello!","mudar de versão limpa a conferência");
         foreach(float escala in new[]{1f,1.25f,1.5f,1.75f,2f}){
           var pequena=new Rectangle(-1024,-100,1024,520);
           f.PrepararLista(lista,pequena,escala,true);
@@ -196,14 +226,19 @@ namespace Traduz {
         File.WriteAllText(arquivo,"ChatGPT|gpt-6.2-sol|medium|Direto");
         var legado=Perfil.Ler(arquivo);
         Exigir(legado.Valido&&legado.Tom=="Direto"&&legado.Esforco=="medium"&&!legado.Iniciar&&!legado.Discreto&&
-          !legado.Extras&&!legado.Historico&&!legado.Formalidade&&legado.Glossario==""&&legado.Contexto=="Geral"&&legado.Regiao=="Neutro",
+          !legado.Historico&&!legado.Formalidade&&legado.Glossario==""&&legado.Contexto=="Geral"&&legado.Regiao=="Neutro",
           "perfil legado mantém as novas opções desligadas");
+        File.WriteAllText(arquivo,"v2|ChatGPT|gpt-6.2-sol|medium|Direto|Neutro|Geral|10101|");
+        var anterior=Perfil.Ler(arquivo);
+        Exigir(anterior.Valido&&anterior.Formalidade&&!anterior.Discreto&&!anterior.Historico&&anterior.Iniciar&&
+          anterior.Salvar(arquivo)&&File.ReadAllText(arquivo).Contains("|10001|"),
+          "perfil antigo descarta apenas o bit dos atalhos extras");
         string lista="Ç | API\r\n"+new string('朝',592);
         var novo=new Perfil(regiao:"Espanha",contexto:"Atendimento",glossario:lista,discreto:true,iniciar:true);
         Exigir(novo.Valido&&novo.Glossario.Length==600&&novo.Salvar(arquivo),"glossário Unicode no limite");
         var lido=Perfil.Ler(arquivo);
         Exigir(lido.Valido&&lido.Regiao=="Espanha"&&lido.Contexto=="Atendimento"&&lido.Glossario==novo.Glossario&&
-          lido.Iniciar&&lido.Discreto&&!lido.Extras&&!lido.Historico&&!lido.Formalidade,"restaura preferências e quebras de linha");
+          lido.Iniciar&&lido.Discreto&&!lido.Historico&&!lido.Formalidade,"restaura preferências e quebras de linha");
         Exigir(!new Perfil(regiao:"inválida").Valido&&!new Perfil(contexto:"inválido").Valido&&
           !new Perfil(glossario:lista+"x").Salvar(arquivo)&&!new Perfil(glossario:"API\t").Valido&&
           !new Perfil(glossario:"\u202E").Valido&&Perfil.Ler(arquivo).Glossario==novo.Glossario,"rejeita preferências inválidas sem substituir o perfil");

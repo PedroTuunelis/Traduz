@@ -1,6 +1,6 @@
 # Traduz
 
-**Selecione uma frase. Aperte Alt + E. Continue na conversa.**
+**Selecione uma frase. Aperte Insert. Continue na conversa.**
 
 Tradutor para Windows que distingue o rascunho que você está escrevendo da mensagem que recebeu. Feito por **Tuunelis** em C# e WinForms.
 
@@ -8,7 +8,7 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 
 ![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
-> **Windows x64 · 1.0.0-rc.10**
+> **Windows x64 · 1.0.0-rc.11**
 > Candidata em avaliação. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. O aplicativo é gratuito. Os pedidos elegíveis podem consumir franquia ou créditos da conta.
 
 ## Um atalho, dois usos
@@ -32,7 +32,7 @@ No Windows, abra um PowerShell na raiz de uma cópia revisada do projeto.
 
 1. Escolha **Continuar com ChatGPT** e conclua a autorização no navegador.
 2. Experimente **Praticar atalho**. As duas frases da demonstração funcionam localmente, sem gastar cota. Depois clique no ícone perto do relógio e escolha o idioma. Em **Preferências**, confira modelo, esforço, tom e atalho.
-3. No Bloco de Notas, selecione “Podemos adiar a reunião para sexta?” e pressione **Alt + E**. Depois, selecione um trecho em outro idioma numa página e compare o comportamento.
+3. No Bloco de Notas, selecione “Podemos adiar a reunião para sexta?” e pressione **Insert** ou o atalho que você já configurou. Depois, selecione um trecho em outro idioma numa página e compare o comportamento.
 
 ![Prática em duas etapas. O rascunho é substituído, a mensagem recebida permanece intacta](docs/pratica.png)
 
@@ -61,4 +61,4 @@ flowchart LR
 
 ## English
 
-A Windows tray translator for Portuguese speakers. Select text and press **Alt + E**. Portuguese goes to Spanish or English, other languages go to Brazilian Portuguese. Short drafts in verified fields can be replaced inline. Received messages stay intact. Compare tone variants and review back-translations before sending. Built with C#, WinForms and Windows UI Automation. Independent project under the MIT license.
+A Windows tray translator for Portuguese speakers. Select text and press **Insert**. Portuguese goes to Spanish or English, other languages go to Brazilian Portuguese. Short drafts in verified fields can be replaced inline. Received messages stay intact. Compare tone variants and review back-translations before sending. Built with C#, WinForms and Windows UI Automation. Independent project under the MIT license.

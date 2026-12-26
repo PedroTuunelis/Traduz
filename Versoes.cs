@@ -12,7 +12,9 @@ namespace Traduz {
     internal readonly List<string> Textos=new List<string>(),Rotulos=new List<string>();
     internal int Atual;
     internal string Selecionada{get{return Textos[Atual];}}
-    internal bool OriginalMantido,Correcao;
+    internal bool OriginalMantido;
+    internal bool Correcao{get;set;}
+    internal string OriginalCorrigido;
     internal bool InsercaoParcial {get;set;}
     readonly Dictionary<int,string> alertas=new Dictionary<int,string>();
     internal string Aviso{
@@ -52,7 +54,6 @@ namespace Traduz {
           SynchronizationContext.Current.Post(_=>Reabrir(null,false),null);
         }
       });
-      menu.Items.Insert(menu.Items.IndexOf(exitItem),rever);
       rever.Available=false;
       validade.Tick+=(s,e)=>{if(!busy&&!configurando&&hint.Visible&&versoes!=null)hint.Clear();Esquecer();};
       hint.Ajustar+=()=>Reabrir(null,true);
@@ -64,7 +65,7 @@ namespace Traduz {
     }
     void Esquecer(){
       validade.Stop();versoes=null;rever.Available=false;
-      recentes.Limpar();recibo=null;historico.Available=false;
+      recentes.Limpar();historico.Available=false;
       if(!quit)AjustarMenu();
     }
     void Lembrar(Versoes resultado,string chave){
@@ -84,10 +85,12 @@ namespace Traduz {
       var lista=versoes;
       if(busy||quit||lista==null||lista.Correcao||!painel.Visible)return;
       if(engine.ContaMudou){painel.Limpar();Esquecer();return;}
-      bool reversa=estilo=="reversa";
+      bool reversa=estilo=="reversa",corrigir=estilo=="corrigir";
       int indice=lista.Atual;
       string revisao=null;
-      if(reversa){
+      if(corrigir){
+        if(lista.OriginalCorrigido!=null){painel.MostrarCorrecao(lista.OriginalCorrigido);return;}
+      }else if(reversa){
         if(lista.Idioma!="ES"&&lista.Idioma!="EN")return;
         if(lista.Conferencias.TryGetValue(indice,out revisao)){painel.MostrarReversa(revisao);return;}
       }else if(lista.Escolher(estilo)){painel.Atualizar();return;}
@@ -96,7 +99,7 @@ namespace Traduz {
       var token=fonte.Token;
       string erro=null;
       try{
-        painel.Esperar(reversa?"Conferindo em português…":estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
+        painel.Esperar(corrigir?"Corrigindo o original…":reversa?"Conferindo em português…":estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
         UpdateTip();
         if(warming){
           var conexaoAtual=preparo;
@@ -110,10 +113,13 @@ namespace Traduz {
         string[] anteriores=lista.Textos.GetRange(1,lista.Textos.Count-1).ToArray();
         string trecho=lista.Textos[indice];
         if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
-        string texto=await Task.Run(()=>reversa?engine.Especial(trecho,"reversa",token):
+        string texto=await Task.Run(()=>corrigir?engine.Especial(lista.Original,"corrigir",token):reversa?engine.Especial(trecho,"reversa",token):
           engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token));
         if(!quit&&!token.IsCancellationRequested&&lista==versoes&&painel.Visible){
-          if(reversa&&indice==lista.Atual){
+          if(corrigir){
+            revisao=texto;
+            if(!engine.Revisar)lista.OriginalCorrigido=texto;
+          }else if(reversa&&indice==lista.Atual){
             revisao=texto;
             if(!engine.Revisar)lista.Conferencias[indice]=revisao;
           }else if(!reversa){
@@ -128,7 +134,8 @@ namespace Traduz {
         if(!quit){
           if(engine.ContaMudou){painel.Limpar();Esquecer();hint.Set(3,"A conta mudou. Reinicie o Traduz.","");}
           if(lista==versoes&&painel.Visible){
-            if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.Revisar);
+            if(revisao!=null&&corrigir)painel.MostrarCorrecao(revisao,engine.Revisar);
+            else if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.Revisar);
             else painel.Atualizar(erro);
           }
           if(!warming)Preparar(false);else UpdateTip();

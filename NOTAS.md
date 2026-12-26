@@ -1,6 +1,13 @@
-# Traduz 1.0.0-rc.10
+# Traduz 1.0.0-rc.11
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
+
+## Mudanças da RC11
+
+- Um único atalho global. O padrão é **Insert**. Para trocar, clique na tecla no alto do menu. As preferências de atalho existentes são preservadas.
+- O menu mostra o estado do Traduz e permite escolher entre espanhol e inglês. As preferências foram divididas em Geral, Tradução e Sistema.
+- **Ajustes** reúne os tons, as alternativas e os comandos para corrigir ou copiar o original. O painel preserva a versão escolhida quando é recolhido.
+- Use **Última tradução** para retomar o painel e a função Desfazer do editor para reverter uma substituição. Os antigos atalhos de foco, idioma, correção e restauração foram retirados.
 
 ## Correções da RC10
 
@@ -25,7 +32,7 @@ Candidata de avaliação para Windows x64. O pacote de teste local não tem assi
 - Desfazer considera o que o editor realmente inseriu quando a diferença consiste apenas em espaços aceitos pela conferência. Continua exigindo seleção, localização e contexto compatíveis.
 - Novos avisos para possíveis alterações de negação, prazos, dias, multiplicadores, unidades e domínios. A conferência reconhece padrões frequentes, sobretudo em português, espanhol e inglês. Revise nomes e sentido mesmo sem aviso.
 - Consulta antecipada de modelos, preferências utilizáveis enquanto o catálogo carrega e cancelamento local durante a renovação da sessão. Uma falha temporária pode oferecer **Tentar de novo**. Nenhuma tradução é repetida automaticamente.
-- Diagnóstico separa pedidos ao ChatGPT de resultados reutilizados. O menu recolhe o painel. Use **Ctrl + Alt + F6** para voltar a ele se o atalho estiver disponível.
+- Diagnóstico separa pedidos ao ChatGPT de resultados reutilizados. O menu recolhe o painel. A partir da RC11, use **Última tradução** para voltar a ele.
 - O tom Natural pode ser escolhido mesmo com outro padrão. As diferenças entre versões aparecem destacadas até 4.096 caracteres e 384 palavras ou blocos de pontuação por texto. Acima desses limites e em alto contraste, o painel usa texto simples.
 - Prática local com duas frases, acessível também pela bandeja. O código inclui testes do fluxo de distribuição, da atualização com backup e da recusa de pacotes sem assinatura.
 

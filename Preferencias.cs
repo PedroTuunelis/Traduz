@@ -15,14 +15,14 @@ namespace Traduz {
     internal static readonly string[] Contextos={"Geral","Tecnologia e produto","Atendimento","Negócios"};
     internal const int LimiteGlossario=600;
     internal readonly string Conta,Modelo,Esforco,Tom,Regiao,Contexto,Glossario;
-    internal readonly bool Formalidade,Discreto,Extras,Historico,Iniciar;
+    internal readonly bool Formalidade,Discreto,Historico,Iniciar;
     static readonly Encoding utf8=new UTF8Encoding(false,true);
     internal Perfil(string conta="ChatGPT",string modelo="gpt-6.2-sol",string esforco="low",string tom="Natural",
                     string regiao="Neutro",string contexto="Geral",string glossario="",bool formalidade=false,
-                    bool discreto=false,bool extras=false,bool historico=false,bool iniciar=false){
+                    bool discreto=false,bool historico=false,bool iniciar=false){
       Conta=conta;Modelo=modelo;Esforco=esforco;Tom=tom;
       Regiao=regiao;Contexto=contexto;Glossario=Normalizar(glossario);
-      Formalidade=formalidade;Discreto=discreto;Extras=extras;Historico=historico;Iniciar=iniciar;
+      Formalidade=formalidade;Discreto=discreto;Historico=historico;Iniciar=iniciar;
       Valido=conta=="ChatGPT"&&
         Array.IndexOf(Regioes,regiao)>=0&&Array.IndexOf(Contextos,contexto)>=0&&ErroGlossario(Glossario)==null&&
         Regex.IsMatch(modelo??"",@"\Agpt-[a-z0-9._-]{1,72}\z")&&
@@ -52,7 +52,7 @@ namespace Traduz {
             }else if(s.Length==9&&s[0]=="v2"&&Regex.IsMatch(s[7],@"\A[01]{5}\z")){
               string b=s[7];
               var p=new Perfil(s[1],s[2],s[3],s[4],s[5],s[6],utf8.GetString(Convert.FromBase64String(s[8])),
-                b[0]=='1',b[1]=='1',b[2]=='1',b[3]=='1',b[4]=='1');
+                b[0]=='1',b[1]=='1',b[3]=='1',b[4]=='1');
               if(p.Valido)return p;
             }
           }
@@ -66,7 +66,8 @@ namespace Traduz {
     internal bool Salvar(string arquivo){
       if(!Valido)return false;
       string flags="";
-      foreach(bool ativo in new[]{Formalidade,Discreto,Extras,Historico,Iniciar})flags+=ativo?"1":"0";
+      // O terceiro bit da versão 2 foi aposentado. Não deslocar histórico e início.
+      foreach(bool ativo in new[]{Formalidade,Discreto,false,Historico,Iniciar})flags+=ativo?"1":"0";
       // Base64 delimita as linhas e o caractere | do glossário. O arquivo local não é cifrado.
       return Preferencia.Gravar(arquivo,String.Join("|","v2",Conta,Modelo,Esforco,Tom,Regiao,Contexto,flags,
         Convert.ToBase64String(utf8.GetBytes(Glossario))));
@@ -85,6 +86,7 @@ namespace Traduz {
     Perfil perfil=Perfil.Ler(Perfil.Caminho);
     ToolStripMenuItem preferencias;
     bool configurando;
+    Opcoes gravador;
     void InstalarPreferencias(){
       preferencias=new ToolStripMenuItem("Preferências",null,(s,e)=>{
         bandeja.Fechar();
@@ -94,7 +96,6 @@ namespace Traduz {
         bandeja.Fechar();
         SynchronizationContext.Current.Post(_=>MostrarPreferencias(true),null);
       };
-      menu.Items.Insert(menu.Items.IndexOf(exitItem),preferencias);
       AtualizarPerfil();
     }
     void AtualizarPerfil(){
@@ -147,7 +148,7 @@ namespace Traduz {
             AtualizarPerfil();
             return reverteu?falha:falha+" Atalho atual "+hot.Atual+".";
           }
-          toggle.Text=paused?"Retomar "+hot.Atual:"Pausar atalho";
+          toggle.Text=paused?"Retomar "+hot.Atual:"Pausar "+hot.Atual;
           if(novo.Conta!=perfil.Conta)Esquecer();
           var antigo=perfil;
           perfil=novo;AtualizarPerfil();notice.Visible=false;PerfilAlterado(antigo);
@@ -157,15 +158,16 @@ namespace Traduz {
         using(op=new Opcoes(perfil.Tom,perfil.Conta,perfil.Modelo,perfil.Esforco,null,aviso,hot.Atual,salvar,perfil)){
           if(gravar)op.Shown+=(s,e)=>op.GravarAtalho();
           if(carregar)op.Shown+=async (s,e)=>await CarregarCatalogo(op,perfil,busca.Token);
+          gravador=op;
           try{if(op.ShowDialog()!=DialogResult.OK||quit)return;}
-          finally{busca.Cancel();}
+          finally{gravador=null;busca.Cancel();}
           Preparar(false);
         }
       }catch(Exception){if(!quit)hint.Set(3,"Não consegui abrir as preferências.","");}
       finally{configurando=false;if(!quit)UpdateTip();}
     }
     string ContaAtual(string texto){
-      return texto.Replace("Alt + E",hot.Atual.ToString());
+      return texto.Replace("{atalho}",hot.Atual.ToString());
     }
   }
 }

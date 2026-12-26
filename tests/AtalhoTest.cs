@@ -17,13 +17,13 @@ namespace Traduz {
       return tecla;
     }
     static void Validar(){
-      Exigir(Tecla.Padrao.ToString()=="Alt + E"&&Tecla.Padrao.Virtual==69,"padrão");
+      Exigir(Tecla.Padrao.ToString()=="Insert"&&Tecla.Padrao.Virtual==(int)Keys.Insert,"padrão");
       Exigir(Criar(Keys.Control|Keys.Shift|Keys.D5).ToString()=="Ctrl + Shift + 5"&&
         Criar(Keys.Control|Keys.Alt|Keys.NumPad3).ToString()=="Ctrl + Alt + Num 3"&&
         Criar(Keys.Alt|Keys.F24).Virtual==(int)Keys.F24,"modificadores, números e funções");
       foreach(Keys k in new[]{Keys.None,Keys.Shift|Keys.A,Keys.E,Keys.F8,Keys.Alt|Keys.Menu,
         Keys.Control|Keys.C,Keys.Control|Keys.V,Keys.Control|Keys.Shift|Keys.V,
-        Keys.Control|Keys.R,Keys.Control|Keys.S,Keys.Control|Keys.Alt|Keys.F6,
+        Keys.Control|Keys.R,Keys.Control|Keys.S,Keys.Control|Keys.Insert,Keys.Shift|Keys.Insert,
         Keys.Control|Keys.X,Keys.Alt|Keys.F4,Keys.Alt|Keys.F12,Keys.Alt|Keys.Tab,
         Keys.Control|Keys.LWin,Keys.Alt|Keys.E|(Keys)0x80000}){
         Tecla tecla;string erro;
@@ -55,9 +55,9 @@ namespace Traduz {
             if(!ids.Remove(id))throw new Exception("Liberação inválida.");
             return true;
           };
-          Exigir(hot.Register()&&hot.Register()&&ids.Count==1&&flags==0x4001&&virtualKey==69,"registro único sem repetição");
+          Exigir(hot.Register()&&hot.Register()&&ids.Count==1&&flags==0x4000&&virtualKey==45,"registro único sem repetição");
           int original=ultimo;
-          Emitir(hot,original,Keys.E,1);
+          Emitir(hot,original,Keys.Insert,0);
           Exigir(hits==1&&hot.Trocar(Tecla.Padrao,false,out erro)&&ultimo==original,"atalho atual não conflita consigo mesmo");
           ocupado=true;
           Exigir(!hot.Trocar(nova,false,out erro)&&erro!=null&&!File.Exists(caminho)&&
@@ -87,13 +87,11 @@ namespace Traduz {
           Exigir(hot.Trocar(Tecla.Padrao,true,out erro)&&!hot.Registered&&ids.Count==0,"troca em pausa");
           using(var outra=new Atalho())Exigir(outra.Atual.Combinacao==Tecla.Padrao.Combinacao,"substituição da preferência");
           Exigir(hot.Register()&&ultimo!=original,"retoma com novo ID");
-          Emitir(hot,original,Keys.E,1);Emitir(hot,ultimo,Keys.E,1);
+          Emitir(hot,original,Keys.Insert,0);Emitir(hot,ultimo,Keys.Insert,0);
           Exigir(hits==3,"ignora mensagens da ativação anterior");
-          int focos=0;hot.FocarPainel+=()=>focos++;
-          ocupado=true;Exigir(!hot.AtivarFoco(true)&&hot.Registered,"conflito do painel preserva a tradução");
-          ocupado=false;Exigir(hot.AtivarFoco(true)&&ids.Count==2&&flags==0x4003,"reserva temporária para o painel");
-          int idFoco=ultimo;Emitir(hot,idFoco,Keys.F6,3);hot.AtivarFoco(false);Emitir(hot,idFoco,Keys.F6,3);
-          Exigir(focos==1&&ids.Count==1&&hits==3,"fecha o painel e libera Ctrl + Alt + F6");
+          for(int k=6;k<=10;k++)Emitir(hot,ultimo,Keys.F1+k-1,3);
+          Emitir(hot,ultimo,Keys.Insert,2);Emitir(hot,ultimo,Keys.Insert,4);
+          Exigir(ids.Count==1&&hits==3,"combinações antigas e Insert modificado não traduzem");
         }
         Exigir(ids.Count==0,"encerra sem reservas");
         foreach(string invalido in new[]{"inválido","69",((int)(Keys.Control|Keys.V)).ToString(),new string('2',18)}){

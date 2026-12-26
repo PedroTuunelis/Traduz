@@ -11,15 +11,11 @@ namespace Traduz {
     readonly ToolStripMenuItem historico=new ToolStripMenuItem("Histórico temporário");
     readonly ToolStripMenuItem diagnostico=new ToolStripMenuItem("Diagnóstico");
     readonly System.Windows.Forms.Timer manutencao=new System.Windows.Forms.Timer{Interval=5000};
-    Selecao.Recibo recibo;
     long reconectarEm;
     int tentativas;
     readonly Stopwatch relogio=Stopwatch.StartNew();
     void Recursos(){
       aprender.Click+=(o,e)=>{bandeja.Fechar();SynchronizationContext.Current.Post(_=>MostrarPratica(),null);};
-      menu.Items.Insert(menu.Items.IndexOf(exitItem),aprender);
-      menu.Items.Insert(menu.Items.IndexOf(rever),historico);
-      menu.Items.Insert(menu.Items.IndexOf(exitItem),diagnostico);
       historico.Available=false;
       foreach(var m in new[]{historico,diagnostico}){
         m.DropDown.RenderMode=ToolStripRenderMode.System;
@@ -34,8 +30,8 @@ namespace Traduz {
         foreach(var linha in medidas.Linhas())diagnostico.DropDownItems.Add(linha).Enabled=false;
         Visual.Reajustar(menu);
       };
-      hot.Extra+=(modo,tecla)=>Executar(modo,tecla);
       painel.Reversa+=()=>Variar("reversa");
+      painel.Corrigir+=()=>Variar("corrigir");
       manutencao.Tick+=(o,e)=>Manter();
       manutencao.Start();
     }
@@ -96,7 +92,6 @@ namespace Traduz {
     }
     void Manter(){
       recentes.Expirar();
-      if(recibo!=null&&recibo.Expirou)recibo=null;
       if(quit||busy||warming||configurando||paused||!perfil.Valido)return;
       if(engine.ContaMudou){ready.Reset();painel.Limpar();Esquecer();return;}
       if(engine.Ready)return;
@@ -111,16 +106,10 @@ namespace Traduz {
       reconectarEm=relogio.ElapsedMilliseconds+(tentativas++==0?1500:10000);
     }
     partial void AplicarOpcoes(Perfil novo,ref string erro){
-      bool anterior=hot.ExtrasAtivos;
-      if(novo.Extras!=anterior){
-        erro=hot.Extras(novo.Extras);
-        if(paused&&novo.Extras)hot.Extras(false);
-        if(erro!=null)return;
-      }
       // O perfil antigo continua ativo até a confirmação da gravação.
       if(novo.Iniciar!=iniciarAtivo||novo.Iniciar&&!Inicializacao.Ativa()){
         erro=Inicializacao.Alterar(novo.Iniciar);
-        if(erro!=null){hot.Extras(anterior);return;}
+        if(erro!=null)return;
         iniciarAtivo=novo.Iniciar;
       }
     }
@@ -129,7 +118,7 @@ namespace Traduz {
       iniciarAtivo=Inicializacao.Ativa();
       if(perfil.Valido&&perfil.Iniciar!=iniciarAtivo)
         perfil=new Perfil(perfil.Conta,perfil.Modelo,perfil.Esforco,perfil.Tom,perfil.Regiao,perfil.Contexto,
-          perfil.Glossario,perfil.Formalidade,perfil.Discreto,perfil.Extras,perfil.Historico,iniciarAtivo);
+          perfil.Glossario,perfil.Formalidade,perfil.Discreto,perfil.Historico,iniciarAtivo);
     }
     partial void PerfilAlterado(Perfil anterior){
       if(anterior.Conta!=perfil.Conta||anterior.Modelo!=perfil.Modelo||anterior.Esforco!=perfil.Esforco||
@@ -138,33 +127,7 @@ namespace Traduz {
          anterior.Historico&&!perfil.Historico){
         painel.Limpar();Esquecer();
       }
-      if(!perfil.Extras)recibo=null;
       tentativas=0;reconectarEm=0;
-    }
-    internal static string Chave(string modo,bool ingles){
-      return modo=="normal"?(ingles?"pt-en":"pt-es"):modo;
-    }
-    async Task Desfazer(Selecao atual,Stopwatch tempo,CancellationToken token){
-      var ultimo=recibo;
-      if(ultimo==null||!ultimo.Confere(atual))
-        throw new TraduzError("Selecione a última tradução no campo original.");
-      token.ThrowIfCancellationRequested();
-      try{await atual.Exchange(ultimo.Original,tempo);}
-      catch(TraduzError){
-        if(!atual.InsercaoParcial||quit)throw;
-      }
-      recibo=null;
-      if(!quit&&(atual.InsercaoParcial||atual.ResultadoFinal==Resultado.Truncado&&atual.SameTarget())){
-        var dados=new Versoes(ultimo.Original,atual.Text,ultimo.Idioma){
-          InsercaoParcial=true,Correcao=ultimo.Correcao,Aviso="Restauração parcial. Compare os textos antes de enviar."
-        };
-        LerResultado(dados,"desfazer",tempo.ElapsedMilliseconds);
-        return;
-      }
-      if(quit||token.IsCancellationRequested||!atual.SameTarget())return;
-      hint.Clear();
-      if(atual.Confirmado){if(!perfil.Discreto)hint.Set(2,"Texto original restaurado.","");}
-      else hint.Set(3,"Não consegui confirmar a restauração. Confira o texto.","");
     }
   }
 }

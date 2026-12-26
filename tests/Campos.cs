@@ -185,10 +185,12 @@ namespace Traduz {
     }
     static async Task Conferencia(){
       foreach(string caso in new[]{"cortado","cursor","atraso","quebra do editor","erro de leitura","edição posterior",
-          "ignorado","outro campo","padrões divergentes","convergência"}){
-        PrepararCampo();int lidas=0;ignore=caso=="ignorado";
+          "ignorado","prazo após três","prazo após duas","outro campo","padrões divergentes","convergência"}){
+        PrepararCampo();int lidas=0;ignore=caso=="ignorado"||caso.StartsWith("prazo");
         Campo.SimularDepois=()=>{
           lidas++;
+          if(caso=="prazo após três"&&lidas==3||caso=="prazo após duas"&&lidas==2)
+            System.Threading.Thread.Sleep(860);
           if(caso=="erro de leitura"||caso=="atraso"&&lidas<3)return null;
           var l=new Campo{Id=f.Id,Valor=f.Valor,Vazio=true};
           if(caso=="cortado")l.Valor="Hol";
@@ -200,8 +202,8 @@ namespace Traduz {
         };
         var d=new Selecao();
         await d.CapturarAutomatico();await d.ValidarParaEnvio();await d.Exchange("Hola amigo");
-        var esperado=caso=="cortado"?Resultado.Truncado:caso=="ignorado"?Resultado.Inalterado:
-          caso=="erro de leitura"||caso=="edição posterior"||caso=="outro campo"||caso=="padrões divergentes"
+        var esperado=caso=="cortado"?Resultado.Truncado:caso=="ignorado"||caso=="prazo após três"?Resultado.Inalterado:
+          caso=="prazo após duas"||caso=="erro de leitura"||caso=="edição posterior"||caso=="outro campo"||caso=="padrões divergentes"
           ?Resultado.SemLeitura:Resultado.Confirmado;
         Exigir(d.ResultadoFinal==esperado && pasteCount==1 && lidas>0 &&
           (caso!="convergência"||lidas>=3),"conferência "+caso);

@@ -73,12 +73,12 @@ namespace Traduz {
       for(int i=0;i<10;i++){
         painel.Limpar();
         Selecao.Simular(true);
-        SendMessage(hot.Handle,0x0312,(IntPtr)3911,(IntPtr)((69<<16)|1));
+        SendMessage(hot.Handle,0x0312,(IntPtr)3911,(IntPtr)((int)Keys.Insert<<16));
         await Aguardar(()=>!busy);
         if(!painel.Visible||painel.Conteudo!="Olá!"||Selecao.Colagens!=1||Selecao.Valor!="¡Hola!")
           throw new Exception("Falha na leitura consecutiva "+i+" "+hint.Text);
       }
-      Exigir(true,"10 acionamentos de Alt+E por WM_HOTKEY até o painel sem escrita");
+      Exigir(true,"10 acionamentos de Insert por WM_HOTKEY até o painel sem escrita");
       painel.Limpar();TrocarIdioma(true);await Aguardar(()=>ready.WaitOne(0));
       Exigir(ingles&&Preferencia.Ler(Preferencia.Arquivo),"salva inglês");
       Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
@@ -96,7 +96,7 @@ namespace Traduz {
       Translate();await Aguardar(()=>!busy);
       Exigir(Selecao.Colagens==3&&painel.Visible&&painel.Conteudo=="¡Hola!",
         "sem confirmação de edição mostra a tradução sem colar");
-      Clicar("Ajustar");Clicar("Informal");await Aguardar(()=>!busy);
+      Clicar("Ajustes");Clicar("Informal");await Aguardar(()=>!busy);
       Exigir(versoes.Textos.Count==2&&painel.Conteudo=="¡Buenas!"&&Selecao.Colagens==3,"variação sem escrita");
       painel.Recolher();
       Exigir(painel.Recolhida&&painel.Visible&&painel.Conteudo=="¡Buenas!","clique externo preserva a escolha");
@@ -141,6 +141,9 @@ namespace Traduz {
           if(op==null||!op.Visible)return;
           agir.Stop();
           if(op.AcceptButton==null||((Control)op.AcceptButton).Enabled)throw new Exception("O gravador não abriu pelo atalho.");
+          Translate();
+          if(!((Control)op.AcceptButton).Enabled||op.AtalhoEscolhido.Virtual!=45)throw new Exception("Insert não retornou ao gravador.");
+          op.GravarAtalho();
           Message tecla=Message.Create(op.Handle,0x100,(IntPtr)Keys.Y,IntPtr.Zero);
           typeof(Opcoes).GetMethod("ProcessCmdKey",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
             .Invoke(op,new object[]{tecla,Keys.Control|Keys.Shift|Keys.Y});
@@ -162,16 +165,13 @@ namespace Traduz {
       System.IO.File.Delete(Perfil.Caminho);
       painel.Limpar();
       await Aguardar(()=>!warming);
-      perfil=new Perfil(extras:true,historico:true,discreto:true);
-      Exigir(hot.Extras(true)==null,"atalhos extras disponíveis");
-      Preparar(false);await Aguardar(()=>!warming);
+      perfil=new Perfil(historico:true,discreto:true);
+      TrocarIdioma(true);await Aguardar(()=>!warming);
       int anteriores=Selecao.Colagens;
-      Selecao.Simular(false);Executar("en",(int)Keys.F8);await Aguardar(()=>!busy);
-      Exigir(Selecao.Valor=="Hi!"&&Selecao.Colagens==anteriores+1&&recibo!=null&&!hint.Visible,
-        "inglês sob demanda com modo discreto");
-      Selecao.CampoAtual("Hi!");
-      Executar("desfazer",(int)Keys.F10);await Aguardar(()=>!busy);
-      Exigir(Selecao.Valor=="Oi"&&recibo==null&&Selecao.Colagens==anteriores+2,"desfazer local sem modelo");
+      Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Valor=="Hi!"&&Selecao.Colagens==anteriores+1&&!hint.Visible,
+        "inglês via seletor com modo discreto");
+      TrocarIdioma(false);await Aguardar(()=>!warming);
       Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
       painel.Limpar();Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
       Exigir(medidas.Acertos==1&&painel.Conteudo=="Olá!"&&recentes.Todos().Length==2,
@@ -185,13 +185,15 @@ namespace Traduz {
       historico.DropDownItems[0].PerformClick();
       await Aguardar(()=>!busy&&painel.Visible&&!menu.Visible);
       Exigir(painel.Conteudo=="Oi, amigo!","ajuste após cache permanece no histórico");
-      painel.Limpar();Selecao.Simular(true);Executar("es",(int)Keys.F7);await Aguardar(()=>!busy);
+      painel.Limpar();Selecao.Simular(false);
+      Campo.Simular=()=>new Campo{Id="abc",Editavel=false,Valor="Oi",Trecho="Oi",Inicio=0};
+      Translate();await Aguardar(()=>!busy);
       Exigir(painel.Conteudo=="¡Hola!","espanhol sob demanda");
       Variar("reversa");await Aguardar(()=>!busy);
       Exigir(versoes.Conferencias.ContainsKey(0)&&versoes.Conferencias[0]=="Olá!"&&painel.Conteudo=="¡Hola!",
         "conferir em português preserva a versão selecionada");
-      painel.Limpar();Selecao.Simular(true);Executar("corrigir",(int)Keys.F9);await Aguardar(()=>!busy);
-      Exigir(versoes.Correcao&&painel.Visible&&Selecao.Colagens==anteriores+2,"correção de mensagem só aparece no painel");
+      Clicar("Ocultar conferência");Clicar("Ajustes");Clicar("Corrigir original");await Aguardar(()=>!busy);
+      Exigir(versoes.OriginalCorrigido!=null&&painel.Visible&&Selecao.Colagens==anteriores+1,"correção de mensagem só aparece no painel");
       painel.Limpar();Selecao.CampoAtual("Oi 781");Translate();await Aguardar(()=>!busy);
       Exigir(Selecao.Valor=="Oi 781"&&painel.Visible&&versoes.Aviso!=null&&recentes.Buscar("pt-es","Oi 781")==null,
         "número removido impede substituição automática e cache");
@@ -224,7 +226,7 @@ namespace Traduz {
       int gravacoes=Selecao.Colagens;Selecao.EventosAceitos=3;
       Translate();await Aguardar(()=>!busy&&!warming);
       Exigir(Selecao.Colagens==gravacoes+1&&painel.Visible&&versoes.InsercaoParcial&&
-        versoes.Original=="Oi"&&painel.Conteudo=="¡Hola!"&&recibo==null,"inserção parcial mantém os dois textos sem repetir");
+        versoes.Original=="Oi"&&painel.Conteudo=="¡Hola!","inserção parcial mantém os dois textos sem repetir");
       menu.Show(new System.Drawing.Point(40,40));bandeja.Fechar();
       Exigir(painel.Visible&&painel.Recolhida&&versoes.Original=="Oi","abrir e fechar o menu recolhe o resultado sem perder o original");
       painel.Limpar();Esquecer();Selecao.Simular(false);engine.TestMode="interrompida";
@@ -241,11 +243,7 @@ namespace Traduz {
       engine.TestMode="directions";TentarNovamente();await Aguardar(()=>!busy&&!warming);
       Exigir(Selecao.Colagens==gravacoes+2&&MotorTest.Pedidos==pedidos+3&&Selecao.Valor=="¡Hola!",
         "nova tentativa explícita produz uma substituição");
-      Selecao.CampoAtual("¡Hola!");Selecao.EventosAceitos=1;
-      Executar("desfazer",(int)Keys.F10);await Aguardar(()=>!busy);
-      Exigir(Selecao.Colagens==gravacoes+3&&MotorTest.Pedidos==pedidos+3&&painel.Visible&&
-        versoes.InsercaoParcial&&versoes.Original=="Oi"&&painel.Conteudo=="¡Hola!"&&recibo==null,
-        "desfazer interrompido preserva os dois textos sem nova chamada");
+      Exigir(versoes.Original=="Oi"&&versoes.Textos[0]=="¡Hola!","original disponível para consulta após substituir");
       painel.Limpar();Esquecer();
       int antesCopia=MotorTest.Pedidos,escritas=Selecao.Colagens;
       Selecao.SimularCopia("concorrente");Translate();await Aguardar(()=>!busy&&!warming);
@@ -268,7 +266,7 @@ namespace Traduz {
         var tamanho=Aviso.Measure(escala,frase,true,(int)(425*escala));
         using(var tela=new System.Drawing.Bitmap(tamanho.Width,tamanho.Height))
         using(var desenho=System.Drawing.Graphics.FromImage(tela)){
-          Aviso.Draw(desenho,tamanho,escala,Visual.Theme.Current(),7,frase,"Alt + E",0);
+          Aviso.Draw(desenho,tamanho,escala,Visual.Theme.Current(),7,frase,"Insert",0);
           Exigir(tamanho.Width<=425*escala&&tamanho.Height>=72*escala&&tamanho.Height<200*escala&&
             tela.GetPixel(tamanho.Width/2,tamanho.Height/2).A>0,"confirmação renderizada "+escala);
         }

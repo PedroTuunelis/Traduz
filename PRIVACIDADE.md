@@ -22,7 +22,7 @@ Os dados locais ficam em `%LOCALAPPDATA%\Tuunelis\Traduz`.
 |---|---|
 | Conta, identificador da instalação e tokens | A subpasta `ChatGPT` contém o arquivo de sessão protegido pela DPAPI do usuário do Windows. Outros processos com acesso equivalente ao do usuário podem representar risco. |
 | Preferências, atalho, idioma, prática e glossário | Arquivos locais, incluindo um marcador para dispensar a prática no próximo início. O glossário usa codificação reversível. Evite termos sigilosos. |
-| Tradução, versões, histórico e desfazer | Em memória. A janela aberta conserva o texto. A última tradução pode ser recuperada por até cinco minutos após fechar. O histórico opcional mantém até seis traduções por até cinco minutos. Desfazer também expira em cinco minutos. |
+| Tradução, correção, versões e histórico | Em memória. A janela aberta conserva o texto. A última tradução pode ser recuperada por até cinco minutos após fechar. O histórico opcional mantém até seis traduções por até cinco minutos. |
 | Diagnóstico | Contadores, tempos e memória da sessão. O aplicativo não cria arquivo de histórico das traduções. |
 
 ## Cópia de recuperação

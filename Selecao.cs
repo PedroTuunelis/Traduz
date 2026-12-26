@@ -30,7 +30,7 @@ namespace Traduz {
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr Style(IntPtr w,int n);
 #endif
     internal static bool Down(int vk){return (GetAsyncKeyState(vk)&0x8000)!=0;}
-    internal static int TeclaAtiva=69;
+    internal static int TeclaAtiva=0x2D; // VK_INSERT até carregar a preferência
     internal static bool KeysDown(){return Down(16)||Down(17)||Down(18)||Down(91)||Down(92)||Down(TeclaAtiva)||Down(1)||Down(2)||Down(13);}
     static string Caption(IntPtr hwnd){var s=new StringBuilder(1024);GetWindowText(hwnd,s,1024);return s.ToString();}
     static string ClassName(IntPtr hwnd){var s=new StringBuilder(128);GetClassName(hwnd,s,128);return s.ToString();}
@@ -248,9 +248,11 @@ namespace Traduz {
         Campo atual;
         try{
           int restante=850-(int)tempo.ElapsedMilliseconds;
-          if(restante<=0)return Resultado.SemLeitura;
+          // Um ciclo de UI lento pode esgotar o prazo após três leituras
+          // idênticas. Preserve a evidência para oferecer o painel, sem reinserir.
+          if(restante<=0)break;
           var leitura=origem.DepoisDaEscrita();
-          if(!leitura.IsCompleted && await Task.WhenAny(leitura,Task.Delay(restante))!=leitura)return Resultado.SemLeitura;
+          if(!leitura.IsCompleted && await Task.WhenAny(leitura,Task.Delay(restante))!=leitura)break;
           atual=await leitura;
         }catch{return Resultado.SemLeitura;}
         if(!SameTarget())return Resultado.SemLeitura;

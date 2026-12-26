@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace Traduz {
   internal sealed class Tecla {
-    static readonly Tecla padrao=new Tecla(Keys.Alt|Keys.E);
+    static readonly Tecla padrao=new Tecla(Keys.Insert);
     internal static Tecla Padrao {get{return padrao;}}
     readonly Keys combinacao;
     Tecla(Keys valor){combinacao=valor;}
@@ -14,9 +14,11 @@ namespace Traduz {
     internal int Virtual {get{return (int)(combinacao&Keys.KeyCode);}}
     internal static bool Tentar(Keys combinacao,out Tecla tecla,out string erro){
       tecla=null;
+      // Só Insert pode ser usado sozinho. Preserve Ctrl+Insert e Shift+Insert.
+      if(combinacao==Keys.Insert){tecla=new Tecla(combinacao);erro=null;return true;}
       Keys mod=combinacao&Keys.Modifiers,k=combinacao&Keys.KeyCode;
       if((mod&~(Keys.Control|Keys.Alt|Keys.Shift))!=0 || (mod&(Keys.Control|Keys.Alt))==0){
-        erro="Inclua Ctrl ou Alt no atalho.";return false;
+        erro="Use Insert sozinho ou combine uma tecla com Ctrl ou Alt.";return false;
       }
       if(!(k>=Keys.A&&k<=Keys.Z || k>=Keys.D0&&k<=Keys.D9 ||
            k>=Keys.NumPad0&&k<=Keys.NumPad9 || k>=Keys.F1&&k<=Keys.F24)){
@@ -26,8 +28,7 @@ namespace Traduz {
       if(k==Keys.F12 || mod==Keys.Alt&&k==Keys.F4){
         erro="Atalho reservado pelo Windows. Escolha outro.";return false;
       }
-      if(combinacao==(Keys.Control|Keys.R)||combinacao==(Keys.Control|Keys.S)||
-         combinacao==(Keys.Control|Keys.Alt|Keys.F6)){
+      if(combinacao==(Keys.Control|Keys.R)||combinacao==(Keys.Control|Keys.S)){
         erro="Esse atalho já é usado no Traduz. Escolha outro.";return false;
       }
       if(mod==Keys.Control&&(k==Keys.A||k==Keys.C||k==Keys.V||k==Keys.X||k==Keys.Y||k==Keys.Z) ||
@@ -70,41 +71,6 @@ namespace Traduz {
       return ((c&Keys.Alt)!=0?1u:0u)|((c&Keys.Control)!=0?2u:0u)|((c&Keys.Shift)!=0?4u:0u);
     }
     public event Action Hit;
-    internal event Action FocarPainel;
-    int focoPainel;
-    internal bool AtivarFoco(bool visivel){
-      if(!visivel||!Registered){
-        if(focoPainel!=0)UnregisterHotKey(Handle,focoPainel);
-        focoPainel=0;return false;
-      }
-      if(focoPainel!=0)return true;
-      int id=NovoId();
-      if(!RegisterHotKey(Handle,id,SemRepetir|3,(uint)Keys.F6))return false;
-      focoPainel=id;return true;
-    }
-    internal event Action<string,int> Extra;
-    static readonly string[] modos={"es","en","corrigir","desfazer"};
-    readonly int[] extras=new int[4];
-    internal bool ExtrasAtivos{get{return extras[0]!=0;}}
-    internal string Extras(bool ligar){
-      if(!ligar){
-        for(int i=0;i<extras.Length;i++){
-          if(extras[i]!=0)UnregisterHotKey(Handle,extras[i]);
-          extras[i]=0;
-        }
-        return null;
-      }
-      if(ExtrasAtivos)return null;
-      for(int i=0;i<extras.Length;i++){
-        Tecla nova;string erro;
-        if(!Tecla.Tentar(Keys.Control|Keys.Alt|(Keys)((int)Keys.F7+i),out nova,out erro)||
-            nova.Combinacao==Atual.Combinacao||(extras[i]=Reservar(nova))==0){
-          Extras(false);
-          return "Ctrl + Alt + F"+(7+i)+" já está em uso. Desative os extras ou libere a tecla.";
-        }
-      }
-      return null;
-    }
     int ativo,proximo=3911;
     public bool Registered {get{return ativo!=0;}}
     internal Tecla Atual {get;private set;}
@@ -128,8 +94,6 @@ namespace Traduz {
       return Registered;
     }
     public void Pause(){
-      AtivarFoco(false);
-      Extras(false);
       if(!Registered)return;
       UnregisterHotKey(Handle,ativo);ativo=0;
     }
@@ -157,19 +121,6 @@ namespace Traduz {
     }
     protected override void WndProc(ref Message msg){
       if(msg.Msg==0x0312){
-        if(Registered&&focoPainel!=0&&msg.WParam==(IntPtr)focoPainel&&
-           (msg.LParam.ToInt64()&~(long)SemRepetir)==(((int)Keys.F6<<16)|3)){
-          if(FocarPainel!=null)FocarPainel();
-          return;
-        }
-        for(int i=0;Registered&&i<extras.Length;i++){
-          int tecla=(int)Keys.F7+i;
-          if(extras[i]!=0&&msg.WParam==(IntPtr)extras[i]&&
-             (msg.LParam.ToInt64()&~(long)SemRepetir)==((tecla<<16)|3)){
-            if(Extra!=null)Extra(modos[i],tecla);
-            return;
-          }
-        }
         if(Registered&&msg.WParam==(IntPtr)ativo&&
            (msg.LParam.ToInt64()&~(long)SemRepetir)==((Atual.Virtual<<16)|(int)Modificadores(Atual))&&Hit!=null)Hit();
         return;

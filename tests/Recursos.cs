@@ -89,21 +89,22 @@ namespace Traduz {
       var caminho=Inicializacao.Linha(@"C:\Aplicativos pessoais\Traduz.exe");
       Ok(caminho=="\"C:\\Aplicativos pessoais\\Traduz.exe\" --iniciar"&&Inicializacao.Permitido(caminho,caminho)&&
         Inicializacao.Permitido(null,caminho)&&!Inicializacao.Permitido("outra instalação",caminho),"login limitado a esta cópia");
-      var perfil=new Perfil(regiao:"Argentina",contexto:"Tecnologia e produto",glossario:"PIB\nMeu Produto",discreto:true,formalidade:true,historico:true,iniciar:true,extras:true);
+      var perfil=new Perfil(regiao:"Argentina",contexto:"Tecnologia e produto",glossario:"PIB\nMeu Produto",discreto:true,formalidade:true,historico:true,iniciar:true);
       if(System.IO.File.Exists(Perfil.Caminho))throw new Exception("Existe perfil de teste");
       try{
         Ok(perfil.Valido&&perfil.Salvar(Perfil.Caminho),"salvar novas opções");
+        string salvo=System.IO.File.ReadAllText(Perfil.Caminho);
+        Ok(salvo.Contains("|11011|"),"preferência sem atalhos adicionais");
+        System.IO.File.WriteAllText(Perfil.Caminho,salvo.Replace("|11011|","|11111|"));
         var lido=Perfil.Ler(Perfil.Caminho);
-        Ok(lido.Valido&&lido.Extras&&lido.Iniciar&&lido.Historico&&lido.Discreto&&lido.Formalidade&&
+        Ok(lido.Valido&&lido.Iniciar&&lido.Historico&&lido.Discreto&&lido.Formalidade&&
             lido.Regiao==perfil.Regiao&&lido.Contexto==perfil.Contexto&&lido.Glossario==perfil.Glossario,"perfil completo restaurado");
       }finally{System.IO.File.Delete(Perfil.Caminho);}
       var ids=new HashSet<int>();
       using(var hot=new Atalho()){
-        bool ocupado=true;
-        hot.RegisterHotKey=(h,id,mod,vk)=>!(ocupado&&vk==(int)Keys.F9)&&ids.Add(id);
+        hot.RegisterHotKey=(h,id,mod,vk)=>mod==0x4000&&vk==45&&ids.Add(id);
         hot.UnregisterHotKey=(h,id)=>ids.Remove(id);
-        Ok(hot.Register()&&hot.Extras(true)!=null&&ids.Count==1&&hot.Registered&&!hot.ExtrasAtivos,"conflito libera reservas parciais e mantém Alt+E");
-        ocupado=false;Ok(hot.Extras(true)==null&&hot.ExtrasAtivos&&ids.Count==5,"quatro atalhos opcionais");
+        Ok(hot.Register()&&hot.Register()&&ids.Count==1&&hot.Registered,"somente Insert registrado");
         hot.Pause();Ok(ids.Count==0&&!hot.Registered,"pausa libera todas as teclas");
       }
     }

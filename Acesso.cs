@@ -12,7 +12,7 @@ namespace Traduz {
   // funciona sozinho em --conectar, sem atalho global e sem capturar texto.
   internal sealed class Acesso : Form {
     readonly Visual.Theme tema=Visual.Theme.Current();
-    readonly ComboBox contas=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Conta do ChatGPT"};
+    readonly ComboBox contas;
     readonly List<string> ids=new List<string>();
     readonly Label titulo=new Label(),corpo=new Label(),estado=new Label(),passo=new Label();
     readonly Button continuar=new Button(),sair=new Button(),fechar=new Button(),uso=new Button();
@@ -28,20 +28,21 @@ namespace Traduz {
       BackColor=tema.bg;ForeColor=tema.fg;StartPosition=FormStartPosition.CenterScreen;
       FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
       ShowIcon=false;AutoScroll=true;
-      ClientSize=new Size(456,447);
-      Texto(new Label{Text="TRADUZ    /    CONTA"},24,18,403,23,tema.mint,9,true);
-      Texto(titulo,22,47,410,43,tema.fg,16,true);
-      Texto(corpo,24,96,408,86,tema.sub,10,false);
-      contas.SetBounds(24,191,408,32);contas.BackColor=tema.hover;contas.ForeColor=tema.fg;
-      contas.FlatStyle=FlatStyle.Flat;contas.IntegralHeight=false;contas.DropDownHeight=138;
+      DoubleBuffered=true;
+      ClientSize=new Size(456,410);
+      Texto(new Label{Text="Traduz"},56,21,352,26,tema.fg,12,true);
+      Texto(titulo,22,65,412,36,tema.fg,16,true);
+      Texto(corpo,24,109,408,62,tema.sub,10,false);
+      contas=new ListaVisual(tema){AccessibleName="Conta do ChatGPT",IntegralHeight=false,DropDownHeight=138};
+      contas.SetBounds(24,181,408,34);
       contas.SelectedIndexChanged+=(s,e)=>Botoes();
       Controls.Add(contas);
-      Texto(passo,24,191,408,32,tema.mint,10,true);
-      Texto(estado,24,230,408,89,tema.sub,9.5f,false);
-      Botao(continuar,"Continuar com ChatGPT",24,320,408,true);
-      Botao(sair,"Desconectar",22,379,126,false);
-      Botao(uso,"Gerenciar uso",152,379,146,false);
-      Botao(fechar,"Fechar",310,379,122,false);
+      Texto(passo,24,181,408,31,tema.mint,10,true);
+      Texto(estado,24,221,408,69,tema.sub,9.5f,false);
+      Botao(continuar,"Continuar com ChatGPT",24,293,408,true);
+      Botao(sair,"Desconectar",24,349,126,false);
+      Botao(uso,"Gerenciar uso",155,349,146,false);
+      Botao(fechar,"Fechar",310,349,122,false);
       uso.Click+=(s,e)=>TraduzApp.GerenciarUso();
       continuar.Click+=(s,e)=>{
         if(confirmar){Confirmar();return;}
@@ -66,18 +67,31 @@ namespace Traduz {
       };
       Atualizar(null);
     }
+    protected override void OnPaint(PaintEventArgs e){
+      base.OnPaint(e);
+      float z=e.Graphics.DpiX/96f;
+      Visual.Mark(e.Graphics,24*z+AutoScrollPosition.X,20*z+AutoScrollPosition.Y,26*z);
+    }
     void Texto(Label l,int x,int y,int w,int h,Color cor,float tamanho,bool forte){
       l.SetBounds(x,y,w,h);l.AutoSize=false;l.UseMnemonic=false;l.ForeColor=cor;
-      l.Font=new Font("Segoe UI",tamanho,forte?FontStyle.Bold:FontStyle.Regular);
+      l.Font=new Font(forte?"Segoe UI Semibold":"Segoe UI",tamanho);
       Controls.Add(l);
     }
     void Botao(Button b,string nome,int x,int y,int w,bool principal){
       b.Text=nome;b.FlatStyle=FlatStyle.Flat;b.SetBounds(x,y,w,44);b.Cursor=Cursors.Hand;
-      b.FlatAppearance.BorderSize=principal||b==fechar?1:0;b.FlatAppearance.BorderColor=tema.edge;
-      b.ForeColor=principal?tema.bg:tema.blue;b.BackColor=principal?tema.fg:tema.bg;
-      if(principal)b.Font=new Font(Font,FontStyle.Bold);
-      else b.FlatAppearance.MouseOverBackColor=tema.hover;
+      bool hc=SystemInformation.HighContrast;
+      b.FlatAppearance.BorderSize=0;
+      b.ForeColor=principal?tema.bg:b==fechar?(hc?SystemColors.HighlightText:tema.fg):tema.blue;
+      b.BackColor=principal?tema.mint:b==fechar?tema.hover:tema.bg;
+      b.Font=new Font("Segoe UI Semibold",10f);
+      b.FlatAppearance.MouseOverBackColor=hc?SystemColors.Highlight:principal?tema.fg:b==fechar?tema.edge:tema.hover;
+      b.FlatAppearance.MouseDownBackColor=b.FlatAppearance.MouseOverBackColor;
+      b.Resize+=(s,e)=>Arredondar(b);Arredondar(b);
       Controls.Add(b);
+    }
+    static void Arredondar(Button b){
+      if(b.Width<10||b.Height<10)return;
+      using(var p=Visual.Round(0,0,b.Width,b.Height,b.Height*.2f))b.Region=new Region(p);
     }
     string Selecionada {get{return contas.SelectedIndex<0?null:ids[contas.SelectedIndex];}}
     void Botoes(){
@@ -92,9 +106,9 @@ namespace Traduz {
     void Atualizar(string aviso){
       bool ok=Conta.Conectada;
       confirmar=ok&&!File.Exists(Marcador);
-      titulo.Text=confirmar?"Você está usando seu plano":ok?"Usando plano ChatGPT":"Traduza sem sair da conversa";
-      corpo.Text=ok?"Os pedidos elegíveis usam seu plano do ChatGPT ou créditos disponíveis. Revise os limites em Gerenciar uso. O Traduz é gratuito.":
-        "Selecione um trecho e use o atalho para traduzir. Conecte uma conta elegível do ChatGPT. Os pedidos podem consumir seu plano ou créditos disponíveis.";
+      titulo.Text=confirmar?"Tudo pronto para traduzir":ok?"Sua conta ChatGPT":"Traduza sem sair da conversa";
+      corpo.Text=ok?"O Traduz é gratuito. Os pedidos elegíveis usam seu plano do ChatGPT ou créditos disponíveis. Veja os limites em Gerenciar uso.":
+        "Conecte uma conta elegível do ChatGPT para traduzir com um atalho. Os pedidos podem usar seu plano ou créditos disponíveis.";
       contas.Items.Clear();ids.Clear();
       string ativa=Conta.Ativa;
       foreach(var item in Conta.Listar()){
@@ -106,8 +120,8 @@ namespace Traduz {
       passo.Visible=confirmar||ids.Count==1;
       passo.Text=confirmar?"Conta conectada":"A autorização acontece no navegador.";
       estado.ForeColor=aviso==null?tema.sub:tema.gold;
-      estado.Text=aviso??(confirmar?"Selecione um trecho e use o atalho indicado na bandeja do Traduz. Para trocar o idioma, clique no ícone perto do relógio.":
-        "A OpenAI recebe o trecho e os termos encontrados do glossário. Use somente conteúdo autorizado. O Windows protege a sessão.");
+      estado.Text=aviso??(confirmar?"Selecione uma frase e pressione o atalho indicado no menu do Traduz. Para trocar de idioma, use o ícone perto do relógio.":
+        "A OpenAI recebe o trecho e os termos do glossário encontrados nele. Use apenas conteúdo autorizado. O Windows protege a sessão.");
       Botoes();
       if(confirmar)continuar.Select();
     }
@@ -158,8 +172,6 @@ namespace Traduz {
       limiteUso=false;
     }
     void InstalarConta(){
-      menu.Items.Insert(menu.Items.IndexOf(exitItem),contaMenu);
-      menu.Items.Insert(menu.Items.IndexOf(exitItem),usoMenu);
       contaMenu.Click+=(s,e)=>{bandeja.Fechar();BoasVindas();};
       usoMenu.Click+=(s,e)=>{bandeja.Fechar();GerenciarUso();};
     }

@@ -190,8 +190,7 @@ namespace Traduz {
           y+=68;
         }
         Atalho(g,96,660,Tecla.Padrao.ToString(),"Traduzir");
-        Atalho(g,425,660,"Ctrl + R","Conferir");
-        int x=796,topo=(b.Height-painel.Height)/2;
+        int x=752,topo=(b.Height-painel.Height)/2;
         for(int i=42;i>0;i--){
           using(var p=Visual.Round(x-i,topo+12-i,painel.Width+i*2,painel.Height+i*2,28+i))
           using(var sombra=new SolidBrush(Color.FromArgb(2,0,9,26)))g.FillPath(sombra,p);
@@ -208,7 +207,6 @@ namespace Traduz {
       var lista=new Versoes(original,"¿Podemos pasar la reunión al viernes por la tarde?","ES");
       lista.Adicionar("Profissional","¿Sería posible reprogramar la reunión para el viernes por la tarde?");
       using(var tela=new Leitura()){
-        tela.AtalhoFoco=true;
         tela.PrepararLista(lista,new Rectangle(0,0,2560,1440),2,true);
         tela.Show();
         Conferir(tela);
@@ -233,6 +231,26 @@ namespace Traduz {
           }
           if(pasta!=null)Cartaz(painel,original,pasta);
         }
+        int correcoes=0;
+        tela.Corrigir+=()=>{correcoes++;tela.Esperar("Corrigindo o original…");};
+        Botao(tela,"Ajustes").PerformClick();Conferir(tela);
+        Exigir(!Botao(tela,"Ajustes").AccessibleDescription.Contains("Ocultar"),"Os ajustes não foram recolhidos.");
+        Botao(tela,"Ajustes").PerformClick();Conferir(tela);
+        Botao(tela,"Copiar original").PerformClick();
+        Exigir(Clipboard.Copia==original.Replace("\n","\r\n")&&lista.Atual==1,"A cópia deve recuperar o original sem trocar a versão.");
+        Botao(tela,"Corrigir original").PerformClick();Conferir(tela);
+        Exigir(tela.Esperando&&correcoes==1,"A correção deve depender de um pedido explícito.");
+        Botao(tela,"Recolher").PerformClick();
+        tela.MostrarCorrecao("Dá para mudar a reunião\npara sexta-feira à tarde?",true);
+        Exigir(tela.Recolhida&&!tela.Esperando,"Uma resposta não deve expandir o painel sozinha.");
+        Botao(tela,"Retomar").PerformClick();Conferir(tela);
+        Exigir(correcoes==1&&lista.Atual==1&&tela.Conteudo==lista.Textos[1],"Retomar deve preservar a tradução e a correção.");
+        Botao(tela,"Copiar correção").PerformClick();
+        Exigir(Clipboard.Copia=="Dá para mudar a reunião\r\npara sexta-feira à tarde?","Cópia da correção incorreta.");
+        Botao(tela,"Copiar tradução").PerformClick();
+        Exigir(Clipboard.Copia==lista.Textos[1],"A correção não deve alterar a cópia da tradução.");
+        Botao(tela,"Ocultar correção").PerformClick();Conferir(tela);
+        Exigir(!tela.Controls[1].Visible&&lista.Atual==1,"Ocultar deve manter a versão selecionada.");
         Botao(tela,"Anterior").PerformClick();
         Exigir(tela.Conteudo==lista.Textos[0],"Falha ao voltar à tradução inicial.");
         Botao(tela,"Copiar").PerformClick();
@@ -254,6 +272,10 @@ namespace Traduz {
           tela.PrepararLista(dados,area,escala,true);tela.Show();
           Conferir(tela);
           Exigir(area.Contains(tela.Bounds)&&caixa.Text==Campo.Normal(outra),"Comparação fora do monitor.");
+          tela.MostrarCorrecao(new string('x',1800),true);Conferir(tela);
+          Exigir(area.Contains(tela.Bounds)&&((TextBox)tela.Controls[1]).ScrollBars==ScrollBars.Vertical,
+            "Correção longa sem rolagem ou fora do monitor.");
+          Botao(tela,"Ocultar correção").PerformClick();Conferir(tela);
           Botao(tela,"Copiar").PerformClick();
           Exigir(Clipboard.Copia==outra,"A cópia deve preservar as quebras de linha.");
           if(!SystemInformation.HighContrast){
@@ -266,6 +288,9 @@ namespace Traduz {
         }
         string grande=new string('x',5800);
         dados.Adicionar("Direto",grande);
+        tela.PrepararLista(dados,new Rectangle(0,0,1440,900),1.5f,true);tela.Show();
+        tela.Atualizar("A conexão com o provedor foi interrompida. Tente novamente depois de conferir a conexão.");
+        Conferir(tela);tela.Limpar();
         tela.PrepararLista(dados,area,1,true);tela.Show();Conferir(tela);
         caixa.Select(0,1);
         Exigir(caixa.Text==grande&&caixa.SelectionBackColor.ToArgb()==caixa.BackColor.ToArgb(),
