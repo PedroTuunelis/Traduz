@@ -26,6 +26,10 @@ namespace Traduz {
       if(k==Keys.F12 || mod==Keys.Alt&&k==Keys.F4){
         erro="Atalho reservado pelo Windows. Escolha outro.";return false;
       }
+      if(combinacao==(Keys.Control|Keys.R)||combinacao==(Keys.Control|Keys.S)||
+         combinacao==(Keys.Control|Keys.Alt|Keys.F6)){
+        erro="Esse atalho já é usado no Traduz. Escolha outro.";return false;
+      }
       if(mod==Keys.Control&&(k==Keys.A||k==Keys.C||k==Keys.V||k==Keys.X||k==Keys.Y||k==Keys.Z) ||
          mod==(Keys.Control|Keys.Shift)&&(k==Keys.C||k==Keys.V||k==Keys.Z)){
         erro="Esse atalho é usado para editar texto. Escolha outro.";return false;
@@ -66,6 +70,18 @@ namespace Traduz {
       return ((c&Keys.Alt)!=0?1u:0u)|((c&Keys.Control)!=0?2u:0u)|((c&Keys.Shift)!=0?4u:0u);
     }
     public event Action Hit;
+    internal event Action FocarPainel;
+    int focoPainel;
+    internal bool AtivarFoco(bool visivel){
+      if(!visivel||!Registered){
+        if(focoPainel!=0)UnregisterHotKey(Handle,focoPainel);
+        focoPainel=0;return false;
+      }
+      if(focoPainel!=0)return true;
+      int id=NovoId();
+      if(!RegisterHotKey(Handle,id,SemRepetir|3,(uint)Keys.F6))return false;
+      focoPainel=id;return true;
+    }
     internal event Action<string,int> Extra;
     static readonly string[] modos={"es","en","corrigir","desfazer"};
     readonly int[] extras=new int[4];
@@ -96,11 +112,15 @@ namespace Traduz {
       Atual=Ler();
       CreateHandle(new CreateParams{Caption="Traduz · Atalho",Parent=new IntPtr(-3)});
     }
+    int NovoId(){
+      int id=proximo;
+      proximo=id==0xbfff?1:id+1;
+      return id;
+    }
     int Reservar(Tecla tecla){
       // Um novo ID por registro descarta mensagens pendentes, mesmo ao retomar o mesmo atalho.
       if(Handle==IntPtr.Zero)return 0;
-      int id=proximo;
-      proximo=id==0xbfff?1:id+1;
+      int id=NovoId();
       return RegisterHotKey(Handle,id,SemRepetir|Modificadores(tecla),(uint)tecla.Virtual)?id:0;
     }
     public bool Register(){
@@ -108,6 +128,7 @@ namespace Traduz {
       return Registered;
     }
     public void Pause(){
+      AtivarFoco(false);
       Extras(false);
       if(!Registered)return;
       UnregisterHotKey(Handle,ativo);ativo=0;
@@ -136,6 +157,11 @@ namespace Traduz {
     }
     protected override void WndProc(ref Message msg){
       if(msg.Msg==0x0312){
+        if(Registered&&focoPainel!=0&&msg.WParam==(IntPtr)focoPainel&&
+           (msg.LParam.ToInt64()&~(long)SemRepetir)==(((int)Keys.F6<<16)|3)){
+          if(FocarPainel!=null)FocarPainel();
+          return;
+        }
         for(int i=0;Registered&&i<extras.Length;i++){
           int tecla=(int)Keys.F7+i;
           if(extras[i]!=0&&msg.WParam==(IntPtr)extras[i]&&

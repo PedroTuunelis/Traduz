@@ -68,6 +68,64 @@ namespace Traduz {
           "somente painel "+caso);
       }
     }
+    static async Task Recuperacao(){
+      foreach(string etapa in new[]{"captura","envio","escrita","web"}){
+        PrepararCampo();
+        if(etapa=="web"){
+          f.Id="1/leitura/doc/mensagem";f.Inicio=-1;f.Valor=null;f.Editavel=false;f.IntervaloSimulado=12;
+        }
+        var s=new Selecao();int consultas=0;
+        Func<Campo> falha=()=>{
+          if(++consultas==1)throw new TimeoutException();
+          return Foto();
+        };
+        if(etapa=="captura")Campo.Simular=falha;
+        await s.CapturarAutomatico();
+        Campo.Simular=etapa=="envio"||etapa=="web"?falha:Foto;
+        await s.ValidarParaEnvio();
+        Campo.Simular=etapa=="escrita"?falha:Foto;
+        Campo.SimularDepois=Foto;
+        if(etapa!="web")await s.Exchange("Hola");
+        Exigir(consultas==2&&s.Text=="Oi"&&!s.InsercaoParcial&&
+          (etapa=="web"?s.SomenteLeitura&&pasteCount==0:s.Confirmado&&pasteCount==1),"UIA recupera "+etapa);
+      }
+      var consulta=new Campo.Consulta();int repeticoes=0;
+      consulta.Ler(()=>{if(++repeticoes==1)throw new TimeoutException();return 0;});
+      bool esgotou=false;
+      try{consulta.Ler(()=>{if(++repeticoes==3)throw new TimeoutException();return 0;});}
+      catch(TimeoutException){esgotou=true;}
+      Exigir(esgotou&&repeticoes==3,"UIA permite só uma repetição no conjunto de consultas");
+      foreach(string caso in new[]{"persistente","senha","recusa","vazio","outro campo","outro trecho","contexto",
+          "repetição","senha nativa","foco","conversa","cancelou","web deslocado","web outro bloco","web senha"}){
+        PrepararCampo();
+        bool web=caso.StartsWith("web",StringComparison.Ordinal);
+        if(web){
+          f.Id="1/leitura/doc/mensagem";f.Inicio=-1;f.Valor=null;f.Editavel=false;f.IntervaloSimulado=12;
+        }else{f.Valor="Oi Oi!";f.Inicio=3;}
+        var s=new Selecao();await s.CapturarAutomatico();
+        int consultas=0;
+        Campo.Simular=()=>{
+          consultas++;
+          if(caso=="senha")throw new TraduzError("senha");
+          if(caso=="recusa")throw new UnauthorizedAccessException();
+          if(caso=="vazio")return new Campo{Vazio=true};
+          if(consultas==1||caso=="persistente"){
+            if(caso=="foco"||caso=="conversa"||caso=="cancelou"||caso=="senha nativa")Mudar(caso,s);
+            throw new System.Runtime.InteropServices.COMException("UIA",unchecked((int)0x80040201));
+          }
+          if(caso=="web senha")throw new TraduzError("senha");
+          if(caso=="web deslocado")f.IntervaloSimulado=15;
+          if(caso=="web outro bloco")f.Id="1/leitura/doc/outra";
+          Mudar(caso,s);
+          return Foto();
+        };
+        bool recusou=false;
+        try{await s.ValidarParaEnvio();}catch(TraduzError){recusou=true;}
+        bool unica=caso=="senha"||caso=="recusa"||caso=="vazio"||caso=="foco"||caso=="conversa"||
+          caso=="cancelou"||caso=="senha nativa";
+        Exigir(recusou&&s.Text=="Oi"&&pasteCount==0&&consultas==(unica?1:2),"UIA bloqueia "+caso);
+      }
+    }
     static void Mudar(string caso,Selecao s){
       if(caso=="outro campo")f.Id="B";
       if(caso=="perdeu seleção")f.Vazio=true;

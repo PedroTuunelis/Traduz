@@ -48,6 +48,16 @@ namespace Traduz {
             if(f.Esperado("Hola, ¿qué tal?")!="Hola, ¿qué tal?")throw new Exception("trecho");
             if(f.Conteudo(e).Valor!="Oi, tudo bem?")throw new Exception("leitura do valor do controle");
           });
+          for(int i=0;i<12;i++){
+            bool inicio=i%2==0;
+            caixa.Select(inicio?0:4,inicio?2:4);
+            verificar(e=>{
+              var f=Campo.LerElemento(e,pid);
+              if(f==null||!f.Editavel||f.Inicio!=(inicio?0:4)||f.Trecho!=(inicio?"Oi":"tudo"))
+                throw new Exception("Seleção desatualizada no ciclo "+i);
+            });
+          }
+          Console.WriteLine("OK 12 mudanças consecutivas da seleção Win32");
           int foreground;
           GetWindowThreadProcessId(GetForegroundWindow(),out foreground);
           if(caixa.Text!="Oi, tudo bem?"||foreground==pid||janela.Visible)throw new Exception("destino");

@@ -120,6 +120,20 @@ class Lab{
      if(repetido==null||repetido.Trecho!="Hola"||await Task.Run(()=>primeiro.MesmoIntervalo(repetido)))
        throw new Exception("Outra ocorrência da mesma palavra não foi distinguida");
      Log("OK mudança real para ocorrência idêntica");
+     // Fragmentos de texto e marcação, como em uma mensagem formatada.
+     await w.ExecuteScriptAsync("msg.innerHTML='<span>Olá, </span><strong>time</strong><span>! 👋</span>'");
+     for(int i=0;i<6;i++){
+       await w.ExecuteScriptAsync("pop.focus();getSelection().setBaseAndExtent(msg.firstChild.firstChild,0,msg.lastChild.firstChild,msg.lastChild.firstChild.length)");
+       await Task.Delay(125);
+       var recebida=await ler();
+       if(recebida==null||recebida.Editavel||recebida.Trecho!="Olá, time! 👋")throw new Exception("Leitura de mensagem formatada");
+       await w.ExecuteScriptAsync("box.focus();getSelection().setBaseAndExtent(box.firstChild.firstChild,0,box.firstChild.firstChild,8)");
+       await Task.Delay(125);
+       var parcial=await ler();
+       if(parcial==null||!parcial.Editavel||parcial.Trecho!="Rascunho"||parcial.Inicio!=0)
+         throw new Exception("Seleção parcial de rascunho");
+     }
+     Log("OK 6 alternâncias entre mensagem formatada com emoji e seleção parcial editável");
      if(await w.ExecuteScriptAsync("box.textContent")!="\"Rascunho de controle\"")
        throw new Exception("Rascunho mudou");
      ret=0;

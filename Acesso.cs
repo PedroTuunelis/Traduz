@@ -166,18 +166,28 @@ namespace Traduz {
     internal void BoasVindas(){SynchronizationContext.Current.Post(_=>AbrirConta(),null);}
     void AbrirConta(){
       if(quit||busy||configurando||warming)return;
-      configurando=true;hint.Clear();painel.Limpar();UpdateTip();
+      configurando=true;hint.Clear();painel.Recolher();UpdateTip();
+      if(preCarga!=null){preCarga.Cancel();preCarga=null;}
       try{
         using(var acesso=new Acesso()){
           acesso.ShowDialog();
           if(quit)return;
           if(acesso.Alterada||engine.ContaMudou){
-            Esquecer();engine.LimparConta();limiteUso=false;duracao=null;
+            painel.Limpar();Esquecer();engine.LimparConta();limiteUso=false;duracao=null;
             notice.Visible=false;tentativas=0;reconectarEm=0;
           }
         }
       }catch(Exception){if(!quit)hint.Set(3,"Não foi possível abrir a conta.","");}
-      finally{configurando=false;if(!quit)Preparar(false);}
+      finally{
+        configurando=false;
+        if(!quit){
+          Preparar(false);
+          if(Conta.Conectada){
+            AnteciparCatalogo();
+            SugerirPratica();
+          }
+        }
+      }
     }
   }
 }

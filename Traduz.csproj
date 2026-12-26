@@ -17,7 +17,7 @@
     <Reference Include="WindowsBase"/><Reference Include="UIAutomationClient"/><Reference Include="UIAutomationTypes"/>
     <Compile Include="Aplicativo.cs"/><Compile Include="Atalho.cs"/><Compile Include="Bandeja.cs"/><Compile Include="Campo.cs"/><Compile Include="Motor.cs"/>
     <Compile Include="Selecao.cs"/><Compile Include="Visual.cs"/><Compile Include="Leitura.cs"/><Compile Include="Versao.cs"/>
-    <Compile Include="Versoes.cs"/>
+    <Compile Include="Versoes.cs"/><Compile Include="Pratica.cs"/>
     <Compile Include="Recursos.cs"/><Compile Include="Fluxos.cs"/>
     <Compile Include="Preferencias.cs"/><Compile Include="Opcoes.cs"/><Compile Include="Conta.cs"/><Compile Include="Acesso.cs"/>
     <None Include="Traduz.ico"/><None Include="Build.ps1"/><None Include="README.md"/>

@@ -36,6 +36,13 @@ namespace Traduz {
       }
       throw new Exception("Botão ausente "+nome);
     }
+    void TentarNovamente(){
+      var r=hint.BotaoRepetir;
+      if(!hint.Visible||r.IsEmpty)throw new Exception("Nova tentativa indisponível "+hint.Text);
+      var p=(IntPtr)((r.Left+r.Width/2)|((r.Top+r.Height/2)<<16));
+      SendMessage(hint.Handle,0x201,(IntPtr)1,p);
+      SendMessage(hint.Handle,0x202,IntPtr.Zero,p);
+    }
     async System.Threading.Tasks.Task Testar(){
       await Aguardar(()=>ready.WaitOne(0));Selecao.Simular(false);Translate();
       await Aguardar(()=>busy&&hint.Visible&&etapa=="Traduzindo…");
@@ -204,6 +211,32 @@ namespace Traduz {
       finally{MotorTest.DuranteCatalogo=null;}
       Exigir(MotorTest.Pedidos==antes&&Selecao.Valor=="Nova seleção no mesmo editor",
         "mudança durante a consulta do catálogo bloqueia envio e inserção");
+      Esquecer();painel.Limpar();Selecao.Simular(false);
+      int gravacoes=Selecao.Colagens;Selecao.EventosAceitos=3;
+      Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.Colagens==gravacoes+1&&painel.Visible&&versoes.InsercaoParcial&&
+        versoes.Original=="Oi"&&painel.Conteudo=="¡Hola!"&&recibo==null,"inserção parcial mantém os dois textos sem repetir");
+      menu.Show(new System.Drawing.Point(40,40));bandeja.Fechar();
+      Exigir(painel.Visible&&painel.Recolhida&&versoes.Original=="Oi","abrir e fechar o menu recolhe o resultado sem perder o original");
+      painel.Limpar();Esquecer();Selecao.Simular(false);engine.TestMode="interrompida";
+      int pedidos=MotorTest.Pedidos;
+      Translate();await Aguardar(()=>!busy&&!warming);
+      await System.Threading.Tasks.Task.Delay(SystemInformation.DoubleClickTime+30);
+      Exigir(MotorTest.Pedidos==pedidos+1&&Selecao.Colagens==gravacoes+1,"interrupção sem segundo envio automático");
+      Selecao.CampoAtual("Outro trecho");engine.TestMode="directions";
+      TentarNovamente();await Aguardar(()=>!busy&&!warming);
+      Exigir(MotorTest.Pedidos==pedidos+1&&Selecao.Valor=="Outro trecho","repetição bloqueada se a seleção mudou");
+      Selecao.Simular(false);engine.TestMode="interrompida";Translate();
+      await Aguardar(()=>!busy&&!warming);
+      await System.Threading.Tasks.Task.Delay(SystemInformation.DoubleClickTime+30);
+      engine.TestMode="directions";TentarNovamente();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.Colagens==gravacoes+2&&MotorTest.Pedidos==pedidos+3&&Selecao.Valor=="¡Hola!",
+        "nova tentativa explícita produz uma substituição");
+      Selecao.CampoAtual("¡Hola!");Selecao.EventosAceitos=1;
+      Executar("desfazer",(int)Keys.F10);await Aguardar(()=>!busy);
+      Exigir(Selecao.Colagens==gravacoes+3&&MotorTest.Pedidos==pedidos+3&&painel.Visible&&
+        versoes.InsercaoParcial&&versoes.Original=="Oi"&&painel.Conteudo=="¡Hola!"&&recibo==null,
+        "desfazer interrompido preserva os dois textos sem nova chamada");
     }
     public static int Main(string[] args){
       return Isolado.Run(()=>{

@@ -67,7 +67,7 @@ namespace Traduz {
             return Conta.Conectada?0:6;
           }
           using(var ctx=new TraduzApp()){
-            if(args.Length==0&&!Conta.Conectada)ctx.BoasVindas();
+            if(args.Length==0)ctx.PrimeiroUso();
             Application.Run(ctx);
           }
           return 0;
@@ -125,7 +125,7 @@ namespace Traduz {
       menu.ShowImageMargin=false;menu.Padding=new Padding(4);menu.Font=new Font("Segoe UI",10);
       menu.Items.AddRange(new ToolStripItem[]{title,lang,model,new ToolStripSeparator(),status,notice,new ToolStripSeparator(),toggle});
       hint.Changed+=(kind,text)=>{
-        bool alerta=kind==3&&!text.StartsWith("Cancelado");
+        bool alerta=(kind==3||kind==6)&&!text.StartsWith("Cancelado");
         if(alerta)notice.Text=text;
         notice.Visible=alerta;
         AjustarMenu();
@@ -136,11 +136,11 @@ namespace Traduz {
       toggle.Click+=(o,e)=>{
         if(busy||quit)return;
         hint.Clear();notice.Visible=false;
-        if(hot.Registered){Esquecer();hot.Pause();keyOK.Reset();paused=true;toggle.Text="Retomar "+hot.Atual;}
+        if(hot.Registered){painel.Limpar();Esquecer();hot.Pause();keyOK.Reset();paused=true;toggle.Text="Retomar "+hot.Atual;}
         else Activate();
         UpdateTip();
       };
-      menu.Opening+=(o,e)=>{if(!busy)hint.Clear();painel.Limpar();UpdateTip(false);};
+      menu.Opening+=(o,e)=>{if(!busy)hint.Clear();painel.Recolher();UpdateTip(false);};
       Visual.Menu(menu);
       bandeja=new Bandeja(tray,menu);
       InstalarPreferencias();
@@ -154,9 +154,26 @@ namespace Traduz {
       tray.Text="Traduz • "+hot.Atual;tray.Visible=true;
 #endif
       hot.Hit+=Translate;
+      painel.VisibleChanged+=(o,e)=>{
+        if(!quit)painel.AtalhoFoco=hot.AtivarFoco(painel.Visible);
+      };
+      hot.FocarPainel+=()=>{
+        if(!quit&&!configurando&&painel.Visible){bandeja.Fechar();painel.Focar();}
+      };
       hint.Cancelar+=Cancelar;
       guard.Tick+=(o,e)=>Vigiar();
       Activate();Preparar(false);
+#if !FLUXO
+      AnteciparCatalogo();
+#endif
+    }
+    CancellationTokenSource preCarga;
+    async void AnteciparCatalogo(){
+      if(quit||!Conta.Conectada||limiteUso||preCarga!=null)return;
+      var fonte=preCarga=new CancellationTokenSource();
+      try{await Task.Run(()=>Motor.ListarModelos(fonte.Token),fonte.Token);}
+      catch(Exception){ /* Consulta opcional. O próximo pedido pode consultar novamente. */ }
+      finally{if(preCarga==fonte)preCarga=null;fonte.Dispose();}
     }
     void TrocarIdioma(bool novo){
       if(quit||novo==ingles)return;
@@ -227,12 +244,13 @@ namespace Traduz {
       lang.Enabled=!configurando&&!busy;
       historico.Enabled=!busy&&!configurando&&!warming;
       contaMenu.Enabled=!busy&&!configurando&&!warming;
+      aprender.Enabled=!busy&&!configurando;
       bool temConta=online||Conta.Conectada;
       usoMenu.Available=temConta||limiteUso;
       usoMenu.Text=limiteUso?"Limite atingido · Gerenciar uso":"Gerenciar uso";
       reconnectItem.Available=reconnectItem.Enabled=!online&&perfil.Valido&&temConta&&!engine.ContaMudou&&!warming&&!busy;
       string dica=online&&!paused&&!conflict?(ingles?"PT → EN · Outros → PT":"PT → ES · Outros → PT"):st;
-      string tip="Traduz  ·  "+(dica.Length>38?"Confira a conexão":dica)+(hot.Registered?"  ·  "+hot.Atual:"");
+      string tip="Traduz  ·  "+(conflict?hot.Atual+" ocupado":dica.Length>38?"Confira o menu":dica)+(hot.Registered?"  ·  "+hot.Atual:"");
       if(online&&!paused&&!conflict&&duracao!=null&&tip.Length+duracao.Length+3<64)tip+=" · "+duracao;
       tip=ContaAtual(tip);tray.Text=tip.Length<=63?tip:"Traduz  ·  "+hot.Atual;
       if(ajustar)AjustarMenu();
@@ -299,8 +317,16 @@ namespace Traduz {
       if(perfil.Discreto&&resultado==Resultado.Confirmado){hint.Clear();return;}
       hint.Set(4,mensagem??"Versões",Program.Seconds(ms));
     }
-    void Translate(){Executar("normal",hot.Atual.Virtual);}
-    async void Executar(string modo,int tecla){
+    void Translate(){
+      if(pratica!=null){if(pratica.ContainsFocus)pratica.Avançar();return;}
+      Executar("normal",hot.Atual.Virtual);
+    }
+    static bool Transitoria(Exception erro){
+      var falha=erro as TraduzError;
+      return erro is TimeoutException||falha!=null&&!falha.LimiteUso&&
+        (falha.Disconnected||falha.Status==408||falha.Status==502||falha.Status==503||falha.Status==504);
+    }
+    async void Executar(string modo,int tecla,Selecao repetir=null){
       if(quit||configurando||!hot.Registered)return;
       if(!Conta.Conectada){if(!busy)AbrirConta();return;}
       if(engine.ContaMudou){hint.Set(3,"A conta mudou. Reinicie o Traduz.","");return;}
@@ -326,8 +352,10 @@ namespace Traduz {
       bool restart=false;
       long captura=0,envio=0,fim=0;
       try{
-        var draft=new Selecao();selection=draft;guard.Start();
-        lendo=await draft.CapturarAutomatico();
+        var draft=repetir??new Selecao();selection=draft;guard.Start();
+        if(repetir!=null){
+          await draft.ValidarParaEnvio();lendo=draft.SomenteLeitura;
+        }else lendo=await draft.CapturarAutomatico(desfazer);
         captura=clock.ElapsedMilliseconds;
         token.ThrowIfCancellationRequested();
         if(!desfazer&&!warming&&!engine.Ready)Preparar(true);
@@ -381,7 +409,7 @@ namespace Traduz {
         hint.IdiomaResultado=idioma;
         var resultado=local?anterior.Lista:
           new Versoes(draft.Text,translated,idioma,false,perfil.Tom){Correcao=modo=="corrigir",Aviso=aviso};
-        resultado.Atual=0;resultado.OriginalMantido=false;
+        resultado.Atual=0;resultado.OriginalMantido=false;resultado.InsercaoParcial=false;
         // Preparar o próximo pedido durante a conferência local, sem reenviar o trecho.
         if(!local&&!warming)Preparar(false);
         if(lendo||aviso!=null){
@@ -393,12 +421,21 @@ namespace Traduz {
         }
         try{await draft.Exchange(translated,clock);}
         catch(TraduzError){
+          if(!quit&&draft.InsercaoParcial){
+            resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom){Correcao=modo=="corrigir"};
+            resultado.InsercaoParcial=true;
+            resultado.Aviso="Inserção parcial. Compare os textos antes de enviar.";
+            recibo=null;
+            LerResultado(resultado,chave,finished);return;
+          }
           if(quit||token.IsCancellationRequested||!draft.OferecerLeitura||draft.Gravando||
              !draft.SameTarget()||Selecao.Down(27)||Selecao.KeysDown())throw;
           LerResultado(resultado,chave,finished,true);return;
         }
         if(quit||token.IsCancellationRequested)return;
         if(draft.ResultadoFinal==Resultado.Truncado&&draft.SameTarget()){
+          resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom){Correcao=modo=="corrigir",InsercaoParcial=true};
+          recibo=null;
           resultado.Aviso="O editor cortou o texto. Revise antes de enviar.";
           LerResultado(resultado,chave,finished);return;
         }
@@ -408,19 +445,29 @@ namespace Traduz {
         }
         if(!draft.SameTarget()){hint.Clear();return;}
         Lembrar(resultado,chave);
-        if(perfil.Extras)recibo=draft.Comprovante(translated);
+        if(perfil.Extras)recibo=draft.Comprovante(translated,idioma,modo=="corrigir");
         Report(clock.ElapsedMilliseconds,draft.ResultadoFinal);
       }catch(Exception ex){
         fim=0;
         if(!quit&&!token.IsCancellationRequested){
           medidas.Falhas++;
           if(engine.ContaMudou)Esquecer();
-          hint.Set(3,Describe(ex),"");
+          var anterior=selection;
+          if(!desfazer&&Transitoria(ex)&&anterior!=null&&anterior.Text!=null&&!anterior.Gravando&&anterior.SameTarget()){
+            var ativo=perfil;
+            hint.OferecerNovaTentativa(ex is TimeoutException?"Tempo esgotado":"Conexão interrompida",()=>{
+              hint.Clear();
+              if(ativo!=perfil||ingles!=destino||!anterior.SameTarget()||engine.ContaMudou){
+                hint.Set(3,"Selecione o trecho novamente.","");return;
+              }
+              Executar(modo,tecla,anterior);
+            });
+          }else hint.Set(3,Describe(ex),"");
         }
       }
       finally{
         if(token.IsCancellationRequested)medidas.Canceladas++;
-        else if(fim>0)medidas.Medir(captura,envio,fim,clock.ElapsedMilliseconds,local);
+        else if(fim>0)medidas.Medir(captura,envio,fim,clock.ElapsedMilliseconds,local,engine.CatalogoMs,engine.FirstTextMs);
         Selecao.TeclaAtiva=hot.Atual.Virtual;
         busy=false;selection=null;etapa=null;operacao=null;
         cancel.Dispose();cancel=null;
@@ -433,6 +480,7 @@ namespace Traduz {
     }
     protected override void ExitThreadCore(){
       if(quit)return;quit=true;
+      if(preCarga!=null)preCarga.Cancel();
       if(conexao!=null)conexao.Cancel();
       if(selection==null&&cancel!=null)cancel.Cancel();
       validade.Stop();validade.Dispose();versoes=null;

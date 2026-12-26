@@ -13,6 +13,7 @@ namespace Traduz {
     internal int Atual;
     internal string Selecionada{get{return Textos[Atual];}}
     internal bool OriginalMantido,Correcao;
+    internal bool InsercaoParcial {get;set;}
     readonly Dictionary<int,string> alertas=new Dictionary<int,string>();
     internal string Aviso{
       get{string texto;return alertas.TryGetValue(Atual,out texto)?texto:null;}

@@ -8,7 +8,7 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 
 ![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
-> **Windows x64 · 1.0.0-rc.6**
+> **Windows x64 · 1.0.0-rc.7**
 > Candidata em avaliação. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. O aplicativo é gratuito. Os pedidos elegíveis podem consumir franquia ou créditos da conta.
 
 ## Um atalho, dois usos
@@ -31,8 +31,10 @@ No Windows, abra um PowerShell na raiz de uma cópia revisada do projeto.
 ```
 
 1. Escolha **Continuar com ChatGPT** e conclua a autorização no navegador.
-2. Clique no ícone perto do relógio. Escolha o idioma. Em **Preferências**, confira modelo, esforço, tom e atalho.
+2. Experimente **Praticar atalho**. As duas frases da demonstração funcionam localmente, sem gastar cota. Depois clique no ícone perto do relógio e escolha o idioma. Em **Preferências**, confira modelo, esforço, tom e atalho.
 3. No Bloco de Notas, selecione “Podemos adiar a reunião para sexta?” e pressione **Alt + E**. Depois, selecione um trecho em outro idioma numa página e compare o comportamento.
+
+![Prática em duas etapas. O rascunho é substituído, a mensagem recebida permanece intacta](docs/pratica.png)
 
 A integração usa [Sign in with ChatGPT para projetos abertos](https://developers.openai.com/siwc/quickstart). A disponibilidade depende da conta. Consulte a [documentação do catálogo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference). Não é necessário instalar outra ferramenta de IA. Em um computador corporativo, confirme a autorização de TI.
 

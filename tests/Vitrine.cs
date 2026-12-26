@@ -4,9 +4,18 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Traduz {
+  // Só esta compilação substitui System.Windows.Forms.Clipboard por memória local.
+  static class Clipboard {
+    internal static string Copia;
+    internal static void SetText(string valor,TextDataFormat formato){
+      if(formato!=TextDataFormat.UnicodeText)throw new Exception("Cópia com formatação.");
+      Copia=valor;
+    }
+  }
   // A imagem vem dos próprios controles, sem captura da tela ou entrada simulada.
   static class Vitrine {
     static void Exigir(bool ok,string detalhe){
@@ -45,6 +54,34 @@ namespace Traduz {
           if(maximo-minimo>.2f)return;
         }
       throw new Exception("Texto ausente na imagem: "+campo.Text);
+    }
+    // DrawToBitmap ignora o conteúdo de RichEdit. Peça ao próprio controle
+    // a impressão no bitmap em memória (EM_FORMATRANGE, medidas em twips).
+    [StructLayout(LayoutKind.Sequential)]
+    struct Faixa{
+      internal IntPtr destino,alvo;
+      internal int x,y,direita,baixo,px,py,pdireita,pbaixo,inicio,fim;
+    }
+    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,ref Faixa parte);
+    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    static void Imprimir(Bitmap painel,RichTextBox campo){
+      const int formato=0x439;
+      using(var b=new Bitmap(campo.Width,campo.Height,PixelFormat.Format24bppRgb))
+      using(var g=Graphics.FromImage(b))
+      using(var destino=Graphics.FromImage(painel)){
+        g.Clear(campo.BackColor);
+        int w=(int)Math.Round(1440*b.Width/g.DpiX),h=(int)Math.Round(1440*b.Height/g.DpiY);
+        IntPtr dc=g.GetHdc();
+        try{
+          var faixa=new Faixa{destino=dc,alvo=dc,direita=w,baixo=h,pdireita=w,pbaixo=h,fim=-1};
+          int fim=SendMessage(campo.Handle,formato,(IntPtr)1,ref faixa).ToInt32();
+          Exigir(fim>=campo.TextLength,"Tradução cortada na imagem.");
+        }finally{
+          SendMessage(campo.Handle,formato,IntPtr.Zero,IntPtr.Zero);
+          g.ReleaseHdc(dc);
+        }
+        destino.DrawImageUnscaled(b,campo.Location);
+      }
     }
     static void Acessar(string acao,string pasta){
       using(var tela=new Acesso()){
@@ -171,23 +208,81 @@ namespace Traduz {
       var lista=new Versoes(original,"¿Podemos pasar la reunión al viernes por la tarde?","ES");
       lista.Adicionar("Profissional","¿Sería posible reprogramar la reunión para el viernes por la tarde?");
       using(var tela=new Leitura()){
+        tela.AtalhoFoco=true;
         tela.PrepararLista(lista,new Rectangle(0,0,2560,1440),2,true);
         tela.Show();
         Conferir(tela);
         Exigir(tela.Conteudo==lista.Textos[1]&&Botao(tela,"Profissional").AccessibleDescription=="Tom atual",
           "A alternativa profissional deve estar selecionada.");
         Botao(tela,"Conferir em português");
+        Exigir(Botao(tela,"Inicial").AccessibleName.StartsWith("Inicial · Natural"),"Tom inicial ausente.");
         using(var painel=new Bitmap(tela.Width,tela.Height,PixelFormat.Format24bppRgb)){
           tela.DrawToBitmap(painel,tela.ClientRectangle);
-          foreach(Control c in tela.Controls)
-            if(c is TextBox&&c.Visible)VerificarTexto(painel,tela,c);
+          var campo=(RichTextBox)tela.Controls[0];
+          Imprimir(painel,campo);VerificarTexto(painel,tela,campo);
+          if(!SystemInformation.HighContrast){
+            campo.Select(campo.Text.IndexOf("posible"),1);
+            var cor=campo.SelectionBackColor;
+            campo.Select(campo.Text.IndexOf("reunión"),1);
+            Exigir(cor!=campo.SelectionBackColor&&campo.Text==lista.Textos[1],"Realce fora das mudanças.");
+            int realce=0;
+            for(int y=campo.Top;y<campo.Bottom;y+=3)
+              for(int x=campo.Left;x<campo.Right;x+=3)
+                if(painel.GetPixel(x,y).ToArgb()==cor.ToArgb())realce++;
+            Exigir(realce>30,"O realce não aparece na imagem.");
+          }
           if(pasta!=null)Cartaz(painel,original,pasta);
         }
         Botao(tela,"Anterior").PerformClick();
         Exigir(tela.Conteudo==lista.Textos[0],"Falha ao voltar à tradução inicial.");
+        Botao(tela,"Copiar").PerformClick();
+        Exigir(Clipboard.Copia==lista.Textos[0],"Realces mudaram o texto copiado.");
         tela.Limpar();
         Exigir(!tela.Visible&&tela.Conteudo==null,"Painel não foi limpo.");
         Console.WriteLine("OK Leitura: versões e ações");
+      }
+    }
+    static void Comparar(){
+      const string inicio="Café ☕\nàs dez em São Paulo.";
+      const string outra="Café ☕\r\nàs onze em São Paulo.";
+      var dados=new Versoes("Coffee",inicio,"PT",false,"Informal");
+      dados.Adicionar("Natural",outra);
+      var area=new Rectangle(-1024,-100,1024,520);
+      using(var tela=new Leitura()){
+        var caixa=(RichTextBox)tela.Controls[0];
+        foreach(float escala in new[]{1f,1.25f,1.5f,1.75f,2f}){
+          tela.PrepararLista(dados,area,escala,true);tela.Show();
+          Conferir(tela);
+          Exigir(area.Contains(tela.Bounds)&&caixa.Text==Campo.Normal(outra),"Comparação fora do monitor.");
+          Botao(tela,"Copiar").PerformClick();
+          Exigir(Clipboard.Copia==outra,"A cópia deve preservar as quebras de linha.");
+          if(!SystemInformation.HighContrast){
+            caixa.Select(caixa.Text.IndexOf("onze"),1);
+            var cor=caixa.SelectionBackColor;
+            caixa.Select(caixa.Text.IndexOf("São"),1);
+            Exigir(cor!=caixa.SelectionBackColor,"Realce fora do lugar após quebra de linha.");
+          }
+          tela.Limpar();
+        }
+        string grande=new string('x',5800);
+        dados.Adicionar("Direto",grande);
+        tela.PrepararLista(dados,area,1,true);tela.Show();Conferir(tela);
+        caixa.Select(0,1);
+        Exigir(caixa.Text==grande&&caixa.SelectionBackColor.ToArgb()==caixa.BackColor.ToArgb(),
+          "Texto extenso deve manter o fundo normal sem reaproveitar destaques.");
+        caixa.Select(5799,1);caixa.ScrollToCaret();
+        Exigir(caixa.ClientRectangle.Contains(caixa.GetPositionFromCharIndex(5799)),"Fim inacessível pela rolagem.");
+        tela.Limpar();
+        foreach(bool corrigir in new[]{false,true}){
+          var caso=new Versoes(outra,inicio,"ES"){InsercaoParcial=true,Correcao=corrigir};
+          tela.PrepararLista(caso,area,2,true);tela.Show();Conferir(tela);
+          Botao(tela,"Copiar original").PerformClick();
+          Exigir(Clipboard.Copia==outra,"Falha ao recuperar o original.");
+          Botao(tela,corrigir?"Copiar correção":"Copiar tradução").PerformClick();
+          Exigir(Clipboard.Copia==inicio.Replace("\n","\r\n"),"Falha ao recuperar a versão.");
+          tela.Limpar();
+        }
+        Console.WriteLine("OK Leitura: realces, cópia simples, rolagem e recuperação em tela baixa");
       }
     }
     public static int Main(string[] args){
@@ -197,6 +292,7 @@ namespace Traduz {
         string pasta=args.Length==0?null:Directory.CreateDirectory(args[0]).FullName;
         TestarConta(pasta);
         TestarPainel(pasta);
+        Comparar();
       });
     }
   }

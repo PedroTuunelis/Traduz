@@ -40,28 +40,41 @@ namespace Traduz {
   // Durações e contadores agregados. Sem texto, título, credenciais, URL ou arquivo de log.
   internal sealed class Desempenho {
     readonly Queue<long> totais=new Queue<long>();
+    readonly Queue<long> rede=new Queue<long>(),memoria=new Queue<long>();
+    internal long Catalogo,PrimeiroTrecho;
+    bool ultimoLocal;
     internal int Acertos,Falhas,Canceladas,Conexoes;
     internal long Leitura,Espera,Motor,Finalizacao;
-    internal void Medir(long leitura,long envio,long resposta,long total,bool local){
+    internal void Medir(long leitura,long envio,long resposta,long total,bool local,long catalogo=0,long primeiro=0){
       Leitura=leitura;Espera=envio-leitura;Motor=resposta-envio;Finalizacao=total-resposta;
+      ultimoLocal=local;Catalogo=local?0:catalogo;PrimeiroTrecho=local?0:primeiro;
+      var grupo=local?memoria:rede;
+      grupo.Enqueue(total);if(grupo.Count>40)grupo.Dequeue();
       if(local)Acertos++;
       totais.Enqueue(total);
       if(totais.Count>40)totais.Dequeue();
     }
     internal long Percentil(double p){
-      if(totais.Count==0)return 0;
-      var v=totais.ToArray();Array.Sort(v);
+      return Percentil(totais,p);
+    }
+    static long Percentil(Queue<long> grupo,double p){
+      if(grupo.Count==0)return 0;
+      var v=grupo.ToArray();Array.Sort(v);
       return v[Math.Max(0,(int)Math.Ceiling(p*v.Length)-1)];
+    }
+    static string Resumo(string nome,Queue<long> grupo){
+      return nome+" ("+grupo.Count+") · mediana "+Percentil(grupo,.5)+" ms · p95 "+Percentil(grupo,.95)+" ms";
     }
     internal string[] Linhas(){
       var v=new List<string>();
       v.Add("Traduz "+Application.ProductVersion);
       if(totais.Count>0){
-        v.Add("Última em milissegundos");
+        v.Add(ultimoLocal?"Última em memória · ms":"Última com ChatGPT · ms");
         v.Add("Seleção "+Leitura+"  ·  Espera "+Espera);
+        if(!ultimoLocal)v.Add("Catálogo "+Catalogo+"  ·  Primeiro texto "+PrimeiroTrecho);
         v.Add("Resposta "+Motor+"  ·  Exibição "+Finalizacao);
-        v.Add("Mediana "+Percentil(.5)+" ms  ·  p95 "+Percentil(.95)+" ms");
-        v.Add("Janela de "+totais.Count+" traduções");
+        if(rede.Count!=0)v.Add(Resumo("ChatGPT",rede));
+        if(memoria.Count!=0)v.Add(Resumo("Reuso",memoria));
         v.Add("Reutilizações na sessão "+Acertos);
       }else v.Add("Sem traduções nesta sessão");
       v.Add("Falhas "+Falhas+"  ·  Canceladas "+Canceladas);

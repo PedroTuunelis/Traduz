@@ -14,12 +14,14 @@ O aplicativo solicita `store: false`. A retenção e o tratamento pela OpenAI se
 
 A autorização é feita no navegador. O Traduz abre temporariamente um endereço em `127.0.0.1` para receber a resposta. O app solicita identidade, perfil, e-mail, renovação e autorização para chamadas elegíveis. O catálogo vem da conta. As solicitações podem usar o plano ou créditos disponíveis. Consulte [Gerenciar uso](https://chatgpt.com/settings/usage).
 
+Ao abrir o Traduz com uma sessão conectada, após o login e nas preferências, o aplicativo pode consultar o catálogo em segundo plano. Essa consulta não envia um trecho para traduzir. A prática usa textos fictícios locais. Em caso de falha, **Tentar de novo** inicia outro pedido após conferir a seleção. O pedido anterior pode ter sido processado.
+
 Os dados locais ficam em `%LOCALAPPDATA%\Tuunelis\Traduz`.
 
 | Dado | Tratamento |
 |---|---|
 | Conta, identificador da instalação e tokens | A subpasta `ChatGPT` contém o arquivo de sessão protegido pela DPAPI do usuário do Windows. Outros processos com acesso equivalente ao do usuário podem representar risco. |
-| Preferências, atalho, idioma e glossário | Arquivos locais. O glossário usa codificação reversível. Evite termos sigilosos. |
+| Preferências, atalho, idioma, prática e glossário | Arquivos locais, incluindo um marcador para dispensar a prática no próximo início. O glossário usa codificação reversível. Evite termos sigilosos. |
 | Tradução, versões, histórico e desfazer | Em memória. A janela aberta conserva o texto. A última tradução pode ser recuperada por até cinco minutos após fechar. O histórico opcional mantém até seis traduções por até cinco minutos. Desfazer também expira em cinco minutos. |
 | Diagnóstico | Contadores, tempos e memória da sessão. O aplicativo não cria arquivo de histórico das traduções. |
 

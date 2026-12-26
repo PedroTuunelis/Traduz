@@ -50,6 +50,9 @@ namespace Traduz {
       return estilo!=0 && (estilo & (0x800|0x20|0x08000000))==0;
     }
     Campo campo;
+    bool desfazendo;
+    string enviada,gravada;
+    internal bool InsercaoParcial {get;private set;}
     public bool Aplicado {get;private set;}
     public Resultado ResultadoFinal {get;private set;}
     public bool OferecerLeitura {get;private set;}
@@ -66,12 +69,15 @@ namespace Traduz {
       readonly IntPtr janela,controle;
       readonly string id,contexto,traducao;
       internal readonly string Original;
+      internal readonly string Idioma;
+      internal readonly bool Correcao;
       readonly Stopwatch idade=Stopwatch.StartNew();
       static string Contexto(string titulo,string valor){
         using(var hash=System.Security.Cryptography.SHA256.Create())
           return Convert.ToBase64String(hash.ComputeHash(Encoding.Unicode.GetBytes(titulo.Length+"|"+titulo+valor)));
       }
-      internal Recibo(Selecao s,string traduzido){
+      internal Recibo(Selecao s,string traduzido,string idioma,bool correcao){
+        Idioma=idioma;Correcao=correcao;
         processo=s.pid;janela=s.win;controle=s.focus;id=s.campo.Id;posicao=s.campo.Inicio;
         Original=s.Text;traducao=traduzido;contexto=Contexto(s.title,s.campo.Esperado(traduzido));
       }
@@ -82,8 +88,8 @@ namespace Traduz {
           s.Text==traducao&&s.SameTarget()&&Contexto(s.title,s.campo.Valor)==contexto;
       }
     }
-    internal Recibo Comprovante(string traduzido){
-      return Confirmado&&Aplicado&&campo!=null&&campo.Esperado(traduzido)!=null?new Recibo(this,traduzido):null;
+    internal Recibo Comprovante(string traduzido,string idioma=null,bool correcao=false){
+      return Confirmado&&Aplicado&&traduzido==enviada&&gravada!=null?new Recibo(this,gravada,idioma,correcao):null;
     }
     public string Text {get;private set;}
     public Selecao() {
@@ -140,6 +146,7 @@ namespace Traduz {
       }
       if(!IniciarEscrita())throw new TraduzError("Cancelado. Confira o foco e a seleção.");
       uint count=SendInput((uint)keys.Length,keys,Marshal.SizeOf(typeof(KEY)));
+      InsercaoParcial=count>0&&count<keys.Length;
       if(count!=keys.Length)throw new TraduzError(count==0?"O Windows bloqueou a inserção.":"Inserção parcial. Revise o texto.");
     }
     async Task<Resultado> VerificarEscrita(Campo origem,string traducao){
@@ -169,8 +176,17 @@ namespace Traduz {
         if(atual==null||atual.Valor==null){originais=cortes=0;ultimo=null;continue;}
         // Padrões divergentes não confirmam o resultado, mesmo após uma demora.
         if(Campo.Equivalente(atual.Valor,alvo) &&
-           (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,alvo)))
+           (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,alvo))){
+          // Só o trecho inserido pode ter ganhado espaços inseparáveis.
+          // A conferência do recibo continua exata, inclusive no restante do campo.
+          string lido=Campo.Normal(atual.Valor);
+          if(lido.Length>=origem.Inicio+traducao.Length){
+            string trecho=lido.Substring(origem.Inicio,traducao.Length);
+            string esperado=origem.Esperado(trecho);
+            if(lido==esperado||lido==esperado+"\n")gravada=trecho;
+          }
           return Resultado.Confirmado;
+        }
         originais=Campo.Equivalente(atual.Valor,origem.Valor) &&
           (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,origem.Valor))?originais+1:0;
         int parte=traducao.Length-(alvo.Length-atual.Valor.Length);
@@ -191,12 +207,13 @@ namespace Traduz {
     }
     async Task<Campo> Ler(bool capturando=false){
       Check(capturando);
-      var atual=await Campo.Ler(pid,win,focus,campo);
+      var atual=await Campo.Ler(pid,win,focus,campo,desfazendo,()=>Check(capturando));
       Check(capturando);
       return atual;
     }
-    public async Task<bool> CapturarAutomatico(){
+    public async Task<bool> CapturarAutomatico(bool desfazer=false){
       if(Gravando||campo!=null)throw new TraduzError("Selecione outra mensagem.");
+      desfazendo=desfazer;
       // Registre a seleção antes de aguardar a soltura do atalho. A captura
       // não autoriza transmissão nem escrita sem nova conferência.
       var atual=await Ler(true);
@@ -237,6 +254,7 @@ namespace Traduz {
       if(!campo.Mesmo(atual)||!atual.Editavel||Text!=atual.Trecho||!PermiteEscrita())
         throw Incerto("O campo ou a seleção mudou. Confira a tradução.");
       Inserir(translation);
+      enviada=translation;
       Aplicado=true;PasteMs=clock.ElapsedMilliseconds;
       ResultadoFinal=await VerificarEscrita(campo,translation);
     }

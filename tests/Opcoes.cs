@@ -35,6 +35,14 @@ namespace Traduz {
       int chamadas=0;
       Tecla recebida=null,inicial;string mensagem;
       Exigir(Tecla.Tentar(Keys.Control|Keys.Shift|Keys.Y,out inicial,out mensagem),"atalho inicial válido");
+      var perfil=new Perfil("ChatGPT","gpt-sol","low","Profissional");
+      using(var carregando=new Opcoes(perfil.Tom,perfil.Conta,perfil.Modelo,perfil.Esforco,null,"Consultando modelos…",inicial)){
+        Exigir(!carregando.Controls["Modelo"].Enabled&&carregando.Modelo=="gpt-sol","preferências antes da rede");
+        Opcao(carregando,"Informal").Checked=true;
+        carregando.ReceberModelos(dados,null,perfil);
+        Exigir(carregando.Controls["Modelo"].Enabled&&carregando.Esforco=="low"&&Opcao(carregando,"Informal").Checked,
+          "carregar modelos preserva a edição do tom");
+      }
       using(var f=new Opcoes("Profissional","ChatGPT","gpt-sol","low",dados,null,inicial,
         tecla=>{recebida=tecla;return ++chamadas==1?"Este atalho já está em uso. Escolha outro.":null;})){
         Exception erro=null;

@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+﻿#requires -Version 7.2
 [CmdletBinding()]
 param(
   [ValidateSet('Plano','Testar','Pacote')][string]$Meta='Plano',
@@ -72,7 +72,11 @@ Add-Etapa Sequencia Interface {
   & "$src\tests\Medir.ps1" -src $src -dest "$execucao\sem-memoria"
   & "$src\tests\Medir.ps1" -src $src -dest "$execucao\repeticoes" -Novo
 }
-Add-Etapa Validacao @('Interface','Distribuicao','Chromium','Sequencia') {
+Add-Etapa Entrega Interface {
+  & "$src\publicacao\Testar-Fluxo.ps1"
+  & "$src\publicacao\Testar-Atualizacao.ps1" -Laboratorio "$execucao\atualizacao"
+}
+Add-Etapa Validacao @('Interface','Distribuicao','Chromium','Sequencia','Entrega') {
   if((Get-Fontes) -ne $entrada){throw 'As fontes mudaram durante os testes.'}
   Assert-Arquivo "$src\bin\Traduz.exe"
   $script:binario=(Get-FileHash -LiteralPath "$src\bin\Traduz.exe").Hash

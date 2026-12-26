@@ -23,6 +23,7 @@ namespace Traduz {
         Criar(Keys.Alt|Keys.F24).Virtual==(int)Keys.F24,"modificadores, números e funções");
       foreach(Keys k in new[]{Keys.None,Keys.Shift|Keys.A,Keys.E,Keys.F8,Keys.Alt|Keys.Menu,
         Keys.Control|Keys.C,Keys.Control|Keys.V,Keys.Control|Keys.Shift|Keys.V,
+        Keys.Control|Keys.R,Keys.Control|Keys.S,Keys.Control|Keys.Alt|Keys.F6,
         Keys.Control|Keys.X,Keys.Alt|Keys.F4,Keys.Alt|Keys.F12,Keys.Alt|Keys.Tab,
         Keys.Control|Keys.LWin,Keys.Alt|Keys.E|(Keys)0x80000}){
         Tecla tecla;string erro;
@@ -88,6 +89,11 @@ namespace Traduz {
           Exigir(hot.Register()&&ultimo!=original,"retoma com novo ID");
           Emitir(hot,original,Keys.E,1);Emitir(hot,ultimo,Keys.E,1);
           Exigir(hits==3,"ignora mensagens da ativação anterior");
+          int focos=0;hot.FocarPainel+=()=>focos++;
+          ocupado=true;Exigir(!hot.AtivarFoco(true)&&hot.Registered,"conflito do painel preserva a tradução");
+          ocupado=false;Exigir(hot.AtivarFoco(true)&&ids.Count==2&&flags==0x4003,"reserva temporária para o painel");
+          int idFoco=ultimo;Emitir(hot,idFoco,Keys.F6,3);hot.AtivarFoco(false);Emitir(hot,idFoco,Keys.F6,3);
+          Exigir(focos==1&&ids.Count==1&&hits==3,"fecha o painel e libera Ctrl + Alt + F6");
         }
         Exigir(ids.Count==0,"encerra sem reservas");
         foreach(string invalido in new[]{"inválido","69",((int)(Keys.Control|Keys.V)).ToString(),new string('2',18)}){

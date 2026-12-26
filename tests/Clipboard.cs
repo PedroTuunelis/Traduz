@@ -11,6 +11,7 @@ namespace Traduz {
     static int pasteCount,estilo=0x40000000;
     static string classe="Edit",titulo="documento";
     static Campo f;
+    internal static uint? EventosAceitos;
     static Action duranteEntrada;
     static uint SendInput(uint n,KEY[] a,int size){
       if(size!=40||Marshal.OffsetOf(typeof(KEY),"vk").ToInt32()!=8||
@@ -24,8 +25,10 @@ namespace Traduz {
         sb.Append((char)a[i].scan);
       }
       if(duranteEntrada!=null)duranteEntrada();
-      if(!ignore)f.Valor=f.Esperado(sb.ToString());
-      pasteCount++;return n;
+      uint aceitos=Math.Min(n,EventosAceitos??n);
+      EventosAceitos=null;
+      if(!ignore&&aceitos>0)f.Valor=f.Esperado(sb.ToString(0,(int)((aceitos+1)/2)));
+      pasteCount++;return aceitos;
     }
     static bool segurando;
     static short GetAsyncKeyState(int key){return (short)(((key==27&&esc)||(key==18&&segurando))?-32768:0);}
@@ -40,11 +43,12 @@ namespace Traduz {
       Console.WriteLine("OK "+nome);
     }
     static Campo Foto(){
-      return new Campo{Id=f.Id,Editavel=f.Editavel,Inicio=f.Inicio,Valor=f.Valor,Trecho=f.Trecho,Vazio=f.Vazio};
+      return new Campo{Id=f.Id,Editavel=f.Editavel,Inicio=f.Inicio,Valor=f.Valor,Trecho=f.Trecho,Vazio=f.Vazio,
+        IntervaloSimulado=f.IntervaloSimulado};
     }
     static void PrepararCampo(string texto="Oi"){
       hasFocus=true;esc=ignore=false;estilo=0x40000000;classe="Edit";titulo="documento";
-      pasteCount=0;duranteEntrada=null;
+      pasteCount=0;duranteEntrada=null;EventosAceitos=null;
       f=new Campo{Id="A",Editavel=true,Inicio=0,Valor=texto,Trecho=texto};
       Campo.Simular=Foto;Campo.SimularDepois=null;
     }
@@ -94,8 +98,22 @@ namespace Traduz {
           f.Valor==(curta?texto:"Oi"),"resultado UTF-16 "+texto.Length+" painel "+bloqueou);
       }
     }
+    static async Task EntradaIncompleta(){
+      foreach(uint aceitos in new uint[]{0,1,3,4,7}){
+        PrepararCampo();EventosAceitos=aceitos;
+        var s=new Selecao();
+        await s.CapturarAutomatico();await s.ValidarParaEnvio();
+        int erros=0;
+        for(int i=0;i<2;i++)try{await s.Exchange("Hola");}catch(TraduzError){erros++;}
+        Exigir(erros==2&&s.Gravando&&!s.Aplicado&&!s.Confirmado&&s.Comprovante("Hola")==null&&
+          s.InsercaoParcial==(aceitos>0)&&s.Text=="Oi"&&pasteCount==1&&
+          f.Valor==(aceitos==0?"Oi":"Hola".Substring(0,(int)((aceitos+1)/2))),
+          "SendInput sem repetição, eventos aceitos "+aceitos);
+      }
+    }
     static async Task Run(){
-      await Copias();await Limites();await Captura();await Revalidar();await Escrita();await Conferencia();
+      await Copias();await Limites();await Captura();await Recuperacao();await Revalidar();await Escrita();
+      await EntradaIncompleta();await Conferencia();
     }
     public static void Main(){Run().GetAwaiter().GetResult();}
   }

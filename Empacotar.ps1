@@ -10,19 +10,19 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$versao = '1.0.0-rc.6'
+$versao = '1.0.0-rc.7'
 $portatil = "Traduz-$versao-teste-local-x64.zip"
 $fontes = "Traduz-$versao-fontes.zip"
 $manifesto = 'SHA256SUMS.txt'
 $documentos = @('GUIA.md','PRIVACIDADE.md','LICENSE.txt','NOTAS.md','SUPORTE.md')
 $codigo = @(
     'Aplicativo.cs', 'Atalho.cs', 'Bandeja.cs', 'Campo.cs', 'Conta.cs', 'Acesso.cs',
-    'Leitura.cs', 'Motor.cs', 'Opcoes.cs', 'Preferencias.cs', 'Selecao.cs',
+    'Leitura.cs', 'Motor.cs', 'Opcoes.cs', 'Preferencias.cs', 'Pratica.cs', 'Selecao.cs',
     'Versao.cs', 'Versoes.cs', 'Visual.cs', 'Recursos.cs', 'Fluxos.cs'
 )
 $testes = @(
-    'Amostra.cs','AtalhoTest.cs', 'Campos.cs', 'ContaTest.cs', 'ContaLocal.cs', 'Clipboard.cs', 'Fluxo.cs', 'Vitrine.cs',
-    'Identidade.cs', 'Isolado.cs', 'Menu.cs', 'MotorTest.cs', 'Opcoes.cs', 'Windows.cs', 'WebLeitura.cs', 'Recursos.cs'
+    'Amostra.cs','AtalhoTest.cs', 'Campos.cs', 'ContaTest.cs', 'ContaLocal.cs', 'Clipboard.cs', 'Fluxo.cs', 'Vitrine.cs','Protecao.cs',
+    'Identidade.cs', 'Isolado.cs', 'Menu.cs', 'MotorTest.cs', 'Opcoes.cs', 'Windows.cs', 'WebLeitura.cs', 'Recursos.cs','PraticaTest.cs'
 )
 $pacotes = [ordered]@{
     $portatil = @('bin/Traduz.exe') + $documentos
@@ -30,7 +30,9 @@ $pacotes = [ordered]@{
         'Build.ps1', 'Empacotar.ps1', 'Traduz.csproj', 'Traduz.ico', 'README.md', 'Grafo.ps1',
         'publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
         '.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
-        'docs/traduz.png','docs/conta.png','CONTRIBUTING.md','SECURITY.md'
+        'docs/traduz.png','docs/conta.png','docs/pratica.png','CONTRIBUTING.md','SECURITY.md',
+        'publicacao/Atualizar.ps1','publicacao/ATUALIZACAO.md','publicacao/Testar-Atualizacao.ps1',
+        'publicacao/Editor.ps1','publicacao/Publicar.ps1','publicacao/Testar-Fluxo.ps1'
     ) + $documentos
 }
 

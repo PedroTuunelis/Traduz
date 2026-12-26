@@ -2,16 +2,65 @@
 
 Este procedimento é para o responsável pela distribuição. O usuário final recebe somente `Traduz.exe`, `GUIA.md`, `PRIVACIDADE.md`, `LICENSE.txt`, `SUPORTE.md` e `NOTAS.md` na raiz do ZIP. Não há instalador, script ou canal automático de atualização nesse pacote.
 
-O script **não assina nem publica**. Ele exige uma cópia já assinada para criar o ZIP e para conferir um ZIP existente. A versão candidata vem de `Versao.cs` e permanece candidata.
+## Fluxo do responsável pela distribuição
 
-## Antes de assinar
+Use PowerShell 7.2 ou posterior com o grafo desta versão. O modo local `Conferir` aceita a ausência de `CertificadoSHA256` para que os arquivos possam ser revisados antes de ter o certificado. Assinatura e publicação exigem esse valor.
 
-1. Use a árvore revisada e os resultados de uma execução completa de `Grafo.ps1 -Meta Pacote`. Confirme o êxito de todas as etapas, inclusive Integridade. Preserve o relatório, o original de `bin\Traduz.exe` dessa execução e seu SHA-256. Registre o hash na aprovação **antes** de enviar uma cópia para assinatura. Uma recompilação pode gerar bytes diferentes.
-2. Revise os cinco documentos da raiz, em especial os termos de distribuição e o contato de suporte. Guarde a revisão aprovada junto ao registro do build. A assinatura do executável não cobre os documentos.
-3. O titular pode assinar **uma cópia** pelo próprio serviço de assinatura, com um certificado de assinatura de código confiável para o público. Peça Authenticode incorporado, SHA-256 e carimbo de tempo RFC 3161 com SHA-256. No SignTool, os parâmetros correspondentes são `/fd SHA256`, `/tr` com a URL da autoridade e `/td SHA256`. Essa etapa externa pode exigir internet. Nunca copie chaves ou senhas para o projeto.
-4. Obtenha de uma fonte independente aprovada o SHA-256 dos bytes DER do certificado público do editor. Se o titular entregou um certificado público em formato DER, use `(Get-FileHash -LiteralPath .\editor.cer -Algorithm SHA256).Hash`. O arquivo deve ser DER binário. O Thumbprint SHA-1 e o hash de um arquivo PEM são valores diferentes. Ao renovar o certificado, aprove a nova impressão digital separadamente.
+`Publicar.ps1` separa a conferência offline, a assinatura e a publicação. Executá-lo sem parâmetros só mostra o plano. Nenhum push, agendamento ou teste dispara uma publicação. A única carga enviada como anexo é o ZIP portátil com o executável assinado. O GitHub também oferece arquivos de código do commit da tag.
 
-## Criar e conferir localmente
+1. Revise o commit de Tuunelis, licença MIT, os cinco documentos e o repositório de destino. Use Git para Windows e uma árvore limpa em disco local fixo. Execute `Grafo.ps1 -Meta Pacote` com o SDK do WebView2, gravando os resultados em pasta nova fora do repositório. Preserve essa pasta e o `bin\Traduz.exe` original. Uma recompilação pode mudar os bytes.
+2. Registre na aprovação do build o SHA-256 do EXE validado e, por uma fonte independente, o SHA-256 do certificado público do titular em DER binário. Para um arquivo DER, use `(Get-FileHash -LiteralPath .\editor.cer -Algorithm SHA256).Hash`. Não inclua chaves, senhas ou tokens no projeto.
+3. Preencha as variáveis do exemplo com valores já revisados. Use o identificador completo do commit em minúsculas e a tag indicada por `Plano`. Execute da raiz do projeto e mantenha a mesma versão do PowerShell e do .NET entre as etapas.
+
+```powershell
+& .\publicacao\Publicar.ps1
+$alvo = @{
+    Execucao          = $pastaDoGrafo
+    Repositorio       = $proprietarioERepositorio
+    Commit            = $commitAprovado
+    Tag               = $tagAprovada
+    SHA256Validado    = $hashDoBuildAprovado
+    CertificadoSHA256 = $hashDoCertificadoAprovado
+}
+& .\publicacao\Publicar.ps1 -Acao Conferir @alvo
+```
+
+`Conferir` exige as dez etapas do grafo concluídas com suas dependências, manifesto de dois arquivos, documentos e EXE idênticos aos do ZIP de teste e fontes idênticas à árvore limpa do commit. O formato do repositório é `proprietario/repositorio`. Os registros locais dependem de um ambiente de build confiável. Preserve os originais.
+
+### Assinar com autorização do titular
+
+Use o caminho completo do SignTool do Windows SDK, a URL RFC 3161 da autoridade escolhida pelo titular e a impressão digital de 40 dígitos do certificado de assinatura de código em `CurrentUser\My`. O SHA-1 serve apenas para selecionar o certificado. O script compara o DER por SHA-256, assina uma cópia com `/fd SHA256` e usa `/tr` e `/td SHA256` para o carimbo. Essa etapa pode acessar a internet e exigir interação com o dispositivo do titular.
+
+```powershell
+$assinatura = @{
+    SignTool   = $caminhoDoSignTool
+    Thumbprint = $impressaoDoTitular
+    Carimbo    = $urlDaAutoridade
+}
+$pacote = & .\publicacao\Publicar.ps1 -Acao Assinar @alvo @assinatura
+$pacote | Format-List
+```
+
+O SignTool confere a cópia. `Assinar-Portatil.ps1` cria e reconfere o ZIP na subpasta `assinado` da execução. Uma pasta já existente bloqueia nova assinatura. Guarde o resultado, examine o ZIP e confira o SHA-256 por uma via confiável.
+
+### Publicar somente após nova aprovação
+
+O responsável deve aprovar expressamente o texto completo de `ParaRevisao`, com destino, versão, tag, commit e SHA-256 do ZIP. Guarde essa aprovação fora do projeto. O texto vincula a decisão ao pacote e ao destino, mas não autentica quem aprovou. Nunca passe a saída de `Assinar` automaticamente para `Publicar`.
+
+O repositório de destino em github.com precisa ter uma tag protegida já apontando para o commit aprovado. A automação aceita tag leve ou anotada diretamente sobre o commit. Use o GitHub CLI autenticado com acesso de escrita a conteúdo. Mantenha um único responsável pela operação.
+
+```powershell
+$autorizacao = Read-Host 'Cole a linha PUBLICAR recebida na aprovacao'
+& .\publicacao\Publicar.ps1 -Acao Publicar @alvo -Aprovacao $autorizacao
+```
+
+A automação repete as verificações, bloqueia qualquer versão ou rascunho já associado à tag e registra `assinado\tentativa.txt` antes de gravar no GitHub. Envia um rascunho e confere a tag, o nome e o SHA-256 do anexo antes de torná-lo **pré-lançamento**. Depois consulta o estado publicado e devolve o endereço. A operação envolve várias chamadas. Em caso de erro, confira versões, rascunhos, tag e anexos no GitHub. Não apague o registro nem repita a operação sem resolver a tentativa anterior. Nenhuma tentativa é desfeita ou repetida automaticamente.
+
+Consulte [gh release create](https://cli.github.com/manual/gh_release_create), [gh api](https://cli.github.com/manual/gh_api), [referências Git](https://docs.github.com/en/rest/git/refs) e [versões e anexos](https://docs.github.com/en/rest/releases/releases). Para testar as recusas locais sem credenciais, execute `publicacao\Testar-Fluxo.ps1`. Esse teste simula estados de entrega e não comprova a integração real com certificado, autoridade de carimbo ou GitHub.
+
+## Conferência manual de uma cópia já assinada
+
+O utilitário `Assinar-Portatil.ps1` por si só não assina nem publica. O titular também pode fornecer uma cópia assinada externamente para auditoria. Exija assinatura Authenticode incorporada e carimbo RFC 3161, ambos com SHA-256.
 
 Use a mesma versão de PowerShell e .NET no Windows nas duas operações. Execute na raiz da árvore aprovada, em disco local fixo, sem links ou redirecionamentos de pasta. No exemplo, as pastas de entrada e saída já existem. Preencha as duas variáveis de hash com os valores do registro de aprovação.
 

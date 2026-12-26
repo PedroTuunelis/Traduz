@@ -381,6 +381,10 @@ namespace Traduz {
     public event Action<int,string> Changed;
     public event Action Cancelar;
     public event Action Ajustar;
+    Action repetir;
+    internal void OferecerNovaTentativa(string texto,Action tentar){
+      repetir=tentar;Set(6,texto,"");
+    }
     public bool Leitura {get;set;}
     public string IdiomaResultado {get;set;}
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint action,uint param,out uint value,uint flags);
@@ -395,7 +399,8 @@ namespace Traduz {
     bool animate,hover,pressed,requested,entrando;
     Font body,small,num;
     int duracao;
-    bool ComBotao{get{return state==1||state==4;}}
+    bool ComBotao{get{return state==1||state==4||state==6;}}
+    internal Rectangle BotaoRepetir{get{return state==6?BotaoAtual:Rectangle.Empty;}}
     bool Interativo{get{return ComBotao||(protegerClique!=null&&protegerClique.Enabled);}}
     internal Rectangle BotaoCancelar{get{return state==1?BotaoAtual:Rectangle.Empty;}}
     internal Rectangle BotaoAjustar{get{return state==4?BotaoAtual:Rectangle.Empty;}}
@@ -421,7 +426,7 @@ namespace Traduz {
           Opacity=.84+.156*etapa;
           if(etapa>=1){entrando=false;tick.Interval=Intervalo;}
         }
-        if(state==4){
+        if(state==4||state==6){
           if(Selecao.Down(27)||clock.ElapsedMilliseconds>=duracao)Clear();
           return;
         }
@@ -445,7 +450,7 @@ namespace Traduz {
             // A janela permanece sobre o ponto do clique até o fim da
             // janela de duplo clique, mesmo se a confirmação chegar já.
             protegerClique.Interval=SystemInformation.DoubleClickTime;protegerClique.Start();
-            var acionar=state==4?Ajustar:Cancelar;
+            var acionar=state==4?Ajustar:state==6?repetir:Cancelar;
             Invalidate();if(acionar!=null)acionar();
           }
         }
@@ -455,17 +460,17 @@ namespace Traduz {
     }
     protected override void OnMouseMove(MouseEventArgs e){
       base.OnMouseMove(e);
-      if(state==4)clock.Stop();
+      if(state==4||state==6)clock.Stop();
       bool inside=ComBotao&&!requested&&BotaoAtual.Contains(e.Location);
       if(inside!=hover){hover=inside;Invalidate(BotaoAtual);}
     }
     protected override void OnMouseLeave(EventArgs e){
       base.OnMouseLeave(e);hover=pressed=false;
-      if(state==4&&Visible)clock.Start();
+      if((state==4||state==6)&&Visible)clock.Start();
       Invalidate();
     }
-    public void Clear(){tick.Stop();clock.Stop();operacao=null;pressed=hover=entrando=false;Hide();}
-    int Intervalo{get{return state==1||state==5?(animate?40:250):state==4?55:duracao;}}
+    public void Clear(){tick.Stop();clock.Stop();operacao=null;repetir=null;pressed=hover=entrando=false;Hide();}
+    int Intervalo{get{return state==1||state==5?(animate?40:250):state==4||state==6?55:duracao;}}
     internal static Size Measure(float scale,string text,bool stamp,int limit){
       using(var f=Visual.Face(15*scale,true)){
         int margin=(int)(scale*(stamp?196:73));
@@ -478,10 +483,11 @@ namespace Traduz {
       Set(type,title,timing,null);
     }
     public void Set(int type,string title,string timing,Stopwatch source){
+      if(type!=6)repetir=null;
       bool novo=state!=1||!Visible||source!=operacao;
       tick.Stop();state=type;label=title;value=timing??"";clock.Restart();operacao=source;Text="Traduz · "+title;
       AccessibleName=Text;
-      AccessibleDescription=type==1?"Pressione Esc para cancelar.":type==4?"Ajustar versões e tons. Esc para fechar.":value;
+      AccessibleDescription=type==6?"Tentar de novo com a mesma seleção. Esc para fechar.":type==1?"Pressione Esc para cancelar.":type==4?"Ajustar versões e tons. Esc para fechar.":value;
       if(novo||type!=1)requested=pressed=hover=false;
       if(IsHandleCreated)UpdateStyles();
       if(Changed!=null)Changed(type,title);
@@ -503,7 +509,7 @@ namespace Traduz {
       entrando=!Visible&&animate&&SystemParametersInfo(0x1040,0,out semTransparencia,0)&&semTransparencia==0;
       Opacity=entrando?.84:.996;
       bool alerta=(type==3&&!title.StartsWith("Cancelado"))||title.StartsWith("Confira");
-      duracao=type==4?7000:alerta?5000:2050;
+      duracao=type==6?10000:type==4?7000:alerta?5000:2050;
       if(type!=1&&SystemParametersInfo(0x2016,0,out seconds,0)&&(seconds>5||alerta))
         duracao=Math.Max(duracao,(int)Math.Min(Int32.MaxValue,1000L*seconds));
       if(!Visible)Show();Invalidate();
@@ -526,7 +532,7 @@ namespace Traduz {
     static void PaintHud(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms,bool leitura,bool hover,bool pressed,bool requested,Font f,Font small,Font num,string idioma){
       int w=size.Width,h=size.Height;float z=scale;
       bool cancelado=kind==3&&text.StartsWith("Cancelado");
-      bool warn=kind==3||text.StartsWith("Confira");
+      bool warn=kind==3||kind==6||text.StartsWith("Confira");
       bool versoes=kind==4&&text=="Versões";
       var accent=cancelado?t.sub:warn?t.gold:kind==1||kind==5||versoes?t.blue:t.mint;
       g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -553,7 +559,7 @@ namespace Traduz {
       var caption=kind==5?"Preferências":destino??(leitura?"Leitura":"Traduz");
       var single=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
       int y=(int)(12*z),line=(int)(20*z);
-      if(kind==1||kind==4){
+      if(kind==1||kind==4||kind==6){
         var b=Botao(size,z,kind);right=b.Left-(int)(12*z);
         bool hot=hover&&!requested,hc=SystemInformation.HighContrast;
         Color fundo=hc?(hot?SystemColors.Highlight:SystemColors.ButtonFace):hot?t.blue:t.hover;
@@ -563,7 +569,8 @@ namespace Traduz {
         using(var pen=new Pen(pressed?t.fg:t.edge,pressed?2*z:z)){
           g.FillPath(fill,path);g.DrawPath(pen,path);
         }
-        if(kind==4)Visual.Label(g,"Ajustar",num,tinta,b,TextFormatFlags.HorizontalCenter|single);
+        if(kind==6)Visual.Label(g,"Tentar de novo",small,tinta,b,TextFormatFlags.HorizontalCenter|single);
+        else if(kind==4)Visual.Label(g,"Ajustar",num,tinta,b,TextFormatFlags.HorizontalCenter|single);
         else if(requested)Visual.Label(g,"Cancelando…",num,tinta,b,TextFormatFlags.HorizontalCenter|single);
         else{
           int key=(int)(37*z);

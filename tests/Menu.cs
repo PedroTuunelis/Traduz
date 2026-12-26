@@ -130,8 +130,9 @@ namespace Traduz {
            OK(a.Contains(ler.Bounds)&&!ler.Visible,"leitura dentro do monitor "+escala);
          }
          ler.Preparar(new string('x',5800),2040,a,1);
-         var caixa=(TextBox)ler.Controls[0];
-         OK(caixa.ReadOnly&&caixa.ScrollBars==ScrollBars.Vertical&&caixa.TextLength==5800,"leitura longa com rolagem");
+         var caixa=(RichTextBox)ler.Controls[0];
+         OK(caixa.ReadOnly&&caixa.ScrollBars==RichTextBoxScrollBars.Vertical&&caixa.TextLength==5800&&
+            caixa.GetLineFromCharIndex(5799)*caixa.Font.Height>caixa.Height,"leitura longa com rolagem");
          var lista=new Versoes("Oi","Hola","ES");
          lista.Adicionar("Profissional","Buenos días");
          lista.Adicionar("Informal","¡Buenas!");
@@ -178,6 +179,55 @@ namespace Traduz {
          OK(ler.PreProcessMessage(ref esc)&&cancelamentos==2&&ler.Visible,"Esc interrompe o ajuste e mantém o painel");
          ler.Atualizar();
          ler.Limpar();OK(caixa.TextLength==0&&!ler.Visible,"apaga a mensagem ao fechar");
+         var tons=new[]{"Profissional","Informal","Direto","Natural"};
+         string solicitado=null;
+         ler.Pedir+=s=>solicitado=s;
+         foreach(var inicial in tons){
+           var dados=new Versoes("Oi","¡Hola!","ES",false,inicial);
+           ler.Mostrar(dados,true,false);
+           foreach(string tom in tons){
+             if(tom==inicial){
+               foreach(Control c in ler.Controls)
+                 if(c is Button&&c.Visible&&c.Text==tom)throw new Exception("Tom repetido: "+tom);
+               continue;
+             }
+             solicitado=null;
+             Botao(ler,tom).PerformClick();
+             if(solicitado!=tom)throw new Exception("Tom incorreto: "+tom);
+           }
+           OK(caixa.AccessibleName.Contains("Inicial · "+inicial),"três outros tons quando inicia em "+inicial);
+           ler.Limpar();
+         }
+         ler.Mostrar(lista,false,false);
+         OK(SendMessage(ler.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3,"painel automático sem ativação");
+         ler.Escolher(lista.Textos.Count-1);
+         var antes=ler.Conteudo;
+         ler.Recolher();ler.Recolher();ler.Focar();
+         OK(ler.Visible&&!ler.Recolhida&&ler.ActiveControl==caixa&&caixa.Focused&&ler.Conteudo==antes,
+            "o atalho retoma e dá foco à mesma versão");
+         Botao(ler,"Inicial").PerformClick();
+         OK(ler.Conteudo=="Hola","a inicial permanece acessível ao comparar a última alternativa");
+         ler.Recolher();ler.Mostrar(lista,true,false);
+         OK(!ler.Recolhida&&caixa.Focused&&ler.Conteudo=="Hola","abrir pelo menu também retoma a janela existente");
+         ler.Limpar();ler.Focar();
+         OK(!ler.Visible,"foco não reabre um painel fechado");
+         var parcial=new Versoes("Um\r\ndois","One\ntwo","EN"){InsercaoParcial=true};
+         parcial.Adicionar("Direto","1, 2");
+         ler.Mostrar(parcial,true,false);
+         var original=(TextBox)ler.Controls[1];
+         foreach(int i in new[]{0,1}){
+           ler.Escolher(i);
+           OK(original.Visible&&original.ReadOnly&&original.Text=="Um\r\ndois"&&
+              ler.Conteudo==Campo.Normal(parcial.Textos[i]).Replace("\n","\r\n")&&
+              ler.AccessibleDescription.Contains("Inserção parcial")&&
+              Botao(ler,"Copiar tradução").Enabled&&Botao(ler,"Copiar original").Enabled,
+              "inserção parcial permite recuperar ambos os textos na versão "+i);
+           foreach(Control c in ler.Controls)
+             if(c is Button&&c.Visible&&(c.Text=="Colar"||c.Text=="Ajustar"||c.Text=="Conferir em português"))
+               throw new Exception("Ação indevida na recuperação: "+c.Text);
+         }
+         ler.Limpar();
+         OK(original.TextLength==0&&caixa.TextLength==0,"recuperação limpa os dois textos");
        }
      }
    }

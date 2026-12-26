@@ -14,8 +14,8 @@ namespace Traduz {
   // Compile com Motor.cs e tests/ContaLocal.cs. Nem HTTP nem OAuth reais entram neste teste.
   static class MotorTest {
     static int catalogos,pedidos;
-#if FLUXO
     internal static Action DuranteCatalogo {get;set;}
+#if FLUXO
     internal static int Pedidos {get{return pedidos;}}
 #endif
     static string instrucoes,entrada;
@@ -71,10 +71,8 @@ namespace Traduz {
       Exigir(req.Headers.Authorization.Scheme=="Bearer" && req.Headers.Authorization.Parameter=="simulacao-local","autorização");
       if(req.Method==HttpMethod.Get){
         catalogos++;
-#if FLUXO
         var callback=DuranteCatalogo;
         if(callback!=null)callback();
-#endif
         Exigir(req.RequestUri.AbsoluteUri=="https://api.openai.com/v1/models" && req.Content==null,"endpoint modelos");
         if(mode=="semcatalogo")return Criar(200,"{\"data\":[{\"id\":\"gpt-6.2-sol\"}]}");
         var modelos=new object[]{
@@ -191,6 +189,24 @@ namespace Traduz {
         m.TestMode="troca";Rejeitar(()=>m.Translate("Oi"));
         Exigir(m.ContaMudou && m.IdiomaResultado==null,"troca durante resposta");
         Conta.Ativa="teste-local";m.LimparConta();
+        using(var inicio=new ManualResetEventSlim(false))
+        using(var liberar=new ManualResetEventSlim(false))
+        using(var fechar=new CancellationTokenSource()){
+          int buscas=catalogos,envios=pedidos;
+          DuranteCatalogo=()=>{inicio.Set();if(!liberar.Wait(4000))throw new TimeoutException();};
+          var carga=System.Threading.Tasks.Task.Run(()=>Motor.ListarModelos());
+          try{
+            Exigir(inicio.Wait(3000),"pré-carga iniciada");
+            fechar.CancelAfter(50);
+            bool cancelado=false;
+            try{Motor.ListarModelos(fechar.Token);}catch(OperationCanceledException){cancelado=true;}
+            Exigir(cancelado&&!carga.IsCompleted,"fechar preferências não cancela pré-carga");
+          }finally{DuranteCatalogo=null;liberar.Set();}
+          Exigir(carga.GetAwaiter().GetResult().Length==2&&Motor.ListarModelos().Length==2&&
+            catalogos==buscas+1&&pedidos==envios,"catálogo compartilhado sem traduzir");
+          m.LimparConta();
+        }
+        Console.WriteLine("OK pré-carga compartilhada e cancelamento independente das preferências");
       }
       Console.WriteLine("OK conta, preparo local, catálogo, modelo e troca de identidade");
     }
@@ -252,6 +268,23 @@ namespace Traduz {
       Console.WriteLine("OK erros HTTP, SSE incompleto, erros após deltas e nenhuma repetição");
     }
     static void Cancelamento(){
+      using(var m=new Motor())
+      using(var c=new CancellationTokenSource())
+      using(var inicio=new ManualResetEvent(false))
+      using(var concluir=new ManualResetEvent(false))
+      using(var fim=new ManualResetEvent(false)){
+        int antes=pedidos;Exception erro=null;
+        Conta.AguardarToken=()=>{inicio.Set();concluir.WaitOne(5000);fim.Set();};
+        try{
+          var worker=new Thread(()=>{try{m.Translate("Oi",c.Token);}catch(Exception e){erro=e;}});
+          worker.Start();
+          Exigir(inicio.WaitOne(3000),"preparo de conta");
+          c.Cancel();
+          Exigir(worker.Join(900)&&erro is OperationCanceledException&&!fim.WaitOne(0),"desbloqueia antes de terminar a renovação");
+        }finally{Conta.AguardarToken=null;concluir.Set();fim.WaitOne(2000);}
+        Exigir(antes==pedidos,"cancelamento de renovação não envia texto");
+        Console.WriteLine("OK cancelamento imediato durante renovação bloqueada sem enviar texto");
+      }
       foreach(bool parar in new[]{false,true})
       using(var m=new Motor{TestMode="partial"})
       using(var c=new CancellationTokenSource()){

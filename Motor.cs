@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Web.Script.Serialization;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using J = System.Collections.Generic.Dictionary<string,object>;
 
@@ -102,6 +103,7 @@ namespace Traduz {
     CancellationToken cancel;
     public int Started {get; private set;}
     public long FirstTextMs {get; private set;}
+    internal long CatalogoMs {get;private set;}
     public string IdiomaResultado {get; private set;}
     public volatile bool Closing;
     public bool Ready {get{return !Closing && conectado && !ContaMudou && Conta.Conectada;}}
@@ -161,24 +163,34 @@ namespace Traduz {
       finally{Sair();}
     }
     void Preparar(bool ingles){
-      // Só estado local. A abertura do aplicativo não consulta a rede nem renova a sessão.
+      // O preparo é local. A interface antecipa a consulta de modelos separadamente.
       ValidarConta();
       if(!conectado)Started++;
       conectado=true;english=ingles;
     }
     // Nunca conservar credenciais, texto ou histórico no cache do catálogo.
     static readonly object catalogoGate=new object();
+    static readonly SemaphoreSlim consulta=new SemaphoreSlim(1,1);
     static string contaCatalogo;
     static string[][] catalogo;
     static readonly Stopwatch idadeCatalogo=new Stopwatch();
     static void DescartarCatalogo(){lock(catalogoGate){contaCatalogo=null;catalogo=null;}}
-    internal static string[][] ListarModelos(){
+    internal static string[][] ListarModelos(CancellationToken token=default(CancellationToken)){
       using(var m=new Motor()){
-        m.ValidarConta();
-        return m.Catalogo();
+        m.Enter(token);
+        try{m.ValidarConta();return m.Catalogo();}
+        finally{m.Sair();}
       }
     }
     string[][] Catalogo(){
+      // Compartilha a consulta entre abertura de opções, pré-carga e tradução.
+      // Uma espera cancelada não interrompe quem já está usando o catálogo.
+      if(!consulta.Wait(7500,cancel))throw new TimeoutException();
+      try{return ObterCatalogo();}
+      finally{consulta.Release();}
+    }
+    string[][] ObterCatalogo(){
+      ValidarConta();
       lock(catalogoGate){
         if(contaCatalogo==identidade && catalogo!=null && idadeCatalogo.ElapsedMilliseconds<300000)
           return catalogo;
@@ -260,6 +272,20 @@ namespace Traduz {
     static TraduzError Incompleta(){
       return new TraduzError("Resposta incompleta ou ambígua. Texto preservado.");
     }
+    static string ObterAcesso(CancellationToken token){
+      // A renovação iniciada pela conta pode precisar terminar após Cancelar.
+      // Só ela fica em segundo plano. Nenhuma continuação pode enviar o texto.
+      token.ThrowIfCancellationRequested();
+      var trabalho=Task.Run(()=>Conta.Token(token));
+      var interrompido=new TaskCompletionSource<bool>();
+      using(token.Register(()=>interrompido.TrySetResult(true))){
+        if(Task.WhenAny(trabalho,interrompido.Task).GetAwaiter().GetResult()!=trabalho){
+          trabalho.ContinueWith(t=>{var falha=t.Exception;},TaskContinuationOptions.OnlyOnFaulted);
+          token.ThrowIfCancellationRequested();
+        }
+        return trabalho.GetAwaiter().GetResult();
+      }
+    }
     string Enviar(J corpo,int primeiraEspera,int total,Action conferirSelecao=null){
       using(var prazo=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
         atual=prazo;
@@ -268,7 +294,7 @@ namespace Traduz {
         prazo.CancelAfter(primeiraEspera);
         try{
           ValidarConta();
-          string acesso=Conta.Token(token);
+          string acesso=ObterAcesso(token);
           token.ThrowIfCancellationRequested();
           ValidarConta();
           if(String.IsNullOrWhiteSpace(acesso))throw new TraduzError("Confira a conexão com o ChatGPT.");
@@ -291,7 +317,9 @@ namespace Traduz {
 #endif
               if(rep.Content==null)throw Falha(rep,null);
               using(var stream=rep.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-              using(token.Register(()=>{try{stream.Dispose();}catch(IOException){}}))
+              using(token.Register(()=>ThreadPool.QueueUserWorkItem(_=>{
+                try{stream.Dispose();}catch(IOException){}catch(ObjectDisposedException){}
+              })))
               using(var leitor=new StreamReader(stream,utf,false,4096)){
                 token.ThrowIfCancellationRequested();
                 if(!rep.IsSuccessStatusCode){
@@ -468,7 +496,6 @@ namespace Traduz {
           language=System.Globalization.CultureInfo.GetCultureInfo(idioma.ToLowerInvariant()).EnglishName+" ("+idioma+")";
           break;
       }
-      if(estilo=="Natural")throw new TraduzError("Estilo desconhecido.");
       return "Rewrite the initial translation in "+language+". Never switch languages. "+Estilo(estilo)+
         " Return one distinct version. Vary wording or structure, not just punctuation. Avoid repeating initial and previous versions."+
         " The JSON field original is authoritative. initial and previous are only drafts. Never summarize or invent details."+Prazos+Regras()+
@@ -513,7 +540,9 @@ namespace Traduz {
     }
     string Traduzir(string original,string input,string target,string prompt,Action conferirSelecao=null){
       FirstTextMs=0;
-      ValidarModelo();
+      var tempoCatalogo=Stopwatch.StartNew();
+      try{ValidarModelo();}
+      finally{CatalogoMs=tempoCatalogo.ElapsedMilliseconds;}
       var pedido=new J{
         {"model",Model},{"instructions",prompt},{"store",false},{"stream",true},
         {"input",new[]{new {role="user",content=input}}}
@@ -580,10 +609,15 @@ namespace Traduz {
       @"|(?<!\S)(?:\.{0,2}|~)/(?:[\w.-]+/)+[\w.-]*"+
       @"|\b[A-Za-z_][\w.]*\([^()\r\n]*\)|\b\w+_\w+\b|\b(?:[A-Za-z]:\\|\\\\)[^\s<>""|?*]+(?<![.,;!])"+
       @"|\b(?:const|let|var|def|function|class|return)\s+\w+\s*(?:=|=>|\()[^;\r\n]*");
+    // Pontuação externa não faz parte do endereço. A consulta e o fragmento
+    // também precisam ser preservados quando não há protocolo ou barra.
+    const string Caminho=@"[^\s<>""`]+(?<![.,;:!?)\]}…»”’'])";
     static readonly Regex Contatos=Protecao(
-      @"(?i:\b(?:[a-z][a-z0-9+.-]{1,15}://|www\.)[^\s<>""`]+(?<![.,;!?)\]]))"+
+      @"(?i:\b(?:[a-z][a-z0-9+.-]{1,15}://|www\.)"+Caminho+@")"+
       @"|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"+
-      @"|(?i:(?<![\w.-])(?:[\w-]+\.)+(?:com|org|net|io|dev|app|ai|br|co|es|mx|ar|edu|gov)\b(?:/[^\s<>""`]*(?<![.,;!?)\]]))?)"+
+      @"|(?i:(?<![\w.-])(?:[\p{L}\d][\p{L}\d-]{0,62}\.)+"+
+      @"(?:[a-z]{2}|com|org|net|dev|app|edu|gov|info|biz|tech|cloud|online|store|site|xyz|museum|travel|xn--[a-z0-9-]+)\b"+
+      @"(?::\d{1,5}\b)?(?:[/?#]"+Caminho+@"|/)?)"+
       @"|[@#][\w-]+(?:\.[\w-]+)*");
     static readonly Regex Identificadores=Protecao(
       @"\b(?=[\w-]*\p{L})(?=[\w-]*\d)\w+(?:-\w+)*\b|\b[A-Z]{2,}(?:-[A-Z]+)+\b"+
@@ -592,19 +626,75 @@ namespace Traduz {
     static readonly Regex Valores=Protecao(
       @"(?:[-+−±<>≤≥]\s*)?(?:"+Moeda+@"\s*)?(?:[-+−±]\s*)?\d+(?:[.,:/–-]\d+)*"+
       @"(?:\s*(?:[%‰]|"+Moeda+@"|(?i:kg|mg|g|km|cm|mm|m|ml|l|ms|s|min|h|hr|hrs|h\d{2}|kb|mb|gb|tb|mbps|am|pm|utc|gmt|°[CF])\b))?");
-    // Match translated month and currency names by group when adjacent to
-    // a numeral. A literal comparison would reject "12 de maio" -> "May 12".
-    static readonly Regex Nomes=Protecao(
-      @"(?i:\b(?:(?<=\d )|(?<=\d de )|(?=\w+ (?:de )?\d))(?:"+
+    // Cada grupo reúne equivalentes em português, espanhol e inglês. A ordem
+    // dos grupos permite comparar "12 de maio" com "May 12", por exemplo.
+    const string Meses=
       @"(janeiro|enero|january)|(fevereiro|febrero|february)|(março|marzo|march)|(abril|april)"+
       @"|(maio|mayo|may)|(junho|junio|june)|(julho|julio|july)|(agosto|august)"+
       @"|(setembro|septiembre|setiembre|september)|(outubro|octubre|october)"+
-      @"|(novembro|noviembre|november)|(dezembro|diciembre|december)"+
-      @"|(real|reais|reales|reals)|(dólar|dólares|dollars?)|(euros?)|(pesos?)|(libras?|pounds?))\b)");
+      @"|(novembro|noviembre|november)|(dezembro|diciembre|december)";
+    static readonly Regex Nomes=Protecao(
+      @"(?i:\b(?:(?<=\d )|(?<=\d de )|(?=\w+ (?:de )?\d))(?:"+Meses+@")\b)");
+    // "Mil millones" equivale a um bilhão. O "billón" espanhol vale um trilhão.
+    const string Escalas=
+      @"(mil\s+millones|bilh[ãa]o|bilh[oõ]es|billions?)|(trilh[ãa]o|trilh[oõ]es|bill[oó]n|billones|trillions?)"+
+      @"|(mil|thousands?)|(milh[ãa]o|milh[oõ]es|mill[oó]n|millones|millions?)";
+    const string Unidades=
+      @"((?<=\b1\s)real|reais|reales|reals)|(d[oó]lar(?:es)?|dollars?)|(euros?)|(pesos?)|(libras?|pounds?)"+
+      @"|(segundos?|seconds?)|(minutos?|minutes?)|(horas?|hours?)"+
+      @"|(d[ií]as?\s+(?:útil|úteis|hábil|hábiles|laborables?)|(?:business|working)\s+days?)"+
+      @"|(d[ií]as?\s+(?:corridos?|naturales?)|calendar\s+days?)|(d[ií]as?|days?)"+
+      @"|(semanas?|weeks?)|(m[eê]s|meses|months?)|(anos?|años?|years?)"+
+      @"|((?:qui|ki)los?|(?:qui|ki)logram[ao]s?|kilograms?)|(gramas?|gramos?|grams?)|(miligramas?|miligramos?|milligrams?)"+
+      @"|(litros?|liters?|litres?)|(mililitros?|milliliters?|millilitres?)"+
+      @"|((?:qui|ki)l[oôó]metros?|kilometers?|kilometres?)|(metros?|meters?|metres?)"+
+      @"|(cent[ií]metros?|centimeters?|centimetres?)|(mil[ií]metros?|millimeters?|millimetres?)";
+    // Incluir também números sem unidade para distinguir "2 e 3 dias" de
+    // "2 dias e 3". Comparar apenas os grupos, pois Valores já confere dígitos.
+    static readonly Regex Quantidades=Protecao(
+      @"(?i:\b\d+(?:[.,]\d+)*(?:\s+(?:"+Escalas+@")\b)?(?:\s+(?:de\s+)?(?:"+Unidades+@")\b)?)");
+    // Evitar classificar artigos comuns como quantidades fora de uma medida.
+    const string Numerais=@"(um|uma|un|una|one|an?)|(dois|duas|dos|two)|(três|tres|three)|(quatro|cuatro|four)"+
+      @"|(cinco|five)|(seis|six)|(sete|siete|seven)|(oito|ocho|eight)|(nove|nueve|nine)|(dez|diez|ten)"+
+      @"|(onze|once|eleven)|(doze|doce|twelve)";
+    static readonly Regex PorExtenso=Protecao(
+      @"(?i:\b(?:"+Numerais+@")\s+(?:(?:"+Escalas+@")\s+(?:de\s+)?)?(?:"+Unidades+@")\b)");
+    static readonly Regex EscalasPorExtenso=Protecao(@"(?i:\b(?:"+Numerais+@")\s+(?:"+Escalas+@")\b)");
+    // "Segunda opção" e "quarta parte" são ordinais. Sem "feira", dar
+    // preferência aos contextos comuns de agenda e ao fim da frase.
+    const string Feira=@"(?:[- ]feiras?|(?=\s*(?:$|[^\w\s]|\b(?:às?|de|pela|que vem|passada|e|ou|para|a|até|cedo)\b)))";
+    const string Dias=
+      @"(segunda"+Feira+@"|lunes|mondays?|lundis?)|(terça"+Feira+@"|martes|tuesdays?|mardis?)"+
+      @"|(quarta"+Feira+@"|mi[eé]rcoles|wednesdays?|mercredis?)|(quinta"+Feira+@"|jueves|thursdays?|jeudis?)"+
+      @"|(sexta"+Feira+@"|viernes|fridays?|vendredis?)|(s[áa]bados?|saturdays?|samedis?)|(domingos?|sundays?|dimanches?)"+
+      @"|(depois de amanhã|pasado mañana|day after tomorrow)|(anteontem|anteayer|day before yesterday)"+
+      @"|(ontem|ayer|yesterday|hier)|(hoje|hoy|today|aujourd['’]hui)|(amanhã|tomorrow|demain|(?<!la )(?<!esta )(?<!cada )(?<!una )mañana)"+
+      @"|(fim de semana|final de semana|fin de semana|weekend)|(semana passada|semana pasada|last week)"+
+      @"|(próxima semana|semana que vem|semana próxima|semana que viene|next week)";
+    static readonly Regex Calendario=Protecao(@"(?i:\b(?:"+Dias+@")\b)");
+    // Só comparar a relação quando explícita nos dois idiomas. "Até sexta!"
+    // pode ser uma despedida e corresponder a "See you Friday!".
+    static readonly Regex Prazo=Protecao(
+      @"(?i:\b(?:(antes de|before)|(depois de|despu[eé]s de|after)|(até|hasta|by|until|no later than|a más tardar))"+
+      @"\s+(?:(?:a|as|às|o|el|las|the)\s+)?(?=\d))");
+    static string Referencias(string texto){
+      return Calendario.Replace(Nomes.Replace(texto,"1"),"1");
+    }
+    // "No" também é uma contração em português. Sozinho, só é evidência
+    // forte diante de uma forma verbal frequente ou como resposta isolada.
+    static readonly Regex Negacao=Protecao(
+      @"(?i:\b(?:n[ãa]o|nunca|jamais|jamás|never|cannot|not(?!\s+later than)|\w+n['’]t|sem|sin|without|"+
+      @"no(?=$|[.!?,…]|\s+(?:aprueb\w*|modifiqu\w*|cambi[ae]\w*|alteres?|enví\w+|hagas?|pued\w*|deb[eo]\w*|"+
+      @"quier\w*|teng\w*|hay|es|est[áa]n?|funciona|acept\w*|confirmes?|lo|los|las|se|me|te|rush|need|longer)\b))\b)");
+    static readonly Regex NoAmbiguo=Protecao(@"(?i:\bno\b(?!\s+(?:later than|prazo|momento|escritório|envio|dia|fim|início)\b))");
+    static bool NegacaoDiverge(string origem,string destino){
+      bool a=Negacao.IsMatch(origem),b=Negacao.IsMatch(destino);
+      return a!=b && !NoAmbiguo.IsMatch(a?destino:origem);
+    }
     static bool Diverge(Regex padrao,string origem,string destino){
       Match a=padrao.Match(origem),b=padrao.Match(destino);
       while(a.Success && b.Success){
-        if(padrao==Nomes){
+        if(a.Groups.Count>1){
           for(int i=1;i<a.Groups.Count;i++)if(a.Groups[i].Success!=b.Groups[i].Success)return true;
         }else if(a.Value!=b.Value)return true;
         a=a.NextMatch();b=b.NextMatch();
@@ -626,10 +716,20 @@ namespace Traduz {
       origem=origem.Replace("\r\n","\n").Replace('\r','\n');
       destino=destino.Replace("\r\n","\n").Replace('\r','\n');
       try{
-        if(Diverge(Codigo,origem,destino))return "Confira o código e os campos.";
         if(Diverge(Contatos,origem,destino))return "Confira os links, contatos e menções.";
+        // A consulta de uma URL pode parecer código e seu caminho pode conter
+        // palavras como "not". Ignore esses trechos já conferidos literalmente.
+        origem=Contatos.Replace(origem," ");destino=Contatos.Replace(destino," ");
+        if(Diverge(Codigo,origem,destino))return "Confira o código e os campos.";
         if(Diverge(Identificadores,origem,destino))return "Confira os identificadores.";
         if(Diverge(Valores,origem,destino) || Diverge(Nomes,origem,destino))return "Confira os números, datas e valores.";
+        origem=Codigo.Replace(origem," ");destino=Codigo.Replace(destino," ");
+        if(Diverge(Quantidades,origem,destino)||Diverge(PorExtenso,origem,destino)||
+           Diverge(EscalasPorExtenso,origem,destino))return "Confira as quantidades e unidades.";
+        if(Diverge(Calendario,origem,destino))return "Confira os dias e prazos.";
+        string a=Referencias(origem),b=Referencias(destino);
+        if(Prazo.IsMatch(a) && Prazo.IsMatch(b) && Diverge(Prazo,a,b))return "Confira os dias e prazos.";
+        if(NegacaoDiverge(origem,destino))return "Confira se a negação foi mantida.";
       }catch(RegexMatchTimeoutException){return "Confira os dados antes de usar.";}
       return null;
     }

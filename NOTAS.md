@@ -1,19 +1,21 @@
-# Traduz 1.0.0-rc.6
+# Traduz 1.0.0-rc.7
 
-Candidata de avaliação para Windows x64. O ZIP de teste local não tem assinatura digital. A publicação do binário assinado tem verificação separada.
+Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
 
-## Mudanças
+## Mudanças desde a RC6
 
-- Login próprio no navegador, troca de contas, catálogo de modelos por conta e acesso ao gerenciamento de uso do ChatGPT.
-- Preferências com controle de tom, região, contexto, glossário, modelo e esforço. Atalho gravável e comandos extras opcionais.
-- Resposta parcial, alteração da seleção antes do envio, mudança de conta e risco de corte bloqueiam a substituição. Se um editor cortar o texto de forma detectável, o painel mostra o resultado completo.
-- Pausa de pedidos após aviso de limite do plano. Use **Gerenciar uso** e confira a disponibilidade antes de tentar de novo.
-- Sessão e preferências separadas das versões experimentais anteriores. Para testar o atalho padrão, saia de outras cópias do Traduz.
+- Seleção com nova leitura limitada em caso de falha temporária. Uma mudança de destino ainda bloqueia a escrita. Se a inserção ou o desfazer ficar incompleto e o app detectar o corte, o painel oferece os dois textos.
+- Desfazer considera o que o editor realmente inseriu quando a diferença consiste apenas em espaços aceitos pela conferência. Continua exigindo seleção, localização e contexto compatíveis.
+- Novos avisos para possíveis alterações de negação, prazos, dias, multiplicadores, unidades e domínios. A conferência reconhece padrões frequentes, sobretudo em português, espanhol e inglês. Revise nomes e sentido mesmo sem aviso.
+- Consulta antecipada de modelos, preferências utilizáveis enquanto o catálogo carrega e cancelamento local durante a renovação da sessão. Uma falha temporária pode oferecer **Tentar de novo**. Nenhuma tradução é repetida automaticamente.
+- Diagnóstico separa pedidos ao ChatGPT de resultados reutilizados. O menu recolhe o painel. Use **Ctrl + Alt + F6** para voltar a ele se o atalho estiver disponível.
+- O tom Natural pode ser escolhido mesmo com outro padrão. As diferenças entre versões aparecem destacadas até 4.096 caracteres e 384 palavras ou blocos de pontuação por texto. Acima desses limites e em alto contraste, o painel usa texto simples.
+- Prática local com duas frases, acessível também pela bandeja. O código inclui testes do fluxo de distribuição, da atualização com backup e da recusa de pacotes sem assinatura.
 
-## Validação e limites
+## O que foi medido
 
-O roteiro automatizado combina controles Win32, Chromium via WebView2, entrada simulada, testes de interface em área de trabalho isolada, simulações de conta e respostas. Ele não usa cota da conta.
+Com GPT-6.2 Sol em esforço baixo, foram concluídos 16 pedidos com exemplos fictícios. Onze foram de português para espanhol, dois para inglês e três de outras línguas para português. Todos seguiram a direção esperada. A duração do motor variou de 1,27 a 1,85 segundo, com mediana de 1,42 segundo. Só para espanhol, a mediana foi 1,53 segundo.
 
-Na avaliação manual do motor com oito entradas fictícias, as duas primeiras respostas revelaram uma incompatibilidade de cabeçalho. Depois da correção, as seis seguintes terminaram em 1,35 a 2,05 segundos, com mediana de 1,57 segundo, usando GPT-6.2 Sol em esforço baixo. A medição começa com o catálogo carregado, inclui a requisição e a validação do motor e exclui a captura e a atualização do editor. É uma amostra pequena em uma máquina.
+O catálogo já estava carregado. A medição inclui a requisição e a validação da resposta, sem o tempo de seleção e edição. É uma amostra pequena em uma máquina. Um alerta indevido sobre a tradução de quinta-feira em francês foi corrigido e as respostas foram reavaliadas localmente.
 
-A validação em WebView2 não certifica o comportamento de versões específicas do Slack, Teams, Codex ou da Pesquisa do Windows. Controles protegidos, aplicativos elevados e editores que não expõem a seleção podem recusar o atalho. O modelo pode errar idiomas, tom e significado. Sempre revise a tradução, inclusive quando não aparecer um alerta.
+O laboratório usa controles Win32 e WebView2. A entrada de teclado para substituição é simulada. O comportamento final em cada versão de Slack, Teams, Codex, navegadores e Pesquisa do Windows requer teste no aplicativo. Campos protegidos, elevados ou sem suporte a acessibilidade podem recusar o atalho.

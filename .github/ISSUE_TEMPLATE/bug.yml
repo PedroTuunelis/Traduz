@@ -7,7 +7,7 @@ body:
   - type: input
     attributes:
       label: Versão do Traduz, Windows e aplicativo onde ocorreu
-      placeholder: "1.0.0-rc.6, Windows 11, Bloco de Notas"
+      placeholder: "1.0.0-rc.7, Windows 11, Bloco de Notas"
     validations:
       required: true
   - type: dropdown

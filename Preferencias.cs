@@ -106,29 +106,23 @@ namespace Traduz {
       preferencias.AccessibleName=perfil.Valido?"Preferências. Tom inicial "+perfil.Tom+". Conta, modelo e esforço.":"Preferências. Escolha conta, modelo e esforço.";
       reconnectItem.Text="Reconectar ao "+perfil.Conta;
     }
-    async void MostrarPreferencias(bool gravar){
+    async Task CarregarCatalogo(Opcoes janela,Perfil atual,CancellationToken token){
+      string[][] modelos=null;string aviso=null;
+      try{modelos=await Task.Run(()=>Motor.ListarModelos(token),token);}
+      catch(OperationCanceledException){return;}
+      catch(TraduzError ex){aviso=ex.Message;}
+      catch(Exception){aviso="Modelos indisponíveis. Você pode ajustar as outras opções.";}
+      if(!quit&&!token.IsCancellationRequested&&!janela.IsDisposed&&janela.Visible)
+        janela.ReceberModelos(modelos,aviso,atual);
+    }
+    void MostrarPreferencias(bool gravar){
       if(quit||busy||configurando||warming)return;
       ConferirInicio();
       configurando=true;UpdateTip();
       try{
-        hint.Set(5,"Carregando opções…","");
-        string[][] modelos=null;
-#if FLUXO
-        string aviso=null;
-        await Task.Delay(10);
-        modelos=new[]{new[]{"ChatGPT","gpt-6.2-sol","GPT-6.2 Sol","low,medium,high"}};
-#else
-        string aviso=null;
-        if(Conta.Conectada){
-          try{modelos=await Task.Run(()=>Motor.ListarModelos());}
-          catch(TraduzError erro){aviso=erro.Message;}
-          catch(Exception){aviso="Não consegui listar os modelos. Verifique a conexão.";}
-        }else aviso="Conecte pelo menu Conta ChatGPT.";
-#endif
-        if(quit)return;
+        bool carregar=Conta.Conectada;
+        string aviso=carregar?"Consultando modelos…":"Conecte pelo menu Conta ChatGPT.";
         hint.Clear();
-        var linhas=new List<string[]>();
-        if(modelos!=null)linhas.AddRange(modelos);
         Opcoes op=null;
         Func<Tecla,string> salvar=nova=>{
           var novo=op.NovoPerfil();
@@ -159,9 +153,12 @@ namespace Traduz {
           perfil=novo;AtualizarPerfil();notice.Visible=false;PerfilAlterado(antigo);
           return null;
         };
-        using(op=new Opcoes(perfil.Tom,perfil.Conta,perfil.Modelo,perfil.Esforco,linhas.ToArray(),aviso,hot.Atual,salvar,perfil)){
+        using(var busca=new CancellationTokenSource())
+        using(op=new Opcoes(perfil.Tom,perfil.Conta,perfil.Modelo,perfil.Esforco,null,aviso,hot.Atual,salvar,perfil)){
           if(gravar)op.Shown+=(s,e)=>op.GravarAtalho();
-          if(op.ShowDialog()!=DialogResult.OK||quit)return;
+          if(carregar)op.Shown+=async (s,e)=>await CarregarCatalogo(op,perfil,busca.Token);
+          try{if(op.ShowDialog()!=DialogResult.OK||quit)return;}
+          finally{busca.Cancel();}
           Preparar(false);
         }
       }catch(Exception){if(!quit)hint.Set(3,"Não consegui abrir as preferências.","");}

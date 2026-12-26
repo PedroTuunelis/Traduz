@@ -8,8 +8,11 @@ namespace Traduz {
     internal static string Ativa="teste-local";
     internal static string Rotulo{get{return Ativa==null?"Sem conexão":"Conta de demonstração";}}
     internal static bool Conectada{get{return Ativa!=null;}}
+    internal static Action AguardarToken {get;set;}
     internal static string Token(CancellationToken t){
       t.ThrowIfCancellationRequested();
+      var espera=AguardarToken;
+      if(espera!=null)espera();
       if(!Conectada)throw new TraduzError("Conta desconectada.");
       return "simulacao-local";
     }

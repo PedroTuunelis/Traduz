@@ -27,7 +27,7 @@ namespace Traduz {
     readonly Button salvar,gravar,restaurar,gerenciar;
     readonly Label dica;
     bool gravando,glossarioValido;
-    readonly string aviso;
+    string aviso;
     readonly bool conectada;
     const int largura=480,linhaAtalho=366,rodape=452,altura=rodape+60;
     int D(int n){return (int)Math.Round(n*z);}
@@ -206,6 +206,18 @@ namespace Traduz {
       }else ExibirAtalho(true,erro);
       return true;
     }
+    internal void ReceberModelos(string[][] catalogo,string erro,Perfil atual){
+      if(IsDisposed||Disposing||modelos.Enabled)return;
+      aviso=erro;
+      modelos.BeginUpdate();niveis.BeginUpdate();
+      try{
+        modelos.SelectedIndex=-1;niveis.SelectedIndex=-1;
+        modelos.Items.Clear();niveis.Items.Clear();ids.Clear();opcoes.Clear();
+        Modelo=Esforco=null;
+        CarregarModelos(catalogo,atual.Conta,atual.Modelo,atual.Esforco);
+        Validar();
+      }finally{niveis.EndUpdate();modelos.EndUpdate();}
+    }
     void CarregarModelos(string[][] catalogo,string provedor,string modelo,string esforco){
       if(conectada&&catalogo!=null)foreach(var r in catalogo){
         if(r==null||r.Length<4||r[0]!=Provedor||String.IsNullOrWhiteSpace(r[1])||String.IsNullOrWhiteSpace(r[3]))continue;
@@ -248,7 +260,7 @@ namespace Traduz {
       else if(Esforco=="default")mensagem="Este modelo usa o esforço padrão do ChatGPT.";
       else mensagem="Um esforço maior pode aumentar o tempo de resposta.";
       estadoModelo.Text=mensagem;
-      estadoModelo.ForeColor=!pronto||conectada&&!modelos.Enabled?t.gold:t.sub;
+      estadoModelo.ForeColor=!pronto||conectada&&!modelos.Enabled&&aviso!="Consultando modelos…"?t.gold:t.sub;
       AccessibleDescription=modelos.AccessibleDescription=niveis.AccessibleDescription=mensagem;
       string termos=Perfil.Normalizar(glossario.Text),falha=Perfil.ErroGlossario(termos);
       glossarioValido=falha==null;

@@ -1,0 +1,87 @@
+using System;
+
+namespace Traduz {
+  internal static class ProtecaoTest {
+    static int casos,erros;
+    static void Verificar(Motor m,bool revisar,string origem,string destino){
+      string aviso=m.VerificarDados(origem,destino);
+      casos++;
+      if((aviso!=null)==revisar && (aviso==null || (aviso.Length>0 && aviso.Length<=50)))return;
+      erros++;
+      Console.Error.WriteLine("Falha {0} ({1}) {2} -> {3}",casos,aviso??"sem aviso",
+        origem.Substring(Math.Max(0,origem.Length-50)),destino.Substring(Math.Max(0,destino.Length-50)));
+    }
+    public static int Main(){
+      using(var m=new Motor()){
+        foreach(var p in new[]{
+          new[]{"Não altere a PR-802.","Modifica la PR-802."},
+          new[]{"Não aprove o pedido.","Aprueba el pedido."},new[]{"Aprove o pedido.","No apruebes el pedido."},
+          new[]{"Reunião na quinta.","Réunion vendredi."},new[]{"jeudi","sexta-feira"},
+          new[]{"Leva duas horas.","Tarda dos días."},new[]{"duas horas","three hours"},
+          new[]{"dez mil","ten million"},new[]{"dez mil reais","diez mil pesos"},
+          new[]{"Altere a PR-802.","No modifiques la PR-802."},
+          new[]{"No cambies eso.","Mude isso."},new[]{"Do not send.","Envie."},
+          new[]{"Don’t send it!","Envie!"},new[]{"Não envie no prazo.","Envie no prazo."},
+          new[]{"I can't go.","Eu posso ir."},new[]{"Nunca confirme.","Always confirm."},
+          new[]{"No lo hagas.","Faça isso."},new[]{"Não visite site.pt/not.","Visit site.pt/not."},
+          new[]{"quinta","viernes"},new[]{"Reunião na terça-feira.","Meeting on Wednesday."},
+          new[]{"Desde lunes hasta jueves.","De segunda a sexta."},
+          new[]{"Entregue amanhã.","Entrega hoy."},new[]{"Depois de amanhã","Tomorrow"},
+          new[]{"Prazo na próxima semana.","Due last week."},new[]{"1 real","1 peso"},
+          new[]{"Antes de sexta","After Friday"},new[]{"Até quinta","After Thursday"},
+          new[]{"Até 17:30","After 17:30"},new[]{"2 dias úteis","2 calendar days"},
+          new[]{"10 mil reais","10 million reais"},new[]{"10 mil reais","10 thousand pesos"},
+          new[]{"10 mil reais","10 reais"},new[]{"2 bilhões","2 billones"},
+          new[]{"2 horas","2 days"},new[]{"2 horas","2"},new[]{"2 weeks","2 meses"},
+          new[]{"3,5 litros","3,5 gallons"},new[]{"12 quilômetros","12 metros"},
+          new[]{"5 minutos","5 seconds"},new[]{"10 quilos","10 grams"},
+          new[]{"2 horas e 2 dias","2 days and 2 hours"},
+          new[]{"exemplo.pt","trocado.pt"},new[]{"acesse loja.co.uk","visit loja.co.us"},
+          new[]{"exemplo.fr/pasta","exemplo.fr/folder"},new[]{"ação.pt","acao.pt"},
+          new[]{"site.de:8080/a","site.de:8080/b"},new[]{"site.pt?q=sim","site.pt?q=yes"},
+          new[]{"site.jp#ajuda","site.jp#help"},new[]{"veja algo.xyz","see other.xyz"},
+          new[]{"Veja site.pt e site.pt","See site.pt"}
+        })Verificar(m,true,p[0],p[1]);
+        foreach(var p in new[]{
+          new[]{"Não altere a PR-802.","No modifiques la PR-802."},
+          new[]{"On a décalé la réunion à jeudi. Ça te va ?","A gente passou a reunião pra quinta. Tudo bem pra você?"},
+          new[]{"A entrega leva duas horas.","Delivery takes two hours."},new[]{"dez mil reais","diez mil reales"},
+          new[]{"Não aprove o pedido.","No apruebes el pedido."},
+          new[]{"Não altere a PR-802.","Don't change PR-802."},
+          new[]{"Não consigo ir.","I can’t go."},new[]{"Não posso ir.","No puedo ir."},
+          new[]{"No prazo combinado.","On schedule."},new[]{"No envio da proposta","When sending the proposal"},
+          new[]{"No sábado, no escritório.","On Saturday, at the office."},
+          new[]{"Sem pressa.","No rush."},new[]{"No veo nada.","Não vejo nada."},
+          new[]{"Até amanhã.","No later than tomorrow."},
+          new[]{"Veja a segunda opção.","See the second option."},
+          new[]{"A quinta versão","La quinta versión"},new[]{"A quarta parte","The fourth part"},
+          new[]{"Terça-feira às 14:00","Tuesday at 14:00"},new[]{"quinta","jueves"},
+          new[]{"De segunda a sexta.","Monday to Friday."},
+          new[]{"Amanhã pela manhã","Mañana por la mañana"},new[]{"de manhã","por la mañana"},
+          new[]{"Entregue até sexta.","Deliver by Friday."},new[]{"Até 17:30","Hasta las 17:30"},
+          new[]{"antes de amanhã","before tomorrow"},new[]{"depois de amanhã","the day after tomorrow"},
+          new[]{"2 dias úteis","2 business days"},new[]{"2 semanas","2 weeks"},
+          new[]{"Espere 5 horas","Wait 5 hours"},new[]{"3,5 litros","3,5 liters"},new[]{"10 quilos","10 kilograms"},
+          new[]{"5 quilogramas","5 kilogramos"},new[]{"2 real problems","2 problemas reais"},
+          new[]{"Até depois de amanhã","Hasta pasado mañana"},new[]{"Semana que vem","Next week"},
+          new[]{"10 mil reais","10 thousand reais"},new[]{"2 milhões de dólares","2 million dollars"},
+          new[]{"2 bilhões","2 mil millones"},new[]{"1 billón","1 trillion"},
+          new[]{"Pague 10 dólares até 12 de maio.","Pay 10 dollars by May 12."},
+          new[]{"Veja exemplo.pt.","See exemplo.pt!"},new[]{"(loja.co.uk/oferta).","«loja.co.uk/oferta»!"},
+          new[]{"Site ação.pt?","Site ação.pt."},new[]{"Consulte loja.pt:8080/guia?q=sim.","Visit loja.pt:8080/guia?q=sim!"},
+          new[]{"Oi. Tudo bem?","Hi. All good?"},new[]{"Vá a exemplo.pt/never.","Go to exemplo.pt/never!"},
+          new[]{"Não visite site.pt/not.","Don't visit site.pt/not."}
+        })Verificar(m,false,p[0],p[1]);
+        foreach(int n in new[]{512,6000,24000}){
+          var trecho=new System.Text.StringBuilder();
+          while(trecho.Length<n)trecho.Append("Mensagem de teste. ");
+          string inicio=trecho.ToString(0,n-7)+" ";
+          Verificar(m,true,inicio+"quinta",inicio+"Friday");
+          Verificar(m,false,inicio+"quinta",inicio+"jueves");
+        }
+      }
+      Console.WriteLine("{0}/{1} verificações locais de proteção passaram.",casos-erros,casos);
+      return erros==0?0:1;
+    }
+  }
+}
