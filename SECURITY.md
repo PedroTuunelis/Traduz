@@ -1,6 +1,6 @@
 # Segurança
 
-A versão em avaliação é a 1.0.0-rc.9. Este projeto é independente. A conta usada no navegador e o texto escolhido precisam ser autorizados para a finalidade pretendida.
+A versão em avaliação é a 1.0.0-rc.10. Este projeto é independente. A conta usada no navegador e o texto escolhido precisam ser autorizados para a finalidade pretendida.
 
 **Evite expor vulnerabilidades, dados ou chaves em Issues.** Na aba Security do repositório, use **Report a vulnerability** quando disponível. Se a opção ainda não aparecer, peça em uma issue apenas que o mantenedor Tuunelis habilite o canal privado. Aguarde esse canal antes de compartilhar detalhes.
 

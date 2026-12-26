@@ -14,6 +14,7 @@ namespace Traduz {
     uint inicio,recebida;
     IntPtr donoInicial,donoNovo;
     bool restauravel,vazia,pronta,tentou,encerrada;
+    internal bool PodeRestaurar{get{return vazia||restauravel&&anterior!=null;}}
     char[] anterior,nova;
     CopiaRecente(int processo){pid=processo;}
 

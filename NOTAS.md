@@ -1,6 +1,12 @@
-# Traduz 1.0.0-rc.9
+# Traduz 1.0.0-rc.10
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
+
+## Correções da RC10
+
+- Se o foco aparecer em outro grupo da página, o Traduz confere de novo o editor da seleção, inclusive depois que você solta o atalho. Só substitui com foco direto, seleção e contexto confirmados.
+- Se o foco permanecer separado, uma cópia nova idêntica pode confirmar a leitura. Quando a cópia estiver indisponível, confira a amostra e use **Traduzir** ou repita o atalho. **Esc** cancela. Nessas duas alternativas, o resultado aparece no painel.
+- O Traduz compara a posição da seleção no mesmo editor ao trocar de modo, inclusive em trechos longos. A seleção de outra ocorrência da mesma palavra continua bloqueando a operação.
 
 ## Correções da RC9
 

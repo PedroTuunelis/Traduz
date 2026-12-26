@@ -17,6 +17,7 @@ namespace Traduz {
     sealed class CopiaRecente:IDisposable {
       public static string caso;
       public static int envios,fechou;
+      public bool PodeRestaurar{get{return caso!="irrecuperável";}}
       public static CopiaRecente Preparar(int id){return caso=="ocupada"||id!=315?null:new CopiaRecente();}
       public bool Pronta(){return caso!="outra cópia";}
       public bool Mudou{get{return envios==1&&caso!="sem cópia";}}

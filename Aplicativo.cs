@@ -318,6 +318,7 @@ namespace Traduz {
       hint.Set(4,mensagem??"Versões",Program.Seconds(ms));
     }
     void Translate(){
+      if(busy&&hint.AguardaConfirmacao){hint.Confirmar();return;}
       if(pratica!=null){if(pratica.ContainsFocus)pratica.Avançar();return;}
       Executar("normal",hot.Atual.Virtual);
     }
@@ -356,6 +357,19 @@ namespace Traduz {
         if(repetir!=null){
           await draft.ValidarParaEnvio();lendo=draft.SomenteLeitura;
         }else lendo=await draft.CapturarAutomatico(desfazer);
+        if(draft.PrecisaConfirmar){
+          token.ThrowIfCancellationRequested();
+          etapa="Confirmar seleção";
+          hint.PedirConfirmacao(draft.Text,hot.Atual.ToString());
+          while(hint.AguardaConfirmacao)await Task.Delay(30,token);
+          if(!hint.Confirmou){Cancelar();return;}
+          var soltar=Stopwatch.StartNew();
+          while(Selecao.KeysDown()&&soltar.ElapsedMilliseconds<1900)await Task.Delay(16,token);
+          token.ThrowIfCancellationRequested();
+          draft.AutorizarPrevia();
+          Progresso("Conferindo seleção…");
+          await draft.ValidarParaEnvio();
+        }
         captura=clock.ElapsedMilliseconds;
         token.ThrowIfCancellationRequested();
         if(!desfazer&&!warming&&!engine.Ready)Preparar(true);

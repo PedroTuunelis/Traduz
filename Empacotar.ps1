@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$versao = '1.0.0-rc.9'
+$versao = '1.0.0-rc.10'
 $portatil = "Traduz-$versao-teste-local-x64.zip"
 $fontes = "Traduz-$versao-fontes.zip"
 $manifesto = 'SHA256SUMS.txt'

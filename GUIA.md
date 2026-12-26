@@ -19,6 +19,8 @@ O texto em português vai para o idioma escolhido. Os demais idiomas vão para p
 
 Se o Windows só identificar a janela, o Traduz procura o controle interno com foco. Em aplicativos compatíveis, se a leitura falhar, ele pode usar **Ctrl + C** automaticamente para recuperar o trecho e mostrar a tradução no painel. A cópia pode entrar no histórico do Windows. A restauração do texto anterior é limitada e pode perder formatação. Consulte [Privacidade](PRIVACIDADE.md).
 
+Se aparecer uma amostra com **Confirmar**, confira o trecho selecionado. Repita o atalho ou clique em **Traduzir** para ver a tradução no painel. **Esc** cancela. Isso pode acontecer se o foco estiver fora do editor e a cópia automática não estiver disponível.
+
 ## Atalhos
 
 | Atalho | Ação |

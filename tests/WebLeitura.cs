@@ -175,6 +175,39 @@ class Lab{
      Log("OK rascunho inteiro e parcial, grupo só no painel, outro grupo e botão bloqueados");
      if(await w.ExecuteScriptAsync("box.textContent")!="\"Rascunho de controle\"")
        throw new Exception("Rascunho mudou");
+     // O grupo fora da caixa pode ser transitório. Antes de aceitar, exigir
+     // o mesmo editor e os mesmos extremos mesmo para palavras repetidas.
+     foreach(string caso in new[]{"mesmo","mudou","longo"}){
+       string texto=caso=="longo"?new string('a',520):"Oi Oi";
+       int tamanho=caso=="longo"?520:2;
+       await w.ExecuteScriptAsync("box.textContent='"+texto+"';box.focus();getSelection().setBaseAndExtent(box.firstChild,0,box.firstChild,"+tamanho+");fora.focus()");
+       await Task.Delay(120);
+       var visto=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+       var continuar=new TaskCompletionSource<bool>();
+       var tarefa=Task.Run(()=>{
+         var grupo=ativo();
+         int chamadas=0;
+         try{
+           return Campo.LerOrigem(()=>{
+             if(++chamadas==1)return grupo;
+             visto.TrySetResult(true);
+             if(!continuar.Task.Wait(2500))throw new Exception("Demora da página");
+             return ativo();
+           },grupo.Current.ProcessId,IntPtr.Zero,IntPtr.Zero,new Campo.Consulta());
+         }finally{visto.TrySetResult(false);}
+       });
+       if(!await visto.Task){await tarefa;throw new Exception("Editor descartado antes da nova leitura");}
+       int inicio=caso=="mudou"?3:0;
+       await w.ExecuteScriptAsync("box.focus();getSelection().setBaseAndExtent(box.firstChild,"+inicio+",box.firstChild,"+(inicio+tamanho)+")");
+       await Task.Delay(100);
+       continuar.SetResult(true);
+       try{
+         var retorno=await tarefa;
+         if(caso=="mudou"||retorno==null||retorno.SolicitaCopia||retorno.Editavel!=(caso=="mesmo")||
+            retorno.Trecho!=texto.Substring(0,tamanho))throw new Exception("Editor inesperado "+caso);
+       }catch(TraduzError){if(caso!="mudou")throw;}
+       Log("OK grupo externo para editor "+caso);
+     }
      ret=0;
     }catch(Exception ex){Log(ex);}finally{f.Close();}
    };

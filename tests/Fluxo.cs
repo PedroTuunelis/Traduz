@@ -11,6 +11,10 @@ namespace Traduz {
       Simular(false);CopiaRecente.caso=caso;CopiaRecente.envios=CopiaRecente.fechou=0;
       Campo.Simular=()=>new Campo{Id="copia",SolicitaCopia=true};
     }
+    internal static void SimularGrupo(string caso,string texto){
+      SimularCopia(caso);
+      Campo.Simular=()=>new Campo{Id="editor",SolicitaCopia=true,Trecho=texto,Valor=texto,Inicio=0};
+    }
     internal static int CopiasSolicitadas {get{return CopiaRecente.envios;}}
     internal static int Colagens{get{return pasteCount;}}
     internal static bool IgnorarEscrita{set{ignore=value;}}
@@ -251,6 +255,47 @@ namespace Traduz {
       Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia+1&&painel.Visible&&
         versoes.Original=="Mensagem 👋"&&painel.Conteudo=="Olá!"&&Selecao.Colagens==escritas&&
         Selecao.Valor=="Oi","cópia nova traduzida uma vez e apenas no painel");
+      painel.Limpar();Esquecer();
+      Selecao.SimularGrupo("válida","Oi");Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia+1&&!painel.Visible,
+        "cópia divergente do editor nunca chega ao motor");
+      Selecao.SimularGrupo("válida","Mensagem 👋");Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia+2&&painel.Visible&&
+        painel.Conteudo=="Olá!"&&Selecao.Colagens==escritas,"grupo externo só com cópia nova idêntica");
+      painel.Limpar();Esquecer();
+      foreach(var escala in new[]{1f,1.25f,1.5f,2f}){
+        string frase="“Você consegue revisar essa demanda até amanhã?”";
+        var tamanho=Aviso.Measure(escala,frase,true,(int)(425*escala));
+        using(var tela=new System.Drawing.Bitmap(tamanho.Width,tamanho.Height))
+        using(var desenho=System.Drawing.Graphics.FromImage(tela)){
+          Aviso.Draw(desenho,tamanho,escala,Visual.Theme.Current(),7,frase,"Alt + E",0);
+          Exigir(tamanho.Width<=425*escala&&tamanho.Height>=72*escala&&tamanho.Height<200*escala&&
+            tela.GetPixel(tamanho.Width/2,tamanho.Height/2).A>0,"confirmação renderizada "+escala);
+        }
+      }
+      foreach(string caso in new[]{"cancelar","mudança","atalho","botão"}){
+        int pedidosAntes=MotorTest.Pedidos;
+        Selecao.SimularGrupo(caso=="botão"?"irrecuperável":"ocupada","Oi");
+        Translate();await Aguardar(()=>hint.AguardaConfirmacao);
+        var botao=hint.BotaoConfirmar;
+        Exigir(busy&&!botao.IsEmpty&&hint.ClientRectangle.Contains(botao)&&!hint.Text.Contains("Oi")&&
+          Selecao.CopiasSolicitadas==0&&MotorTest.Pedidos==pedidosAntes,"confirmação local sem envio "+caso);
+        if(caso=="cancelar")Cancelar();
+        else if(caso=="botão"){
+          await System.Threading.Tasks.Task.Delay(SystemInformation.DoubleClickTime+30);
+          var ponto=(IntPtr)((botao.Left+botao.Width/2)|((botao.Top+botao.Height/2)<<16));
+          SendMessage(hint.Handle,0x201,(IntPtr)1,ponto);
+          SendMessage(hint.Handle,0x202,IntPtr.Zero,ponto);
+        }else{
+          if(caso=="mudança")Selecao.SimularGrupo("ocupada","outra");
+          Translate();
+        }
+        await Aguardar(()=>!busy&&!warming);
+        bool aceitou=caso=="atalho"||caso=="botão";
+        Exigir(MotorTest.Pedidos==pedidosAntes+(aceitou?1:0)&&Selecao.Colagens==escritas&&
+          painel.Visible==aceitou&&(!aceitou||painel.Conteudo=="¡Hola!"),"confirmação sem escrita "+caso);
+        painel.Limpar();Esquecer();
+      }
     }
     public static int Main(string[] args){
       return Isolado.Run(()=>{

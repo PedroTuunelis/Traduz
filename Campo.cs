@@ -41,6 +41,10 @@ namespace Traduz {
       readonly System.Diagnostics.Stopwatch tempo=System.Diagnostics.Stopwatch.StartNew();
       bool repetiu;
       internal bool Recusada {get;set;}
+#if !TEST
+      // Um editor confirmado pelo documento ainda não é uma seleção autorizada.
+      internal Campo Candidato;
+#endif
       internal bool AguardarPonte(){
         if(tempo.ElapsedMilliseconds>PrazoMs-110)return false;
         System.Threading.Thread.Sleep(55);
@@ -238,12 +242,15 @@ namespace Traduz {
         // Falha ao obter contexto: preservar somente a leitura positiva da seleção.
         f.Editavel=false;
       }
-      // A consulta do contexto envolve várias chamadas ao editor. Se a seleção
-      // mudou nesse intervalo, nem o texto inicial nem o novo está autorizado.
-      var fim=consulta.Ler(tp.GetSelection);
-      if(fim==null||fim.Length!=1||!consulta.Ler(()=>r.Compare(fim[0]))||
-          SelecaoNormal(consulta.Ler(()=>fim[0].GetText(6001)))!=texto)
-        throw new TraduzError("A seleção mudou. Selecione de novo.");
+      finally{
+        // Inclusive nas saídas antecipadas para prévia. Guarde os extremos no
+        // provedor local do editor, nunca no documento que contém a conversa.
+        var fim=consulta.Ler(tp.GetSelection);
+        if(fim==null||fim.Length!=1||!consulta.Ler(()=>MesmosExtremos(r,fim[0]))||
+           SelecaoNormal(consulta.Ler(()=>fim[0].GetText(6001)))!=texto||e.Current.IsPassword)
+          throw new TraduzError("A seleção mudou. Selecione de novo.");
+        if(!f.PosicaoValida&&a.ControlType==ControlType.Edit&&a.FrameworkId=="Chrome")f.intervalo=fim[0];
+      }
       return f;
     }
     static string Identificar(AutomationElement e){
@@ -254,11 +261,12 @@ namespace Traduz {
     // Não pesquise em outras janelas, conversas, irmãos ou frames.
     static AutomationElement Documento(AutomationElement e,int pid){
       AutomationElement ignorado;
-      return Documento(e,pid,null,out ignorado);
+      bool dentro;
+      return Documento(e,pid,null,out ignorado,out dentro);
     }
-    static AutomationElement Documento(AutomationElement e,int pid,AutomationElement grupo,out AutomationElement editor){
+    static AutomationElement Documento(AutomationElement e,int pid,AutomationElement grupo,out AutomationElement editor,out bool dentro){
       editor=null;
-      bool dentro=false;
+      dentro=false;
       // Uma mensagem formatada pode ficar dezenas de grupos abaixo da raiz.
       // Cada passo busca as propriedades de segurança numa só consulta ao provedor.
       var cache=new CacheRequest{TreeScope=TreeScope.Element,TreeFilter=Automation.RawViewCondition};
@@ -277,7 +285,7 @@ namespace Traduz {
           editor=e;
         }
         if(tipo==ControlType.Document)
-          return (editor==null||dentro)&&e.Current.FrameworkId=="Chrome"&&e.Current.AutomationId=="RootWebArea"?e:null;
+          return e.Current.FrameworkId=="Chrome"&&e.Current.AutomationId=="RootWebArea"?e:null;
       }
       return null;
     }
@@ -333,9 +341,9 @@ namespace Traduz {
     // O Chromium às vezes informa apenas o grupo da caixa no momento do atalho.
     // O documento e o editor têm provedores de texto distintos. Compare somente
     // intervalos do mesmo provedor. Nunca procure outro editor na página.
-    string grupo;
+    string grupo,origemGrupo;
     static Campo Rascunho(AutomationElement foco,AutomationElement editor,int pid,Consulta consulta,
-        TextPattern tp,TextPatternRange r){
+        TextPattern tp,TextPatternRange r,bool dentro){
       var a=foco.Current;
       var b=editor.Current;
       object padrao;
@@ -351,9 +359,8 @@ namespace Traduz {
       // caracteres. Confirme os retângulos da ocorrência nos dois provedores.
       var area=b.BoundingRectangle;
       var retangulos=consulta.Ler(r.GetBoundingRectangles);
-      var regiao=a.BoundingRectangle;
-      if(area.IsEmpty||regiao.IsEmpty||!Array.Exists(retangulos,
-          x=>!x.IsEmpty&&x.Width>0&&x.Height>0&&area.IntersectsWith(x)&&regiao.IntersectsWith(x)))return null;
+      if(area.IsEmpty||!Array.Exists(retangulos,
+          x=>!x.IsEmpty&&x.Width>0&&x.Height>0&&area.IntersectsWith(x)))return null;
       var texto=SelecaoNormal(consulta.Ler(()=>r.GetText(6001)));
       if(String.IsNullOrWhiteSpace(texto))return null;
       var local=LerElemento(editor,pid,consulta);
@@ -369,8 +376,13 @@ namespace Traduz {
          SelecaoNormal(consulta.Ler(()=>fim[0].GetText(6001)))!=texto||editor.Current.IsPassword)
         throw new TraduzError("A seleção mudou. Selecione de novo.");
       local.Editavel=false;
-      if(!local.PosicaoValida)local.intervalo=fim[0];
       local.grupo=id;
+      if(!dentro){
+        // Uma seleção retida por um grupo irmão não autoriza envio. A única
+        // saída automática é confirmar o Edit ou uma cópia nova e idêntica.
+        consulta.Candidato=local;
+        return null;
+      }
       return local;
     }
     static Campo MensagemWeb(AutomationElement foco,AutomationElement doc,int pid,Consulta consulta,
@@ -389,10 +401,11 @@ namespace Traduz {
       consulta.Recusada=true;
       var bloco=consulta.Ler(r.GetEnclosingElement);
       AutomationElement editor=null;
+      bool dentro=false;
       var grupoAtivo=mesmoProcesso&&foco.Current.ControlType==ControlType.Group?foco:null;
-      var local=consulta.Ler(()=>Documento(bloco,pid,grupoAtivo,out editor));
+      var local=consulta.Ler(()=>Documento(bloco,pid,grupoAtivo,out editor,out dentro));
       if(local==null||Identificar(local)!=pagina)return null;
-      if(editor!=null)return Rascunho(foco,editor,pid,consulta,tp,r);
+      if(editor!=null)return Rascunho(foco,editor,pid,consulta,tp,r,dentro);
       if(bloco.Current.IsOffscreen){
         // Contêineres virtuais ou parcialmente visíveis podem constar como
         // fora da tela. Exigir uma parte visível do próprio intervalo.
@@ -512,7 +525,7 @@ namespace Traduz {
       if(!SolicitaCopia||String.IsNullOrEmpty(Id))return false;
       try{
         var e=ResolverFoco(AutomationElement.FocusedElement,pid,janela,nativo,new Consulta());
-        return Id==OrigemCopia(e,pid,janela,nativo);
+        return (origemGrupo??Id)==OrigemCopia(e,pid,janela,nativo);
       }catch(Exception){return false;}
     }
     static Campo LerAgora(int pid,IntPtr janela,IntPtr nativo,Consulta consulta){
@@ -528,18 +541,24 @@ namespace Traduz {
           if(leitura.Vazio)throw new TraduzError("A página não informou um trecho selecionado.");
           return leitura;
         }
-        var f=LerFoco(e,pid,janela,nativo,consulta);
+        var f=LerFoco(e,pid,janela,nativo,consulta)??consulta.Candidato;
         if(f!=null&&f.grupo!=null){
           // Uma passagem do grupo para o próprio editor é comum na ativação da
           // acessibilidade. Só uma leitura direta e idêntica permite substituição.
           if(AindaEmFoco(e))consulta.AguardarPonte();
           var confirmado=ResolverFoco(consulta.Ler(atual),pid,janela,nativo,consulta);
           if(confirmado!=null&&AindaEmFoco(confirmado)&&!confirmado.Current.IsPassword){
-            if(Automation.Compare(e,confirmado))return f;
+            if(Automation.Compare(e,confirmado)){
+              if(consulta.Candidato==null)return f;
+              f.origemGrupo=consulta.Desfazer?null:OrigemCopia(confirmado,pid,janela,nativo);
+              if(f.origemGrupo==null)throw new TraduzError("A caixa de texto não está ativa. Clique nela e selecione o trecho.");
+              f.SolicitaCopia=true;
+              return f;
+            }
             if(confirmado.Current.ControlType==ControlType.Edit&&confirmado.Current.ProcessId==pid&&
                f.Id==pid+"/"+Identificar(confirmado)){
               var direto=LerElemento(confirmado,pid,consulta);
-              if(f.MesmaSelecao(direto)&&AindaEmFoco(confirmado)&&!confirmado.Current.IsPassword)return direto;
+              if(f.ConfereEditor(direto)&&AindaEmFoco(confirmado)&&!confirmado.Current.IsPassword)return direto;
             }
           }
           throw new TraduzError("O foco mudou durante a leitura.");
@@ -577,6 +596,11 @@ namespace Traduz {
       catch(Exception){throw new TraduzError("O Windows não conseguiu ler o controle em foco.");}
     }
 #endif
+    internal bool ConfereEditor(Campo atual){
+      return atual!=null&&Id!=null&&Id==atual.Id&&Trecho!=null&&Trecho==atual.Trecho&&
+        !atual.Vazio&&MesmoIntervalo(atual)&&
+        ((!PosicaoValida&&!atual.PosicaoValida)||MesmaSelecao(atual));
+    }
     internal static async Task<Campo> Ler(int pid,IntPtr janela,IntPtr foco,Campo anterior,bool desfazer=false,Action conferir=null){
       // UI Automation roda fora da thread da bandeja. Nenhuma escrita em tarefas com timeout.
       var consulta=new Consulta(desfazer,conferir);

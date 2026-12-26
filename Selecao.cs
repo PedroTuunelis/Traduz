@@ -43,6 +43,13 @@ namespace Traduz {
     public bool Gravando {get{return System.Threading.Volatile.Read(ref fase)==2;}}
     public bool SomenteLeitura {get;private set;}
     internal bool Recuperada {get{return campo!=null&&campo.SolicitaCopia;}}
+    internal bool PrecisaConfirmar {get;private set;}
+    internal void AutorizarPrevia(){
+      Check();
+      if(!PrecisaConfirmar||!Recuperada||!SomenteLeitura||campo.Trecho!=Text)
+        throw CopiaIndisponivel();
+      PrecisaConfirmar=false;
+    }
     bool PermiteEscrita(){
       string classe=ClassName(focus);
       if(String.IsNullOrEmpty(classe))return false;
@@ -132,6 +139,7 @@ namespace Traduz {
     string CopiarAgora(Campo origem,Stopwatch tempo){
       if(!PermiteCopia())throw CopiaIndisponivel();
       using(var c=CopiaRecente.Preparar(pid)){
+        if(origem.Trecho!=null&&(c==null||!c.PodeRestaurar))return null;
         if(c==null||!origem.ConfirmarOrigem(pid,win,focus)||!c.Pronta()||
            tempo.ElapsedMilliseconds>=650||c.Mudou||!SolicitarCopia())throw CopiaIndisponivel();
         for(int i=0;i<42&&tempo.ElapsedMilliseconds<1000;i++){
@@ -141,11 +149,14 @@ namespace Traduz {
             if(texto!=null){
               if(!origem.ConfirmarOrigem(pid,win,focus)||!c.Conferir()||!SameTarget()||
                  Down(27)||String.IsNullOrWhiteSpace(texto))throw CopiaIndisponivel();
-              return Campo.SelecaoNormal(texto);
+              string novo=Campo.SelecaoNormal(texto);
+              if(origem.Trecho!=null&&origem.Trecho!=novo)throw CopiaIndisponivel();
+              return novo;
             }
           }
           System.Threading.Thread.Sleep(12);
         }
+        if(origem.Trecho!=null&&!c.Mudou&&origem.ConfirmarOrigem(pid,win,focus))return null;
       }
       throw CopiaIndisponivel();
     }
@@ -294,11 +305,21 @@ namespace Traduz {
         var tempo=Stopwatch.StartNew();
         while(KeysDown()&&tempo.ElapsedMilliseconds<1900){Check(true);await Task.Delay(15);}
         Check();
-        tempo.Restart();
-        string trecho=await ComPrazo(()=>CopiarAgora(atual,tempo),1150);
-        Check();
-        campo=atual;SomenteLeitura=true;Text=trecho;
-        return true;
+        if(atual.Trecho!=null){
+          // O Alt pode manter o foco no grupo até soltar o atalho. Antes de
+          // recorrer ao clipboard, dê preferência ao próprio editor.
+          var depois=await Ler();
+          if(!atual.ConfereEditor(depois))throw new TraduzError("O rascunho mudou. Texto preservado.");
+          atual=depois;
+        }
+        if(atual.SolicitaCopia){
+          tempo.Restart();
+          string trecho=await ComPrazo(()=>CopiarAgora(atual,tempo),1150);
+          Check();
+          PrecisaConfirmar=trecho==null;
+          campo=atual;SomenteLeitura=true;Text=trecho??TextoSelecionado(atual);
+          return true;
+        }
       }
       Text=TextoSelecionado(atual);
       campo=atual;
@@ -311,12 +332,15 @@ namespace Traduz {
       if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
       if(Recuperada){
         Check();
-        if(!SomenteLeitura||!await ComPrazo(()=>campo.ConfirmarOrigem(pid,win,focus),650))
+        if(!SomenteLeitura||PrecisaConfirmar)throw CopiaIndisponivel();
+        if(campo.Trecho!=null){
+          if(!campo.ConfereEditor(await Ler()))throw new TraduzError("O rascunho mudou. Texto preservado.");
+        }else if(!await ComPrazo(()=>campo.ConfirmarOrigem(pid,win,focus),650))
           throw new TraduzError("O foco mudou. Texto preservado.");
         Check();return;
       }
       var atual=await Ler();
-      if(TextoSelecionado(atual)!=Text || campo.Id!=atual.Id ||
+      if(atual!=null&&atual.SolicitaCopia&&!campo.ConfereEditor(atual)||TextoSelecionado(atual)!=Text || campo.Id!=atual.Id ||
          campo.PosicaoValida && atual.PosicaoValida &&
            (campo.Inicio!=atual.Inicio||campo.Valor!=atual.Valor))
         throw new TraduzError("A seleção mudou. Selecione de novo.");
