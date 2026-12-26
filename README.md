@@ -8,7 +8,7 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 
 ![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
-> **Windows x64 · 1.0.0-rc.7**
+> **Windows x64 · 1.0.0-rc.8**
 > Candidata em avaliação. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. O aplicativo é gratuito. Os pedidos elegíveis podem consumir franquia ou créditos da conta.
 
 ## Um atalho, dois usos
@@ -55,7 +55,7 @@ flowchart LR
   I -->|Edição recusada ou corte| J
 ```
 
-- [Seleção](Selecao.cs) e [campo](Campo.cs) usam Windows UI Automation. A escrita usa entrada Unicode. A área de transferência só muda ao clicar em **Copiar** ou usar o comando de cópia.
+- [Seleção](Selecao.cs) e [campo](Campo.cs) usam Windows UI Automation. Se o controle não expuser a seleção e a origem for compatível, o Traduz pode simular Ctrl + C uma vez e conferir [a nova cópia](CopiaRecente.cs). Nesse caso, o resultado aparece só no painel. A cópia pode entrar no histórico do Windows ou substituir o conteúdo anterior. A escrita usa entrada Unicode.
 - [Conta](Conta.cs) guarda a sessão por usuário do Windows. O [motor](Motor.cs) confere o catálogo e só aceita uma resposta final completa. Falhas não disparam novo pedido de tradução automaticamente.
 - [Testes](CONTRIBUTING.md) cobrem seleção, cancelamento, interface, autenticação simulada, respostas parciais e integração com WebView2. O [grafo](Grafo.ps1) reúne os resultados e impede o empacotamento completo se faltar uma etapa.
 

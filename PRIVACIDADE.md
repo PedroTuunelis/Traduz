@@ -25,7 +25,13 @@ Os dados locais ficam em `%LOCALAPPDATA%\Tuunelis\Traduz`.
 | Tradução, versões, histórico e desfazer | Em memória. A janela aberta conserva o texto. A última tradução pode ser recuperada por até cinco minutos após fechar. O histórico opcional mantém até seis traduções por até cinco minutos. Desfazer também expira em cinco minutos. |
 | Diagnóstico | Contadores, tempos e memória da sessão. O aplicativo não cria arquivo de histórico das traduções. |
 
-A substituição automática usa entrada Unicode. **Copiar** grava explicitamente o resultado na área de transferência e pode ativar o histórico ou a sincronização do Windows. O aplicativo de destino pode guardar, sincronizar ou registrar o que for inserido.
+## Cópia de recuperação
+
+A leitura normal usa acessibilidade. Se o controle em foco não disponibilizar a seleção, o atalho pode simular **Ctrl + C** uma vez em controles compatíveis. O Traduz verifica a janela, o controle em foco e a origem da nova cópia. Somente o texto novo e confirmado pode seguir para o serviço de tradução. Essa rota abre o painel e nunca substitui o rascunho. Uma seleção vazia confirmada ou uma senha identificada bloqueia a tentativa.
+
+Para restaurar a área de transferência, o Traduz pode ler localmente o texto Unicode anterior de até 6.000 unidades UTF-16. Esse texto anterior não entra no pedido de tradução. A restauração é uma tentativa e conserva apenas texto simples. A formatação pode se perder ou a nova cópia pode ficar no lugar da anterior. Se detectar outra cópia durante a operação, o Traduz não tenta sobrescrevê-la. Certos formatos de arquivos, imagens e marcas de conteúdo privado impedem a recuperação.
+
+Tanto a cópia de recuperação quanto o botão **Copiar** podem acionar o histórico e a sincronização do Windows ou gerenciadores externos, inclusive se o conteúdo anterior for restaurado. A substituição automática usa entrada Unicode. O aplicativo de destino pode guardar, sincronizar ou registrar o que for inserido.
 
 ## Desconectar e remover
 

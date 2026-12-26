@@ -17,6 +17,8 @@ O texto em português vai para o idioma escolhido. Os demais idiomas vão para p
 - **Revisão** · Use **Ajustar** ou **Última tradução** para rever versões. Escolha Natural, Profissional, Informal, Direto ou Outra versão. O tom inicial já aparece na primeira versão. As mudanças aparecem destacadas em textos curtos. Clique em **Copiar** para usar a escolhida. Os ajustes preservam seu rascunho.
 - **Recuperação** · Se o app detectar que só parte do texto entrou, escolha **Copiar original** para recuperar o rascunho ou copie a versão completa. Confira o campo antes de substituir qualquer coisa.
 
+Se o Windows só identificar a janela, o Traduz procura o controle interno com foco. Em aplicativos compatíveis, se a leitura falhar, ele pode usar **Ctrl + C** automaticamente para recuperar o trecho e mostrar a tradução no painel. A cópia pode entrar no histórico do Windows. A restauração do texto anterior é limitada e pode perder formatação. Consulte [Privacidade](PRIVACIDADE.md).
+
 ## Atalhos
 
 | Atalho | Ação |

@@ -84,6 +84,14 @@ class Lab{
          if(msg||editor){
             var render=new IntPtr(TreeWalker.RawViewWalker.GetParent(doc).Current.NativeWindowHandle);
             var host=Campo.LerFoco(focused,Process.GetCurrentProcess().Id,hwnd,render);
+            if(msg){
+              var ponte=AutomationElement.FromHandle(render);
+              var lido=Campo.LerOrigem(()=>ponte,Process.GetCurrentProcess().Id,hwnd,render,new Campo.Consulta());
+              if(lido==null||lido.Editavel||!f1.MesmoIntervalo(lido))throw new Exception("Foco interno do render");
+              if(Campo.ResolverFoco(ponte,Process.GetCurrentProcess().Id+1,hwnd,render,new Campo.Consulta())!=ponte)
+                throw new Exception("Janela de outro processo");
+              Log("OK controle interno, mesmo intervalo e processo validado");
+            }
             if(msg&&(host==null||host.Editavel||host.Trecho!=f1.Trecho))throw new Exception("WebView2 em outra PID");
             if(editor&&host!=null)throw new Exception("edição remota");
             if(Campo.LerFoco(focused,Process.GetCurrentProcess().Id,render,render)!=null)throw new Exception("janela inválida");

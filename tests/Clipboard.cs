@@ -13,7 +13,25 @@ namespace Traduz {
     static Campo f;
     internal static uint? EventosAceitos;
     static Action duranteEntrada;
+    // Sombra local. Compilações de teste não podem acessar o clipboard real.
+    sealed class CopiaRecente:IDisposable {
+      public static string caso;
+      public static int envios,fechou;
+      public static CopiaRecente Preparar(int id){return caso=="ocupada"||id!=315?null:new CopiaRecente();}
+      public bool Pronta(){return caso!="outra cópia";}
+      public bool Mudou{get{return envios==1&&caso!="sem cópia";}}
+      public string Ler(){return caso=="vazia"?"  ":"Mensagem 👋";}
+      public bool Conferir(){return caso!="concorrente";}
+      public void Dispose(){fechou++;}
+    }
     static uint SendInput(uint n,KEY[] a,int size){
+      if(CopiaRecente.caso!=null){
+        if(n!=4||a.Length!=4||a[0].vk!=17||a[1].vk!=67||a[2].vk!=67||a[3].vk!=17||
+           a[0].flags!=0||a[1].flags!=0||a[2].flags!=2||a[3].flags!=2)throw new Exception("Combinação imprevista");
+        CopiaRecente.envios++;
+        if(CopiaRecente.caso=="mudou")titulo="outra conversa";
+        return 4;
+      }
       if(size!=40||Marshal.OffsetOf(typeof(KEY),"vk").ToInt32()!=8||
           Marshal.OffsetOf(typeof(KEY),"extra").ToInt32()!=24||n!=a.Length||n==0||n>1024||n%2!=0)
         throw new Exception("Layout x64 inválido");
@@ -111,7 +129,40 @@ namespace Traduz {
           "SendInput sem repetição, eventos aceitos "+aceitos);
       }
     }
+    static async Task CopiaAlternativa(){
+      foreach(var caso in new[]{"válida","ocupada","outra cópia","sem cópia","mudou","concorrente","vazia","senha","outro foco","desfazer","cancelada","tardio"}){
+        PrepararCampo();
+        CopiaRecente.caso=caso;CopiaRecente.envios=CopiaRecente.fechou=0;
+        int consultas=0;
+        Campo.Simular=()=>{
+          consultas++;
+          if(caso=="senha")throw new TraduzError("senha");
+          string id=caso=="outro foco"&&consultas>1||caso=="tardio"&&consultas>=4?"B":"A";
+          return new Campo{SolicitaCopia=true,Id=id};
+        };
+        try{
+          var d=new Selecao();
+          bool autorizado=false,leitura=false;
+          try{
+            if(caso=="cancelada")d.Cancel();
+            leitura=await d.CapturarAutomatico(caso=="desfazer");
+            await d.ValidarParaEnvio();
+            autorizado=true;
+          }catch(TraduzError){}
+          bool acionou=caso=="válida"||caso=="sem cópia"||caso=="mudou"||caso=="concorrente"||caso=="vazia"||caso=="tardio";
+          if(autorizado){
+            Exigir(leitura&&d.SomenteLeitura&&d.Text=="Mensagem 👋","texto obtido da nova cópia");
+            bool negou=false;
+            try{await d.Exchange("¡Hola!");}catch(TraduzError){negou=true;}
+            Exigir(negou,"cópia jamais permite escrever");
+          }
+          Exigir(autorizado==(caso=="válida")&&CopiaRecente.envios==(acionou?1:0)&&
+            (!acionou||CopiaRecente.fechou==1)&&pasteCount==0,"cópia protegida · "+caso);
+        }finally{CopiaRecente.caso=null;}
+      }
+    }
     static async Task Run(){
+      await CopiaAlternativa();
       await Copias();await Limites();await Captura();await Recuperacao();await Revalidar();await Escrita();
       await EntradaIncompleta();await Conferencia();
     }

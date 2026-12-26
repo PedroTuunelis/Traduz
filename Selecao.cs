@@ -42,6 +42,7 @@ namespace Traduz {
     int fase; // 0 aguardando, 1 cancelado, 2 escrita iniciada
     public bool Gravando {get{return System.Threading.Volatile.Read(ref fase)==2;}}
     public bool SomenteLeitura {get;private set;}
+    internal bool Recuperada {get{return campo!=null&&campo.SolicitaCopia;}}
     bool PermiteEscrita(){
       string classe=ClassName(focus);
       if(String.IsNullOrEmpty(classe))return false;
@@ -92,6 +93,76 @@ namespace Traduz {
       return Confirmado&&Aplicado&&traduzido==enviada&&gravada!=null?new Recibo(this,gravada,idioma,correcao):null;
     }
     public string Text {get;private set;}
+    // Este caminho nunca autoriza substituir, desfazer ou reusar o clipboard.
+    // A única combinação emitida é Ctrl+C, uma vez, depois de soltar o atalho.
+    static TraduzError CopiaIndisponivel(){
+      return new TraduzError("Não consegui copiar o trecho com segurança. Confira a seleção.");
+    }
+    bool PermiteCopia(){
+      if(!SameTarget()||Down(27)||KeysDown()||Down(0x43)||Down(0x12)||Gravando)return false;
+#if !TEST
+      try{
+        using(var p=Process.GetProcessById(pid)){
+          // Terminais interpretam Ctrl+C como interrupção. Alguns editores
+          // copiam a linha inteira quando não há uma seleção.
+          string nome=p.ProcessName.ToLowerInvariant();
+          if(nome=="cmd"||nome=="pwsh"||nome=="powershell"||nome=="conhost"||
+             nome=="code"||nome=="code - insiders"||nome=="cursor"||nome=="devenv"||
+             nome=="wezterm-gui"||nome=="putty"||nome=="mintty"||nome=="alacritty"||
+             nome.Contains("terminal")||nome.Contains("password")||nome.Contains("keepass"))return false;
+        }
+      }catch(Exception){return false;}
+#endif
+      return true;
+    }
+    bool SolicitarCopia(){
+      var entrada=new[]{new KEY{type=1,vk=17},new KEY{type=1,vk=67},
+        new KEY{type=1,vk=67,flags=2},new KEY{type=1,vk=17,flags=2}};
+      int tamanho=Marshal.SizeOf(typeof(KEY));
+      if(!PermiteCopia())return false;
+      uint n=SendInput(4,entrada,tamanho);
+      if(n>0&&n<4){
+        // Se o Windows aceitou só parte dos eventos, solte apenas as teclas
+        // já pressionadas. Nunca repita a combinação ou insira texto.
+        var soltar=n==2?new[]{entrada[2],entrada[3]}:new[]{entrada[3]};
+        SendInput((uint)soltar.Length,soltar,tamanho);
+      }
+      return n==4;
+    }
+    string CopiarAgora(Campo origem,Stopwatch tempo){
+      if(!PermiteCopia())throw CopiaIndisponivel();
+      using(var c=CopiaRecente.Preparar(pid)){
+        if(c==null||!origem.ConfirmarOrigem(pid,win,focus)||!c.Pronta()||
+           tempo.ElapsedMilliseconds>=650||c.Mudou||!SolicitarCopia())throw CopiaIndisponivel();
+        for(int i=0;i<42&&tempo.ElapsedMilliseconds<1000;i++){
+          if(!SameTarget()||Down(27))throw CopiaIndisponivel();
+          if(c.Mudou){
+            var texto=c.Ler();
+            if(texto!=null){
+              if(!origem.ConfirmarOrigem(pid,win,focus)||!c.Conferir()||!SameTarget()||
+                 Down(27)||String.IsNullOrWhiteSpace(texto))throw CopiaIndisponivel();
+              return Campo.SelecaoNormal(texto);
+            }
+          }
+          System.Threading.Thread.Sleep(12);
+        }
+      }
+      throw CopiaIndisponivel();
+    }
+    async Task<T> ComPrazo<T>(Func<T> obter,int prazo){
+      var tarefa=Task.Run(obter);
+      if(await Task.WhenAny(tarefa,Task.Delay(prazo))!=tarefa){
+        invalid=true;
+        ObservarFalha(tarefa);
+        throw CopiaIndisponivel();
+      }
+      try{return await tarefa;}
+      catch(TraduzError){throw;}
+      catch(Exception){throw CopiaIndisponivel();}
+    }
+    static void ObservarFalha(Task tarefa){
+      tarefa.ContinueWith(t=>{var erro=t.Exception;},TaskContinuationOptions.OnlyOnFaulted);
+    }
     public Selecao() {
       win=GetForegroundWindow();
       thread=GetWindowThreadProcessId(win,out pid);
@@ -217,6 +288,18 @@ namespace Traduz {
       // Registre a seleção antes de aguardar a soltura do atalho. A captura
       // não autoriza transmissão nem escrita sem nova conferência.
       var atual=await Ler(true);
+      if(atual!=null&&atual.SolicitaCopia){
+        if(desfazer||atual.Vazio||atual.Editavel||String.IsNullOrEmpty(atual.Id))
+          throw CopiaIndisponivel();
+        var tempo=Stopwatch.StartNew();
+        while(KeysDown()&&tempo.ElapsedMilliseconds<1900){Check(true);await Task.Delay(15);}
+        Check();
+        tempo.Restart();
+        string trecho=await ComPrazo(()=>CopiarAgora(atual,tempo),1150);
+        Check();
+        campo=atual;SomenteLeitura=true;Text=trecho;
+        return true;
+      }
       Text=TextoSelecionado(atual);
       campo=atual;
       SomenteLeitura=!campo.Editavel || !campo.PosicaoValida || String.IsNullOrWhiteSpace(campo.Id) ||
@@ -226,6 +309,12 @@ namespace Traduz {
     // A conexão pode demorar. Nunca trocar o texto já capturado por uma leitura posterior.
     public async Task ValidarParaEnvio(){
       if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
+      if(Recuperada){
+        Check();
+        if(!SomenteLeitura||!await ComPrazo(()=>campo.ConfirmarOrigem(pid,win,focus),650))
+          throw new TraduzError("O foco mudou. Texto preservado.");
+        Check();return;
+      }
       var atual=await Ler();
       if(TextoSelecionado(atual)!=Text || campo.Id!=atual.Id ||
          campo.PosicaoValida && atual.PosicaoValida &&
@@ -250,7 +339,7 @@ namespace Traduz {
         Check();
         throw Incerto("Não consegui confirmar o destino. Confira a tradução.");
       }
-      // Sem Ctrl+C ou Ctrl+V. O texto copiado pelo usuário nunca é lido ou restaurado.
+      // A inserção usa apenas Unicode. A cópia alternativa fica restrita à leitura.
       if(!campo.Mesmo(atual)||!atual.Editavel||Text!=atual.Trecho||!PermiteEscrita())
         throw Incerto("O campo ou a seleção mudou. Confira a tradução.");
       Inserir(translation);

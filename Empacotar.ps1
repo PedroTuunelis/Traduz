@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$versao = '1.0.0-rc.7'
+$versao = '1.0.0-rc.8'
 $portatil = "Traduz-$versao-teste-local-x64.zip"
 $fontes = "Traduz-$versao-fontes.zip"
 $manifesto = 'SHA256SUMS.txt'
@@ -18,9 +18,10 @@ $documentos = @('GUIA.md','PRIVACIDADE.md','LICENSE.txt','NOTAS.md','SUPORTE.md'
 $codigo = @(
     'Aplicativo.cs', 'Atalho.cs', 'Bandeja.cs', 'Campo.cs', 'Conta.cs', 'Acesso.cs',
     'Leitura.cs', 'Motor.cs', 'Opcoes.cs', 'Preferencias.cs', 'Pratica.cs', 'Selecao.cs',
-    'Versao.cs', 'Versoes.cs', 'Visual.cs', 'Recursos.cs', 'Fluxos.cs'
+    'Versao.cs', 'Versoes.cs', 'Visual.cs', 'Recursos.cs', 'Fluxos.cs','CopiaRecente.cs'
 )
 $testes = @(
+    'CopiaRecenteTest.cs',
     'Amostra.cs','AtalhoTest.cs', 'Campos.cs', 'ContaTest.cs', 'ContaLocal.cs', 'Clipboard.cs', 'Fluxo.cs', 'Vitrine.cs','Protecao.cs',
     'Identidade.cs', 'Isolado.cs', 'Menu.cs', 'MotorTest.cs', 'Opcoes.cs', 'Windows.cs', 'WebLeitura.cs', 'Recursos.cs','PraticaTest.cs'
 )

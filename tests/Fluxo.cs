@@ -7,6 +7,11 @@ using System.Runtime.InteropServices;
 
 namespace Traduz {
   internal sealed partial class Selecao {
+    internal static void SimularCopia(string caso){
+      Simular(false);CopiaRecente.caso=caso;CopiaRecente.envios=CopiaRecente.fechou=0;
+      Campo.Simular=()=>new Campo{Id="copia",SolicitaCopia=true};
+    }
+    internal static int CopiasSolicitadas {get{return CopiaRecente.envios;}}
     internal static int Colagens{get{return pasteCount;}}
     internal static bool IgnorarEscrita{set{ignore=value;}}
     internal static string Valor{get{return f.Valor;}}
@@ -237,6 +242,15 @@ namespace Traduz {
       Exigir(Selecao.Colagens==gravacoes+3&&MotorTest.Pedidos==pedidos+3&&painel.Visible&&
         versoes.InsercaoParcial&&versoes.Original=="Oi"&&painel.Conteudo=="¡Hola!"&&recibo==null,
         "desfazer interrompido preserva os dois textos sem nova chamada");
+      painel.Limpar();Esquecer();
+      int antesCopia=MotorTest.Pedidos,escritas=Selecao.Colagens;
+      Selecao.SimularCopia("concorrente");Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia&&!painel.Visible&&
+        Selecao.Colagens==escritas,"cópia concorrente não é enviada nem inserida");
+      Selecao.SimularCopia("válida");Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia+1&&painel.Visible&&
+        versoes.Original=="Mensagem 👋"&&painel.Conteudo=="Olá!"&&Selecao.Colagens==escritas&&
+        Selecao.Valor=="Oi","cópia nova traduzida uma vez e apenas no painel");
     }
     public static int Main(string[] args){
       return Isolado.Run(()=>{

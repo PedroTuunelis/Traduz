@@ -7,6 +7,10 @@ $refs=@('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Net.
 Push-Location -LiteralPath $PSScriptRoot
 try {
   if ($Test) {
+    & "$fx\csc.exe" @refs /d:COPIA_TEST /main:Traduz.CopiaRecenteTest "/out:$bin\CopiaRecenteTest.exe" CopiaRecente.cs tests\CopiaRecenteTest.cs
+    if ($LASTEXITCODE) {throw 'Falha ao compilar teste de cópia.'}
+    & "$bin\CopiaRecenteTest.exe"
+    if ($LASTEXITCODE) {throw 'Falha na verificação da cópia de reserva.'}
     & "$fx\csc.exe" @refs /main:Traduz.ProtecaoTest "/out:$bin\Protecao.exe" Motor.cs Conta.cs tests\Protecao.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar a proteção das traduções.'}
     & "$bin\Protecao.exe"
@@ -66,7 +70,7 @@ try {
     & "$bin\RecursosTest.exe"
     if ($LASTEXITCODE) {throw 'Falha nos testes de recursos.'}
   }
-  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs
+  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
   if ($LASTEXITCODE) {throw 'Falha ao compilar o aplicativo.'}
   $alvo=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$bin\Traduz.exe")).CustomAttributes |
     Where-Object { $_.AttributeType.FullName -eq 'System.Runtime.Versioning.TargetFrameworkAttribute' }

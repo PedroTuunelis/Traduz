@@ -453,7 +453,7 @@ namespace Traduz {
           medidas.Falhas++;
           if(engine.ContaMudou)Esquecer();
           var anterior=selection;
-          if(!desfazer&&Transitoria(ex)&&anterior!=null&&anterior.Text!=null&&!anterior.Gravando&&anterior.SameTarget()){
+          if(!desfazer&&Transitoria(ex)&&anterior!=null&&!anterior.Recuperada&&anterior.Text!=null&&!anterior.Gravando&&anterior.SameTarget()){
             var ativo=perfil;
             hint.OferecerNovaTentativa(ex is TimeoutException?"Tempo esgotado":"Conexão interrompida",()=>{
               hint.Clear();

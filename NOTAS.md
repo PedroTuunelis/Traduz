@@ -1,8 +1,14 @@
-# Traduz 1.0.0-rc.7
+# Traduz 1.0.0-rc.8
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
 
-## Mudanças desde a RC6
+## Correções da RC8
+
+- O Traduz procura o controle interno em foco se a acessibilidade informar apenas a janela do Electron. Confere a ligação entre janela, processo e área de texto.
+- Se faltar a seleção em um controle compatível, pode usar Ctrl + C uma vez, validar a nova cópia e abrir o resultado no painel. A área de transferência e o histórico do Windows podem mudar. Veja [Privacidade](PRIVACIDADE.md).
+- A recuperação fica bloqueada em senhas identificadas, seleção vazia confirmada, mudança de origem ou cópia concorrente. Há aplicativos que não expõem seleção nem permitem a cópia.
+
+## Mudanças anteriores da RC7
 
 - Seleção com nova leitura limitada em caso de falha temporária. Uma mudança de destino ainda bloqueia a escrita. Se a inserção ou o desfazer ficar incompleto e o app detectar o corte, o painel oferece os dois textos.
 - Desfazer considera o que o editor realmente inseriu quando a diferença consiste apenas em espaços aceitos pela conferência. Continua exigindo seleção, localização e contexto compatíveis.
@@ -12,7 +18,7 @@ Candidata de avaliação para Windows x64. O pacote de teste local não tem assi
 - O tom Natural pode ser escolhido mesmo com outro padrão. As diferenças entre versões aparecem destacadas até 4.096 caracteres e 384 palavras ou blocos de pontuação por texto. Acima desses limites e em alto contraste, o painel usa texto simples.
 - Prática local com duas frases, acessível também pela bandeja. O código inclui testes do fluxo de distribuição, da atualização com backup e da recusa de pacotes sem assinatura.
 
-## O que foi medido
+## Medições da RC7
 
 Com GPT-6.2 Sol em esforço baixo, foram concluídos 16 pedidos com exemplos fictícios. Onze foram de português para espanhol, dois para inglês e três de outras línguas para português. Todos seguiram a direção esperada. A duração do motor variou de 1,27 a 1,85 segundo, com mediana de 1,42 segundo. Só para espanhol, a mediana foi 1,53 segundo.
 

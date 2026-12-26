@@ -40,6 +40,13 @@ namespace Traduz {
       readonly Action conferir;
       readonly System.Diagnostics.Stopwatch tempo=System.Diagnostics.Stopwatch.StartNew();
       bool repetiu;
+      internal bool Recusada {get;set;}
+      internal bool AguardarPonte(){
+        if(tempo.ElapsedMilliseconds>PrazoMs-110)return false;
+        System.Threading.Thread.Sleep(55);
+        if(conferir!=null)conferir();
+        return tempo.ElapsedMilliseconds<PrazoMs;
+      }
       internal readonly bool Desfazer;
       internal int Limite {get{return Desfazer?MaxAposTroca:MaxLocal;}}
       internal Consulta(bool desfazer=false,Action verificar=null){Desfazer=desfazer;conferir=verificar;}
@@ -59,6 +66,7 @@ namespace Traduz {
       }
     }
     internal string Id, Trecho, Valor, ValorAlternativo;
+    internal bool SolicitaCopia {get;set;}
     internal int Inicio=-1;
     internal bool Editavel, Vazio;
     internal static string Normal(string s){return s==null?null:s.Replace("\r\n","\n").Replace('\r','\n');}
@@ -113,6 +121,10 @@ namespace Traduz {
 #if TEST
     internal static Func<Campo> Simular;
     internal static Func<Campo> SimularDepois;
+    internal bool ConfirmarOrigem(int pid,IntPtr janela,IntPtr nativo){
+      var outro=Simular==null?null:Simular();
+      return outro!=null&&outro.SolicitaCopia&&outro.Id==Id&&!outro.Vazio;
+    }
     internal Task<Campo> DepoisDaEscrita(){
       var ler=SimularDepois??Simular;
       return Task.FromResult(ler==null?null:ler());
@@ -306,8 +318,7 @@ namespace Traduz {
     static Campo MensagemWeb(AutomationElement foco,AutomationElement doc,int pid,Consulta consulta,IntPtr render=default(IntPtr)){
       string pagina=consulta.Ler(()=>Identificar(doc));
       var tp=pagina==null?null:PadraoTexto(doc,consulta);
-      if(tp==null)
-        throw new TraduzError("A página não disponibilizou a leitura do texto.");
+      if(tp==null)return null;
       if(consulta.Ler(()=>tp.SupportedTextSelection)==SupportedTextSelection.None)return null;
       var lista=consulta.Ler(tp.GetSelection);
       if(lista==null||lista.Length==0)return new Campo{Vazio=true};
@@ -315,9 +326,19 @@ namespace Traduz {
       var r=lista[0];
       if(consulta.Ler(()=>r.CompareEndpoints(TextPatternRangeEndpoint.Start,r,TextPatternRangeEndpoint.End))>=0)
         return new Campo{Vazio=true};
+      // Uma seleção já observada e recusada não autoriza tentar outra via.
+      consulta.Recusada=true;
       var bloco=consulta.Ler(r.GetEnclosingElement);
       var local=consulta.Ler(()=>Documento(bloco,pid));
-      if(local==null||Identificar(local)!=pagina||bloco.Current.IsOffscreen)return null;
+      if(local==null||Identificar(local)!=pagina)return null;
+      if(bloco.Current.IsOffscreen){
+        // Contêineres virtuais ou parcialmente visíveis podem constar como
+        // fora da tela. Exigir uma parte visível do próprio intervalo.
+        var area=doc.Current.BoundingRectangle;
+        if(doc.Current.IsOffscreen||area.IsEmpty||
+           !Array.Exists(consulta.Ler(r.GetBoundingRectangles),b=>!b.IsEmpty&&b.Width>0&&b.Height>0&&area.IntersectsWith(b)))
+          return null;
+      }
       string trechoId=Identificar(bloco);
       if(trechoId==null)return null;
       // Não usar a seleção interna de um editor ou senha retida pelo documento.
@@ -344,8 +365,12 @@ namespace Traduz {
       var a=foco.Current;
       if(!a.HasKeyboardFocus)return null;
       if(a.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
-      if(a.ControlType==ControlType.Pane&&a.ClassName=="Chrome_RenderWidgetHostHWND"&&
-         a.NativeWindowHandle!=0&&new IntPtr(a.NativeWindowHandle)==nativo)return LerRender(pid,janela,nativo,null,consulta);
+      if(a.ControlType==ControlType.Pane&&a.ClassName=="Chrome_RenderWidgetHostHWND"&&a.NativeWindowHandle!=0){
+        var render=new IntPtr(a.NativeWindowHandle);
+        if(render==nativo||janela==nativo&&pid==a.ProcessId&&IsChild(janela,render))
+          return LerRender(pid,janela,render,foco,consulta);
+        return null;
+      }
       if(a.ControlType!=ControlType.Edit&&a.ControlType!=ControlType.ComboBox&&
          (a.FrameworkId=="Chrome"||a.NativeWindowHandle==0)){
         int provedor=a.ProcessId;
@@ -362,9 +387,78 @@ namespace Traduz {
       try{return e.Current.HasKeyboardFocus;}
       catch(ElementNotAvailableException){return false;}
     }
-    static Campo LerAgora(int pid,IntPtr janela,IntPtr nativo,Consulta consulta){
+    static bool Ponte(string classe){
+      return classe!=null&&(classe.StartsWith("Chrome_WidgetWin_",StringComparison.Ordinal)||
+        classe=="Chrome_RenderWidgetHostHWND"||classe=="MozillaWindowClass");
+    }
+    // O Electron pode indicar o HWND da janela inteira. Procure apenas o
+    // controle de teclado nesse HWND, sem buscar texto em outros ramos.
+    internal static AutomationElement ResolverFoco(AutomationElement e,int pid,IntPtr janela,IntPtr nativo,Consulta consulta){
+      if(janela==IntPtr.Zero||nativo==IntPtr.Zero||GetAncestor(nativo,2)!=janela)return e;
+      var raiz=e??consulta.Ler(()=>AutomationElement.FromHandle(nativo));
+      if(raiz==null)return e;
+      var a=raiz.Current;
+      int dono;
+      if(GetWindowThreadProcessId(janela,out dono)==0||dono!=pid||
+         GetWindowThreadProcessId(nativo,out dono)==0||dono!=a.ProcessId||
+         (a.ProcessId!=pid&&a.ClassName!="Chrome_RenderWidgetHostHWND")||
+         !Ponte(a.ClassName)||a.IsPassword||!a.IsEnabled||a.IsOffscreen||
+         (a.ControlType!=ControlType.Window&&a.ControlType!=ControlType.Pane)||
+         new IntPtr(a.NativeWindowHandle)!=nativo)return e;
+      var condicao=new PropertyCondition(AutomationElement.HasKeyboardFocusProperty,true);
+      for(int i=0;i<2;i++){
+        if(i!=0&&!consulta.AguardarPonte())break;
+        var filho=consulta.Ler(()=>raiz.FindFirst(TreeScope.Descendants,condicao));
+        if(filho==null)continue;
+        var info=filho.Current;
+        if(info.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
+        if(!info.IsEnabled||!info.HasKeyboardFocus||info.ProcessId!=a.ProcessId)break;
+        return filho;
+      }
+      return e;
+    }
+    // Identidade efêmera do foco, sem conteúdo, para a rota de cópia.
+    static string OrigemCopia(AutomationElement e,int pid,IntPtr janela,IntPtr nativo){
+      if(e==null||janela==IntPtr.Zero||nativo==IntPtr.Zero||GetAncestor(nativo,2)!=janela)return null;
+      var a=e.Current;
+      if(!a.HasKeyboardFocus||a.IsPassword||!a.IsEnabled||a.IsOffscreen||a.ProcessId!=pid)return null;
+      var tipo=a.ControlType;
+      bool texto=tipo==ControlType.Text||tipo==ControlType.Document||tipo==ControlType.Hyperlink;
+      if(!texto&&tipo!=ControlType.Pane&&tipo!=ControlType.Window&&tipo!=ControlType.Group&&
+         tipo!=ControlType.Button&&tipo!=ControlType.Custom)return null;
+      string id=Identificar(e),doc="";
+      if(String.IsNullOrEmpty(id))return null;
+      for(int i=0;e!=null&&i<48;i++,e=TreeWalker.RawViewWalker.GetParent(e)){
+        var p=e.Current;
+        if(p.ProcessId!=pid||p.IsPassword||!p.IsEnabled||p.ControlType==ControlType.Edit||
+           p.ControlType==ControlType.ComboBox||p.ControlType==ControlType.MenuItem)return null;
+        if(p.ControlType==ControlType.Document){
+          if(doc!="")return null;
+          doc=Identificar(e);if(String.IsNullOrEmpty(doc))return null;
+        }
+        var h=new IntPtr(p.NativeWindowHandle);
+        if(h==IntPtr.Zero)continue;
+        int dono;
+        if(GetWindowThreadProcessId(h,out dono)==0||dono!=pid||GetAncestor(h,2)!=janela||
+           (h!=nativo&&!IsChild(nativo,h)&&!(h!=janela&&IsChild(h,nativo))))return null;
+        if(!Ponte(p.ClassName)&&!texto)return null;
+        return pid+"/copia/"+h+"/"+doc+"/"+id;
+      }
+      return null;
+    }
+    internal bool ConfirmarOrigem(int pid,IntPtr janela,IntPtr nativo){
+      if(!SolicitaCopia||String.IsNullOrEmpty(Id))return false;
       try{
-        var e=consulta.Ler(()=>AutomationElement.FocusedElement);
+        var e=ResolverFoco(AutomationElement.FocusedElement,pid,janela,nativo,new Consulta());
+        return Id==OrigemCopia(e,pid,janela,nativo);
+      }catch(Exception){return false;}
+    }
+    static Campo LerAgora(int pid,IntPtr janela,IntPtr nativo,Consulta consulta){
+      return LerOrigem(()=>AutomationElement.FocusedElement,pid,janela,nativo,consulta);
+    }
+    internal static Campo LerOrigem(Func<AutomationElement> atual,int pid,IntPtr janela,IntPtr nativo,Consulta consulta){
+      try{
+        var e=ResolverFoco(consulta.Ler(atual),pid,janela,nativo,consulta);
         if(e==null||!e.Current.HasKeyboardFocus){
           if(e!=null&&e.Current.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
           var leitura=LerRender(pid,janela,nativo,e,consulta);
@@ -377,7 +471,7 @@ namespace Traduz {
           // Uma troca durante a consulta exige nova confirmação. Nunca reiniciar
           // com o texto novo nem deixar o ramo de leitura virar uma edição.
           if(f==null||f.intervalo==null)throw new TraduzError("O foco mudou durante a leitura.");
-          var novo=consulta.Ler(()=>AutomationElement.FocusedElement);
+          var novo=ResolverFoco(consulta.Ler(atual),pid,janela,nativo,consulta);
           if(novo!=null&&(novo.Current.IsPassword||novo.Current.ControlType==ControlType.Edit||
              novo.Current.ControlType==ControlType.ComboBox))throw new TraduzError("O foco mudou durante a leitura.");
           bool peloControle=novo!=null&&AindaEmFoco(novo);
@@ -388,6 +482,10 @@ namespace Traduz {
         }
         if(e.Current.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
         if(f==null){
+          if(!consulta.Desfazer&&!consulta.Recusada){
+            var origem=OrigemCopia(e,pid,janela,nativo);
+            if(origem!=null)return new Campo{Id=origem,SolicitaCopia=true};
+          }
           if(e.Current.ControlType==ControlType.Document)
             throw new TraduzError("Não reconheci o trecho na página. Selecione só o texto.");
           if(e.Current.ControlType==ControlType.Edit)

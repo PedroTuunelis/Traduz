@@ -6,5 +6,5 @@ using System.Reflection;
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyCompany("Tuunelis")]
 [assembly: AssemblyCopyright("Copyright © 2026 Tuunelis")]
-[assembly: AssemblyFileVersion("1.0.0.7")]
-[assembly: AssemblyInformationalVersion("1.0.0-rc.7")]
+[assembly: AssemblyFileVersion("1.0.0.8")]
+[assembly: AssemblyInformationalVersion("1.0.0-rc.8")]
