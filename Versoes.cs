@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Traduz {
+  // Cada conjunto é local e temporário. Nunca serializar o histórico.
+  internal sealed class Versoes {
+    internal readonly string Original,Idioma;
+    internal readonly List<string> Textos=new List<string>(),Rotulos=new List<string>();
+    internal int Atual;
+    internal string Selecionada{get{return Textos[Atual];}}
+    internal bool OriginalMantido,Correcao;
+    readonly Dictionary<int,string> alertas=new Dictionary<int,string>();
+    internal string Aviso{
+      get{string texto;return alertas.TryGetValue(Atual,out texto)?texto:null;}
+      set{if(value==null)alertas.Remove(Atual);else alertas[Atual]=value;}
+    }
+    internal readonly Dictionary<int,string> Conferencias=new Dictionary<int,string>();
+    int alternativas;
+    internal readonly string TomInicial;
+    internal Versoes(string original,string inicial,string idioma,bool semTroca=false,string tom="Natural"){
+      Original=original;Idioma=idioma;OriginalMantido=semTroca;
+      TomInicial=tom;
+      Rotulos.Add("Inicial");Textos.Add(inicial);
+    }
+    internal bool Escolher(string estilo){
+      if(estilo==TomInicial){Atual=0;return true;}
+      int i=Rotulos.IndexOf(estilo);
+      if(i<0||estilo=="Alternativa")return false;
+      Atual=i;return true;
+    }
+    internal bool Adicionar(string estilo,string texto){
+      if(String.IsNullOrWhiteSpace(texto))return false;
+      foreach(var x in Textos)if(Campo.Normal(x).Trim()==Campo.Normal(texto).Trim())return false;
+      Textos.Add(texto);Rotulos.Add(estilo=="Alternativa"?"Alternativa "+(++alternativas):estilo);
+      Atual=Textos.Count-1;return true;
+    }
+  }
+
+  sealed partial class TraduzApp {
+    readonly System.Windows.Forms.Timer validade=new System.Windows.Forms.Timer{Interval=300000};
+    Versoes versoes;
+    ToolStripItem rever;
+    void ConfigurarVersoes(){
+      rever=new ToolStripMenuItem("Última tradução",null,(s,e)=>{
+        if(!busy&&!quit&&versoes!=null){
+          bandeja.Fechar();
+          SynchronizationContext.Current.Post(_=>Reabrir(null,false),null);
+        }
+      });
+      menu.Items.Insert(menu.Items.IndexOf(exitItem),rever);
+      rever.Available=false;
+      validade.Tick+=(s,e)=>{if(!busy&&!configurando&&hint.Visible&&versoes!=null)hint.Clear();Esquecer();};
+      hint.Ajustar+=()=>Reabrir(null,true);
+      painel.Pedir+=Variar;
+      painel.Interromper+=()=>{if(busy&&cancel!=null&&selection==null)cancel.Cancel();};
+      painel.Fechou+=()=>{
+        if(!quit&&versoes!=null){validade.Stop();validade.Start();}
+      };
+    }
+    void Esquecer(){
+      validade.Stop();versoes=null;rever.Available=false;
+      recentes.Limpar();recibo=null;historico.Available=false;
+      if(!quit)AjustarMenu();
+    }
+    void Lembrar(Versoes resultado,string chave){
+      validade.Stop();
+      versoes=resultado;
+      if(perfil.Historico)recentes.Guardar(chave,resultado);
+      rever.Available=true;validade.Start();
+    }
+    void LerResultado(Versoes resultado,string chave,long tempo,bool semTroca=false){
+      guard.Stop();hint.Clear();
+      resultado.OriginalMantido=semTroca;
+      Lembrar(resultado,chave);validade.Stop();
+      painel.Mostrar(versoes,false,false);
+      Registrar(tempo);
+    }
+    async void Variar(string estilo){
+      var lista=versoes;
+      if(busy||quit||lista==null||lista.Correcao||!painel.Visible)return;
+      if(engine.ContaMudou){painel.Limpar();Esquecer();return;}
+      bool reversa=estilo=="reversa";
+      int indice=lista.Atual;
+      string revisao=null;
+      if(reversa){
+        if(lista.Idioma!="ES"&&lista.Idioma!="EN")return;
+        if(lista.Conferencias.TryGetValue(indice,out revisao)){painel.MostrarReversa(revisao);return;}
+      }else if(lista.Escolher(estilo)){painel.Atualizar();return;}
+      busy=true;ready.Reset();
+      var fonte=cancel=new CancellationTokenSource();
+      var token=fonte.Token;
+      string erro=null;
+      try{
+        painel.Esperar(reversa?"Conferindo em português…":estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
+        UpdateTip();
+        if(warming){
+          var conexaoAtual=preparo;
+          if(await Task.WhenAny(conexaoAtual,Task.Delay(10000,token))!=conexaoAtual){
+            token.ThrowIfCancellationRequested();
+            throw new TraduzError(ContaAtual("O ChatGPT está demorando para conectar."));
+          }
+          await conexaoAtual;
+        }
+        token.ThrowIfCancellationRequested();
+        string[] anteriores=lista.Textos.GetRange(1,lista.Textos.Count-1).ToArray();
+        string trecho=lista.Textos[indice];
+        if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
+        string texto=await Task.Run(()=>reversa?engine.Especial(trecho,"reversa",token):
+          engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token));
+        if(!quit&&!token.IsCancellationRequested&&lista==versoes&&painel.Visible){
+          if(reversa&&indice==lista.Atual){
+            revisao=texto;
+            if(!engine.Revisar)lista.Conferencias[indice]=revisao;
+          }else if(!reversa){
+            if(!lista.Adicionar(estilo,texto))erro="Versão repetida. Tente outro tom.";
+            else lista.Aviso=engine.MotivoRevisao;
+          }
+        }
+      }catch(OperationCanceledException){}
+      catch(Exception ex){if(!token.IsCancellationRequested)erro=Describe(ex);}
+      finally{
+        fonte.Dispose();cancel=null;busy=false;
+        if(!quit){
+          if(engine.ContaMudou){painel.Limpar();Esquecer();hint.Set(3,"A conta mudou. Reinicie o Traduz.","");}
+          if(lista==versoes&&painel.Visible){
+            if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.Revisar);
+            else painel.Atualizar(erro);
+          }
+          if(!warming)Preparar(false);else UpdateTip();
+        }
+      }
+    }
+  }
+}

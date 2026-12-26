@@ -1,0 +1,154 @@
+using System;
+using System.Threading.Tasks;
+
+namespace Traduz {
+  internal sealed partial class Selecao {
+    static async Task Captura(){
+      PrepararCampo("Oi, tudo bem? Como foi seu final de semana?");
+      f.Id="1/leitura/doc/mensagem";
+      f.Editavel=false; f.Valor=null; f.Inicio=-1;
+      var painel=new Selecao();
+      bool leitura=await painel.CapturarAutomatico();
+      await painel.ValidarParaEnvio();
+      bool bloqueou=false;
+      try{await painel.Exchange("Hola");}catch(TraduzError){bloqueou=true;}
+      Exigir(leitura&&painel.SomenteLeitura&&painel.Text==f.Trecho&&bloqueou&&pasteCount==0,
+        "mensagem selecionada com botão em foco fica só no painel");
+      f.Id="1/leitura/outraPagina/mensagem";
+      bool outraPagina=false;
+      try{await painel.ValidarParaEnvio();}catch(TraduzError){outraPagina=true;}
+      Exigir(outraPagina&&pasteCount==0,"mesmo texto em outra página bloqueia o envio");
+      PrepararCampo("primeiro trecho");
+      var capturado=new Selecao();
+      segurando=true;
+      try{await capturado.CapturarAutomatico();}finally{segurando=false;}
+      f.Trecho=f.Valor="segundo trecho";
+      bool mudouAntes=false;
+      try{await capturado.ValidarParaEnvio();}catch(TraduzError){mudouAntes=true;}
+      Exigir(mudouAntes&&capturado.Text=="primeiro trecho"&&pasteCount==0,"mudar a seleção com Alt pressionado bloqueia o envio");
+      Exigir(!Campo.PodeEditar(false,true,true,false,false,false),"Chromium RootWebArea permanece em leitura");
+      Exigir(!Campo.PodeEditar(false,true,false,false,null,false),"documento sem evidência de edição");
+      Exigir(Campo.PodeEditar(true,false,false,false,false,false),"editor Chromium");
+      Exigir(!Campo.PodeEditar(true,false,false,false,true,false),"atributo contraditório");
+      Exigir(Campo.PodeEditar(false,true,false,true,null,false),"RichEdit editável");
+      foreach(string caso in new[]{"sem UIA","sem trecho","cursor","Pesquisa","espaços","senha","senha UIA","terminal","longo","cancelado"}){
+        PrepararCampo();
+        if(caso=="senha")estilo|=0x20;
+        if(caso=="terminal")classe="CASCADIA_HOSTING_WINDOW_CLASS";
+        if(caso=="sem UIA")Campo.Simular=()=>null;
+        if(caso=="sem trecho")f.Trecho=null;
+        if(caso=="cursor")f.Vazio=true;
+        if(caso=="Pesquisa"){f.Trecho="";f.Valor="consulta inteira";f.Vazio=true;}
+        if(caso=="espaços")f.Trecho=" \n ";
+        if(caso=="senha UIA")Campo.Simular=()=>{throw new TraduzError("senha");};
+        if(caso=="longo")f.Trecho=new string('x',5999)+"\r\n";
+        Selecao s=null;
+        bool recusou=false;
+        try{
+          s=new Selecao();
+          if(caso=="cancelado")s.Cancel();
+          await s.CapturarAutomatico();
+        }catch(TraduzError){recusou=true;}
+        Exigir(recusou && (s==null||s.Text==null) && pasteCount==0,"sem envio "+caso);
+      }
+      foreach(string caso in new[]{"mensagem","sem posição","sem ID","somente leitura","estilo incerto","contexto incompleto"}){
+        PrepararCampo();
+        if(caso=="mensagem")f.Editavel=false;
+        if(caso=="sem posição")f.Inicio=-1;
+        if(caso=="sem ID")f.Id=null;
+        if(caso=="somente leitura")estilo|=0x800;
+        if(caso=="estilo incerto")estilo=0;
+        if(caso=="contexto incompleto")f.Valor=null;
+        var s=new Selecao();
+        bool ler=await s.CapturarAutomatico();
+        await s.ValidarParaEnvio();
+        bool recusou=false;
+        try{await s.Exchange("Hola");}catch(TraduzError){recusou=true;}
+        Exigir(ler && s.SomenteLeitura && recusou && s.Text=="Oi" && !s.Gravando && pasteCount==0,
+          "somente painel "+caso);
+      }
+    }
+    static void Mudar(string caso,Selecao s){
+      if(caso=="outro campo")f.Id="B";
+      if(caso=="perdeu seleção")f.Vazio=true;
+      if(caso=="outro trecho")f.Trecho="Oi?";
+      if(caso=="repetição")f.Inicio=0;
+      if(caso=="contexto")f.Valor="Ok Oi!";
+      if(caso=="sem UIA")Campo.Simular=()=>null;
+      if(caso=="foco")hasFocus=false;
+      if(caso=="conversa")titulo="outra";
+      if(caso=="Esc")esc=true;
+      if(caso=="cancelou")s.Cancel();
+      if(caso=="cancelou na leitura")Campo.Simular=()=>{s.Cancel();return Foto();};
+      if(caso=="senha")Campo.Simular=()=>{throw new TraduzError("senha");};
+      if(caso=="senha nativa")estilo|=0x20;
+      if(caso=="edição desativada")f.Editavel=false;
+      if(caso=="proteção nativa")estilo|=0x800;
+      if(caso=="posição incerta")f.Inicio=-1;
+    }
+    static readonly string[] mudancas={"outro campo","perdeu seleção","outro trecho","repetição","contexto","sem UIA",
+      "foco","conversa","Esc","cancelou","cancelou na leitura","senha","senha nativa","edição desativada","proteção nativa","posição incerta"};
+    static async Task Revalidar(){
+      foreach(string caso in mudancas){
+        PrepararCampo();f.Valor="Oi Oi!";f.Inicio=3;
+        var s=new Selecao();
+        await s.CapturarAutomatico();
+        Mudar(caso,s);
+        bool chegouAoMotor=false;
+        try{await s.ValidarParaEnvio();chegouAoMotor=true;}catch(TraduzError){}
+        bool painel=caso=="edição desativada"||caso=="proteção nativa"||caso=="posição incerta";
+        Exigir(chegouAoMotor==painel && (!painel||s.SomenteLeitura) && s.Text=="Oi" && pasteCount==0,
+          "antes do envio "+caso);
+      }
+    }
+    static async Task Escrita(){
+      foreach(int limite in new[]{0,3,4}){
+        PrepararCampo();Campo.LimiteSimulado=limite;
+        try{
+          var curto=new Selecao();await curto.CapturarAutomatico();await curto.ValidarParaEnvio();
+          try{await curto.Exchange("Hola");}catch(TraduzError){if(!curto.OferecerLeitura)throw;}
+          Exigir(limite<4?pasteCount==0&&f.Valor=="Oi":pasteCount==1&&f.Valor=="Hola","limite nativo "+limite);
+        }finally{Campo.LimiteSimulado=Int32.MaxValue;}
+      }
+      foreach(string caso in mudancas){
+        PrepararCampo();f.Valor="Oi Oi!";f.Inicio=3;
+        var s=new Selecao();
+        await s.CapturarAutomatico();await s.ValidarParaEnvio();
+        Mudar(caso,s);
+        var antes=f.Valor;
+        bool bloqueou=false;
+        try{await s.Exchange("Hola");}catch(TraduzError){bloqueou=true;}
+        Exigir(bloqueou && !s.Gravando && !s.Aplicado && pasteCount==0 && antes==f.Valor,"antes da escrita "+caso);
+      }
+      PrepararCampo();f.Valor="Oi Oi!";f.Inicio=3;
+      var d=new Selecao();
+      await d.CapturarAutomatico();await d.ValidarParaEnvio();await d.Exchange("Hola");
+      Exigir(pasteCount==1 && f.Valor=="Oi Hola!" && d.Confirmado && !d.Cancel(),"altera apenas a segunda ocorrência");
+    }
+    static async Task Conferencia(){
+      foreach(string caso in new[]{"cortado","cursor","atraso","quebra do editor","erro de leitura","edição posterior",
+          "ignorado","outro campo","padrões divergentes","convergência"}){
+        PrepararCampo();int lidas=0;ignore=caso=="ignorado";
+        Campo.SimularDepois=()=>{
+          lidas++;
+          if(caso=="erro de leitura"||caso=="atraso"&&lidas<3)return null;
+          var l=new Campo{Id=f.Id,Valor=f.Valor,Vazio=true};
+          if(caso=="cortado")l.Valor="Hol";
+          if(caso=="outro campo")l.Id="B";
+          if(caso=="edição posterior")l.Valor+="!";
+          if(caso=="quebra do editor")l.Valor="Hola\u00a0amigo\r\n";
+          if(caso=="padrões divergentes"||caso=="convergência"&&lidas<3)l.ValorAlternativo="Oi";
+          return l;
+        };
+        var d=new Selecao();
+        await d.CapturarAutomatico();await d.ValidarParaEnvio();await d.Exchange("Hola amigo");
+        var esperado=caso=="cortado"?Resultado.Truncado:caso=="ignorado"?Resultado.Inalterado:
+          caso=="erro de leitura"||caso=="edição posterior"||caso=="outro campo"||caso=="padrões divergentes"
+          ?Resultado.SemLeitura:Resultado.Confirmado;
+        Exigir(d.ResultadoFinal==esperado && pasteCount==1 && lidas>0 &&
+          (caso!="convergência"||lidas>=3),"conferência "+caso);
+      }
+      Campo.Simular=Campo.SimularDepois=null;
+    }
+  }
+}

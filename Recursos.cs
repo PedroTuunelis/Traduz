@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace Traduz {
+  // Somente memória. O perfil invalida o conjunto inteiro ao mudar.
+  internal sealed class Recentes {
+    internal sealed class Item {
+      internal readonly string Modo,Hora;
+      internal readonly Versoes Lista;
+      internal readonly long Criado;
+      internal Item(string modo,Versoes lista,long agora){
+        Modo=modo;Lista=lista;Criado=agora;Hora=DateTime.Now.ToString("HH:mm:ss");
+      }
+    }
+    const long Prazo=300000;
+    readonly List<Item> dados=new List<Item>();
+    readonly Func<long> agora;
+    internal Recentes(Func<long> relogio=null){
+      var cronometro=Stopwatch.StartNew();
+      agora=relogio??(()=>cronometro.ElapsedMilliseconds);
+    }
+    internal void Expirar(){long t=agora();dados.RemoveAll(i=>t-i.Criado>=Prazo);}
+    internal void Limpar(){dados.Clear();}
+    internal Item[] Todos(){Expirar();return dados.ToArray();}
+    internal Item Buscar(string modo,string texto){
+      Expirar();return dados.Find(i=>i.Modo==modo&&i.Lista.Original==texto);
+    }
+    internal void Guardar(string modo,Versoes lista){
+      Expirar();
+      if(lista==null||String.IsNullOrWhiteSpace(lista.Original)||lista.Aviso!=null||
+         String.IsNullOrWhiteSpace(lista.Idioma)||Buscar(modo,lista.Original)!=null)return;
+      dados.Insert(0,new Item(modo,lista,agora()));
+      if(dados.Count>6)dados.RemoveAt(6);
+    }
+  }
+
+  // Durações e contadores agregados. Sem texto, título, credenciais, URL ou arquivo de log.
+  internal sealed class Desempenho {
+    readonly Queue<long> totais=new Queue<long>();
+    internal int Acertos,Falhas,Canceladas,Conexoes;
+    internal long Leitura,Espera,Motor,Finalizacao;
+    internal void Medir(long leitura,long envio,long resposta,long total,bool local){
+      Leitura=leitura;Espera=envio-leitura;Motor=resposta-envio;Finalizacao=total-resposta;
+      if(local)Acertos++;
+      totais.Enqueue(total);
+      if(totais.Count>40)totais.Dequeue();
+    }
+    internal long Percentil(double p){
+      if(totais.Count==0)return 0;
+      var v=totais.ToArray();Array.Sort(v);
+      return v[Math.Max(0,(int)Math.Ceiling(p*v.Length)-1)];
+    }
+    internal string[] Linhas(){
+      var v=new List<string>();
+      v.Add("Traduz "+Application.ProductVersion);
+      if(totais.Count>0){
+        v.Add("Última em milissegundos");
+        v.Add("Seleção "+Leitura+"  ·  Espera "+Espera);
+        v.Add("Resposta "+Motor+"  ·  Exibição "+Finalizacao);
+        v.Add("Mediana "+Percentil(.5)+" ms  ·  p95 "+Percentil(.95)+" ms");
+        v.Add("Janela de "+totais.Count+" traduções");
+        v.Add("Reutilizações na sessão "+Acertos);
+      }else v.Add("Sem traduções nesta sessão");
+      v.Add("Falhas "+Falhas+"  ·  Canceladas "+Canceladas);
+      v.Add("Reconexões "+Conexoes);
+      using(var processo=Process.GetCurrentProcess())
+        v.Add("Aplicativo "+(processo.WorkingSet64/1048576)+" MiB");
+      return v.ToArray();
+    }
+  }
+
+  internal static class Inicializacao {
+    const string Run=@"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal static bool Ativa(){
+#if FLUXO
+      return false;
+#else
+      try{
+        using(var chave=Registry.CurrentUser.OpenSubKey(Run,false)){
+          if(chave==null)return false;
+          var item=chave.GetValue("Tuunelis.Traduz",null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+          return item!=null&&Permitido(item,Linha(Application.ExecutablePath))&&
+            chave.GetValueKind("Tuunelis.Traduz")==RegistryValueKind.String;
+        }
+      }catch(Exception){return false;}
+#endif
+    }
+    internal static string Linha(string caminho){
+      return "\""+caminho+"\" --iniciar";
+    }
+    internal static bool Permitido(object atual,string linha){
+      return atual==null||String.Equals(atual as string,linha,StringComparison.OrdinalIgnoreCase);
+    }
+    internal static string Alterar(bool iniciar){
+#if FLUXO
+      return null; // teste isolado, sem acesso ao Registro
+#else
+      string valor=Linha(Application.ExecutablePath);
+      if(iniciar&&valor.Length>260)return "Caminho longo demais para o início com o Windows.";
+      try{
+        using(var chave=Registry.CurrentUser.CreateSubKey(Run)){
+          const string nome="Tuunelis.Traduz";
+          object anterior=chave.GetValue(nome,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+          if(!Permitido(anterior,valor)||anterior!=null&&chave.GetValueKind(nome)!=RegistryValueKind.String)
+            return "O início com o Windows já pertence a outra instalação.";
+          if(iniciar)chave.SetValue(nome,valor,RegistryValueKind.String);
+          else if(anterior!=null)chave.DeleteValue(nome,false);
+        }
+        return null;
+      }catch(Exception){return "O Windows não permitiu alterar o início automático.";}
+#endif
+    }
+  }
+}

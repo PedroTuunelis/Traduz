@@ -1,0 +1,77 @@
+using System;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using System.Collections.Generic;
+
+namespace Traduz {
+  internal sealed partial class Selecao {
+    internal static async Task VerificarRecibo(){
+      PrepararCampo("Oi");
+      var pedido=new Selecao();
+      await pedido.CapturarAutomatico();
+      await pedido.ValidarParaEnvio();
+      await pedido.Exchange("Hola");
+      var recibo=pedido.Comprovante("Hola");
+      Exigir(recibo!=null&&recibo.Original=="Oi","recibo só após confirmação");
+      foreach(string tipo in new[]{"outra posição","campo diferente","digitou","nova conversa","outro texto","leitura","mesmo campo"}){
+        PrepararCampo("Hola");
+        if(tipo=="outra posição"){f.Inicio=1;f.Valor=" Hola";}
+        if(tipo=="campo diferente")f.Id="outro";
+        if(tipo=="digitou")f.Valor="Hola!";
+        if(tipo=="nova conversa")titulo="outro";
+        if(tipo=="outro texto")f.Valor=f.Trecho="Adiós";
+        if(tipo=="leitura")f.Editavel=false;
+        var voltar=new Selecao();
+        await voltar.CapturarAutomatico();
+        if(recibo.Confere(voltar))await voltar.Exchange(recibo.Original);
+        Exigir(tipo=="mesmo campo"?voltar.Confirmado&&f.Valor=="Oi"&&pasteCount==1:pasteCount==0,"desfazer · "+tipo);
+      }
+    }
+  }
+  internal static class TesteRecursos {
+    static void Ok(bool teste,string nome){if(!teste)throw new Exception(nome);Console.WriteLine("OK "+nome);}
+    static Versoes Criar(string texto){return new Versoes(texto,"Hola","ES");}
+    static void Testar(){
+      long agora=0;var dados=new Recentes(()=>agora);
+      dados.Guardar("pt-es",Criar("Oi"));
+      Ok(dados.Buscar("pt-en","Oi")==null&&dados.Buscar("pt-es","oi")==null&&dados.Buscar("es","Oi")==null,"cache exato por destino, caixa e comando");
+      agora=299999;dados.Guardar("pt-es",Criar("Oi"));
+      Ok(dados.Todos().Length==1,"repetição sem duplicar");
+      agora=300000;Ok(dados.Buscar("pt-es","Oi")==null,"prazo não prolongado ao reutilizar");
+      dados.Guardar("es",new Versoes("10","100","ES"){Aviso="Confira"});
+      Ok(dados.Todos().Length==0,"não guardar divergência");
+      for(int i=0;i<10;i++){agora++;dados.Guardar("es",Criar(i.ToString()));}
+      Ok(dados.Todos().Length==6&&dados.Buscar("es","3")==null&&dados.Todos()[0].Lista.Original=="9","seis itens, mais recente primeiro");
+      dados.Limpar();Ok(dados.Todos().Length==0,"limpeza imediata");
+      var v=Criar("Oi");v.Aviso="uma";v.Adicionar("Informal","Buenas");
+      Ok(v.Aviso==null&&v.Escolher("Inicial")&&v.Aviso=="uma","aviso específico da versão");
+      var m=new Desempenho();
+      for(int i=1;i<=40;i++)m.Medir(1,1,1,i,i%2==0);
+      Ok(m.Percentil(.95)==38&&m.Percentil(.5)==20&&m.Acertos==20,"percentis e contagem de reutilização");
+      var caminho=Inicializacao.Linha(@"C:\Aplicativos pessoais\Traduz.exe");
+      Ok(caminho=="\"C:\\Aplicativos pessoais\\Traduz.exe\" --iniciar"&&Inicializacao.Permitido(caminho,caminho)&&
+        Inicializacao.Permitido(null,caminho)&&!Inicializacao.Permitido("outra instalação",caminho),"login limitado a esta cópia");
+      var perfil=new Perfil(regiao:"Argentina",contexto:"Tecnologia e produto",glossario:"PIB\nMeu Produto",discreto:true,formalidade:true,historico:true,iniciar:true,extras:true);
+      if(System.IO.File.Exists(Perfil.Caminho))throw new Exception("Existe perfil de teste");
+      try{
+        Ok(perfil.Valido&&perfil.Salvar(Perfil.Caminho),"salvar novas opções");
+        var lido=Perfil.Ler(Perfil.Caminho);
+        Ok(lido.Valido&&lido.Extras&&lido.Iniciar&&lido.Historico&&lido.Discreto&&lido.Formalidade&&
+            lido.Regiao==perfil.Regiao&&lido.Contexto==perfil.Contexto&&lido.Glossario==perfil.Glossario,"perfil completo restaurado");
+      }finally{System.IO.File.Delete(Perfil.Caminho);}
+      var ids=new HashSet<int>();
+      using(var hot=new Atalho()){
+        bool ocupado=true;
+        hot.RegisterHotKey=(h,id,mod,vk)=>!(ocupado&&vk==(int)Keys.F9)&&ids.Add(id);
+        hot.UnregisterHotKey=(h,id)=>ids.Remove(id);
+        Ok(hot.Register()&&hot.Extras(true)!=null&&ids.Count==1&&hot.Registered&&!hot.ExtrasAtivos,"conflito libera reservas parciais e mantém Alt+E");
+        ocupado=false;Ok(hot.Extras(true)==null&&hot.ExtrasAtivos&&ids.Count==5,"quatro atalhos opcionais");
+        hot.Pause();Ok(ids.Count==0&&!hot.Registered,"pausa libera todas as teclas");
+      }
+    }
+    public static int Main(){
+      Selecao.VerificarRecibo().GetAwaiter().GetResult();
+      return Isolado.Run(Testar);
+    }
+  }
+}

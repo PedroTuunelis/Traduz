@@ -1,0 +1,186 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Diagnostics;
+using System.Threading;
+namespace Traduz {
+ internal static class TesteMenu {
+   static int n;
+   static void OK(bool b,string caso){if(!b)throw new Exception(caso);Console.WriteLine("OK "+(++n)+" "+caso);}
+   static void Pump(){var sw=Stopwatch.StartNew();do{Application.DoEvents();Thread.Sleep(4);}while(sw.ElapsedMilliseconds<80);}
+   static void Click(Bandeja b,MouseButtons btn,Point p){b.Pressionar(btn);b.Soltar(btn,p);Pump();}
+   static Button Botao(Leitura ler,string nome){
+     foreach(Control c in ler.Controls)
+       if(c is Button&&c.Visible&&c.Text==nome&&ler.ClientRectangle.Contains(c.Bounds))return (Button)c;
+     throw new Exception("Botão ausente ou cortado: "+nome);
+   }
+   static bool SimbolosDistintos(){
+     using(var confirmado=new Bitmap(382,72))
+     using(var neutro=new Bitmap(382,72)){
+       var tema=new Visual.Theme(false);
+       using(var g=Graphics.FromImage(confirmado))Aviso.Draw(g,confirmado.Size,1,tema,4,"Traduzido","1,25 s",0);
+       using(var g=Graphics.FromImage(neutro))Aviso.Draw(g,neutro.Size,1,tema,4,"Versões","1,25 s",0);
+       for(int y=29;y<=43;y++)for(int x=23;x<=37;x++){
+         bool sucesso=confirmado.GetPixel(x,y).ToArgb()==tema.mint.ToArgb();
+         bool versoes=neutro.GetPixel(x,y).ToArgb()==tema.blue.ToArgb();
+         if(sucesso!=versoes)return true;
+       }
+       return false;
+     }
+   }
+   sealed class Lista:MenuTraduz{
+     public void Escape(){var msg=Message.Create(Handle,0x100,(IntPtr)27,IntPtr.Zero);ProcessCmdKey(ref msg,Keys.Escape);}
+   }
+   [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+   static void Run(){
+     Application.EnableVisualStyles();
+     using(var tray=new NotifyIcon())
+     using(var menu=new Lista())
+     using(var b=new Bandeja(tray,menu)){
+       var a=Screen.PrimaryScreen.WorkingArea;
+       var p=new Point(a.Right-24,a.Bottom-2);
+       int hit=0;
+       menu.ShowImageMargin=false;
+       int mudancas=0;bool ingles=false;
+       var sel=Visual.Seletor(false,v=>{ingles=v;mudancas++;});
+       foreach(string s in new[]{"Traduz","","Outros idiomas\tPortuguês","-","Pronto para traduzir","Aviso","-"}){
+         if(menu.Items.Count==1)menu.Items.Add(sel);
+         else if(s=="-")menu.Items.Add(new ToolStripSeparator());else menu.Items.Add(s).Enabled=false;
+       }
+       menu.Items[5].Visible=false;
+       menu.Items.Add("Pausar",null,(s,e)=>hit++);
+       menu.Items.Add("Reconectar ao ChatGPT");
+       menu.Items.Add("Sair");
+       menu.Items[8].Visible=false;
+       Visual.Menu(menu);
+       foreach(var btn in new[]{MouseButtons.Left,MouseButtons.Right}){
+         Click(b,btn,p); OK(menu.Visible && a.Contains(menu.Bounds),btn+" abriu");
+         // Desativação enviada ao nosso próprio HWND no desktop descartável.
+         SendMessage(b.Handle,0x1c,IntPtr.Zero,IntPtr.Zero);Pump();
+         OK(!menu.Visible,btn+" perda de foco");
+         Click(b,btn,p);OK(menu.Visible,btn+" reabrir");
+         menu.Escape();Pump();OK(!menu.Visible,btn+" Esc");
+         Click(b,btn,p);Click(b,btn,p);OK(!menu.Visible,btn+" segundo clique");
+       }
+       Click(b,MouseButtons.Left,p);Click(b,MouseButtons.Right,p);OK(!menu.Visible,"alternar botões");
+       Click(b,MouseButtons.Middle,p);OK(!menu.Visible,"botão do meio");
+       Click(b,MouseButtons.Left,new Point(a.Left+6,a.Top+2));OK(a.Contains(menu.Bounds),"canto superior");
+       OK(!menu.Bounds.Contains(new Point(a.Left+6,a.Top+2)),"o menu não cobre o ponto do clique");
+       menu.Items[5].Text="Não consegui confirmar a seleção. Selecione o trecho antes de tentar outra vez.";
+       menu.Items[5].Visible=true;Visual.Reajustar(menu);b.Ajustar();Pump();
+       OK(menu.Visible && a.Contains(menu.Bounds) && menu.Items[5].Height>23,"aviso longo sem cortar");
+       var grupo=((ToolStripControlHost)sel).Control;
+       var en=(RadioButton)grupo.Controls[1];var es=(RadioButton)grupo.Controls[0];
+       en.PerformClick();Pump();OK(ingles&&en.Checked&&!es.Checked&&menu.Visible,"escolher inglês no menu");
+       es.PerformClick();Pump();OK(!ingles&&!en.Checked&&es.Checked&&menu.Visible,"voltar ao espanhol");
+       Visual.DefinirIdioma(sel,true);OK(mudancas==2&&en.Checked,"restaurar sem regravar");
+       b.Fechar();OK(hit==0,"fechar sem acionar itens");
+       OK(TraduzApp.Estado(true,false,false,false,false,true,null)=="Atalho pausado","pausado");
+       OK(TraduzApp.Estado(false,true,false,false,false,true,null).Contains("em uso"),"conflito");
+       OK(TraduzApp.Estado(false,false,true,false,false,false,null).Contains("Preparando"),"reconectando");
+       OK(TraduzApp.Mensagem(Resultado.SemLeitura)==null,"sem alerta se o campo não permitir confirmação");
+       OK(TraduzApp.Mensagem(Resultado.Confirmado)=="Traduzido","sucesso sem alerta");
+       OK(TraduzApp.Mensagem(Resultado.Inalterado).Contains("original"),"aviso para inserção ignorada");
+       OK(SimbolosDistintos(),"Versões não apresenta o símbolo de escrita confirmada");
+       using(var aviso=new Aviso()){
+         int cancelamentos=0;
+         aviso.Cancelar+=()=>cancelamentos++;
+         var tempo=Stopwatch.StartNew();
+         aviso.Set(1,"Traduzindo…","",tempo);Pump();
+         var r=aviso.BotaoCancelar;
+         IntPtr meio=(IntPtr)((r.Left+r.Width/2)|((r.Top+r.Height/2)<<16));
+         OK(aviso.Visible&&aviso.ClientRectangle.Contains(r),"botão Cancelar visível");
+         OK(SendMessage(aviso.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3,"progresso sem ativação");
+         SendMessage(aviso.Handle,0x201,(IntPtr)1,meio);
+         SendMessage(aviso.Handle,0x202,IntPtr.Zero,(IntPtr)2);
+         OK(cancelamentos==0,"soltar fora não cancela");
+         aviso.Leitura=true;aviso.Set(1,"Aguardando o ChatGPT…","",tempo);Pump();
+         OK(r==aviso.BotaoCancelar,"botão estável entre etapas");
+         for(int i=0;i<2;i++){
+           SendMessage(aviso.Handle,0x201,(IntPtr)1,meio);
+           SendMessage(aviso.Handle,0x202,IntPtr.Zero,meio);
+         }
+         OK(cancelamentos==1,"um cancelamento por pedido");
+         int ajustes=0;
+         aviso.Ajustar+=()=>ajustes++;
+         aviso.Set(4,"Traduzido","1,25 s");
+         var ajustar=aviso.BotaoAjustar;
+         OK(!ajustar.IsEmpty&&aviso.ClientRectangle.Contains(ajustar)&&aviso.BotaoCancelar.IsEmpty,"Ajustar no sucesso");
+         OK(SendMessage(aviso.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3,"Ajustar sem ativação");
+         Action clicar=()=>{
+           SendMessage(aviso.Handle,0x201,(IntPtr)1,meio);
+           SendMessage(aviso.Handle,0x202,IntPtr.Zero,meio);
+         };
+         clicar();OK(ajustes==0,"segundo clique em Cancelar não abre Ajustar");
+         Thread.Sleep(SystemInformation.DoubleClickTime);Pump();
+         SendMessage(aviso.Handle,0x201,(IntPtr)1,meio);
+         SendMessage(aviso.Handle,0x202,IntPtr.Zero,(IntPtr)2);
+         OK(ajustes==0,"soltar fora não ajusta");
+         clicar();clicar();OK(ajustes==1&&cancelamentos==1,"um ajuste por pedido");
+         aviso.Set(1,"Traduzindo…","",tempo);clicar();
+         OK(cancelamentos==1,"segundo clique em Ajustar não cancela");
+         aviso.Set(2,"Sem alteração","1,25 s");
+         OK(aviso.BotaoAjustar.IsEmpty,"sem Ajustar nos avisos passivos");
+         aviso.Clear();OK(!aviso.Visible&&tempo.IsRunning,"o aviso não reinicia o relógio da operação");
+       }
+       using(var ler=new Leitura()){
+         foreach(float escala in new[]{1f,1.25f,1.5f,2f}){
+           ler.Preparar("Podemos revisar o PR #412 amanhã antes das 11h?",1250,a,escala);
+           OK(a.Contains(ler.Bounds)&&!ler.Visible,"leitura dentro do monitor "+escala);
+         }
+         ler.Preparar(new string('x',5800),2040,a,1);
+         var caixa=(TextBox)ler.Controls[0];
+         OK(caixa.ReadOnly&&caixa.ScrollBars==ScrollBars.Vertical&&caixa.TextLength==5800,"leitura longa com rolagem");
+         var lista=new Versoes("Oi","Hola","ES");
+         lista.Adicionar("Profissional","Buenos días");
+         lista.Adicionar("Informal","¡Buenas!");
+         for(int i=0;i<5;i++)lista.Adicionar("Alternativa","¿Qué tal? "+i);
+         foreach(float z in new[]{1f,1.25f,1.5f,1.75f,2f}){
+           var area=new Rectangle(-1366,-80,1366,720);
+           ler.PrepararLista(lista,area,z,true);
+           for(int i=0;i<lista.Textos.Count;i++){
+             ler.Escolher(i);
+             if(ler.Conteudo!=lista.Textos[i]||!area.Contains(ler.Bounds)||!ler.ClientRectangle.Contains(caixa.Bounds))
+               throw new Exception("navegação "+i+" DPI "+z);
+           }
+           OK(true,"todas as versões cabem na área "+z);
+           ler.Atualizar("A conexão com o provedor foi interrompida. Tente novamente depois de conferir a conexão.");
+           OK(area.Contains(ler.Bounds)&&ler.ClientRectangle.Contains(caixa.Bounds),"aviso e versões no monitor à esquerda "+z);
+         }
+         var reduzida=new Rectangle(0,0,1100,520);
+         ler.PrepararLista(lista,reduzida,2f,true);
+         ler.Escolher(4);
+         OK(ler.ClientRectangle.Contains(caixa.Bounds)&&caixa.Bottom<=ler.Height-180&&reduzida.Contains(ler.Bounds),
+           "versão selecionada sem sobreposição em monitor baixo");
+         ler.Atualizar("Não foi possível gerar a versão. Verifique se há uma sessão ativa e tente novamente.");
+         OK(reduzida.Contains(ler.Bounds),"erro em tela baixa sem deslocar o painel para fora da área");
+         ler.Limpar();
+         int pedidos=0,cancelamentos=0;
+         ler.Pedir+=s=>pedidos++;ler.Interromper+=()=>cancelamentos++;
+         ler.Mostrar(lista,true,false);
+         OK(ler.ActiveControl==caixa&&caixa.TabStop,"Última tradução permite navegar pelo teclado");
+         var origem=ler.Conteudo;
+         ler.Esperar("Ajustando o tom…");
+         OK(Botao(ler,"Cancelar").Enabled&&!Botao(ler,"Copiar").Enabled,"cancelamento disponível ao ajustar");
+         ler.Recolher();
+         var cancelar=Botao(ler,"Cancelar");
+         var retomar=Botao(ler,"Retomar");
+         OK(ler.Recolhida&&cancelar.Enabled&&!cancelar.Bounds.IntersectsWith(retomar.Bounds),"Cancelar e Retomar disponíveis juntos");
+         cancelar.PerformClick();cancelar.PerformClick();
+         OK(cancelamentos==1&&!cancelar.Enabled,"interrompe o ajuste uma vez ao recolher");
+         ler.Atualizar();
+         retomar.PerformClick();
+         OK(!ler.Recolhida&&ler.Conteudo==origem&&pedidos==0,"retoma sem repetir o pedido");
+         ler.Esperar("Criando outra versão…");
+         OK(Botao(ler,"Cancelar").Enabled,"cancelamento reativado no próximo ajuste");
+         var esc=Message.Create(ler.Handle,0x100,(IntPtr)27,IntPtr.Zero);
+         OK(ler.PreProcessMessage(ref esc)&&cancelamentos==2&&ler.Visible,"Esc interrompe o ajuste e mantém o painel");
+         ler.Atualizar();
+         ler.Limpar();OK(caixa.TextLength==0&&!ler.Visible,"apaga a mensagem ao fechar");
+       }
+     }
+   }
+   public static int Main(){return Isolado.Run(Run);}
+ }
+}

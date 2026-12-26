@@ -1,0 +1,446 @@
+using System;
+using System.Windows.Forms;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+
+namespace Traduz {
+  internal static class Preferencia {
+    internal static string Arquivo {
+      get {
+#if FLUXO
+        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"teste-idioma-"+Process.GetCurrentProcess().Id+".txt");
+#else
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Tuunelis","Traduz","idioma.txt");
+#endif
+      }
+    }
+    internal static bool Ler(string caminho){
+      try{return File.Exists(caminho)&&new FileInfo(caminho).Length<=16&&File.ReadAllText(caminho).Trim()=="EN";}
+      catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+    }
+    internal static bool Salvar(string caminho,bool ingles){
+      return Gravar(caminho,ingles?"EN":"ES");
+    }
+    internal static bool Gravar(string caminho,string valor){
+      string temp=caminho+"."+Guid.NewGuid().ToString("N")+".tmp";
+      try{
+        Directory.CreateDirectory(Path.GetDirectoryName(caminho));
+        File.WriteAllText(temp,valor);
+        if(File.Exists(caminho))File.Replace(temp,caminho,null);
+        else File.Move(temp,caminho);
+        return true;
+      }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+      finally{try{if(File.Exists(temp))File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+    }
+  }
+  static class Program {
+    const string One=@"Local\Tuunelis.Traduz.App";
+    internal const string Ready=@"Local\Tuunelis.Traduz.Ready";
+    internal const string Hot=@"Local\Tuunelis.Traduz.AltE";
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+    [STAThread] public static int Main(string[] args) {
+#if !FLUXO && !MOTOR_TEST
+      if(args.Length==1 && args[0]=="--verificar-rede"){
+        try{Conta.VerificarServico();return 0;}
+        catch(TraduzError){return 7;}
+        catch(Exception){return 8;}
+      }
+#endif
+      if(args.Length==1 && args[0]=="--status"){
+        if(!Exists(One))return 3;
+        return !Exists(Hot)?2:Exists(Ready)?0:1;
+      }
+      bool first;
+      using(var instance=new Mutex(false,One,out first)){
+        if(!first)return 4;
+        try {
+          SetProcessDpiAwarenessContext(new IntPtr(-4));
+          Application.EnableVisualStyles();
+          Application.SetCompatibleTextRenderingDefault(false);
+          if(args.Length==1&&args[0]=="--conectar"){
+            using(var dialogo=new Acesso())dialogo.ShowDialog();
+            return Conta.Conectada?0:6;
+          }
+          using(var ctx=new TraduzApp()){
+            if(args.Length==0&&!Conta.Conectada)ctx.BoasVindas();
+            Application.Run(ctx);
+          }
+          return 0;
+        }catch(Exception){return 5;}
+      }
+    }
+    static bool Exists(string name){
+      try{
+        if(name==One){using(var m=Mutex.OpenExisting(name))return true;}
+        using(var e=EventWaitHandle.OpenExisting(name))return e.WaitOne(0);
+      }catch(WaitHandleCannotBeOpenedException){return false;}
+    }
+    internal static string Seconds(long ms){
+      return (ms/1000.0).ToString("0.00",CultureInfo.GetCultureInfo("pt-BR"))+" s";
+    }
+  }
+  sealed partial class TraduzApp : ApplicationContext {
+    readonly Motor engine=new Motor();
+    readonly Atalho hot=new Atalho();
+    readonly Aviso hint=new Aviso();
+    readonly Leitura painel=new Leitura();
+    readonly NotifyIcon tray=new NotifyIcon();
+    readonly MenuTraduz menu=new MenuTraduz();
+    readonly Bandeja bandeja;
+    readonly ToolStripItem reconnectItem,exitItem;
+    readonly ToolStripMenuItem toggle=new ToolStripMenuItem("Pausar atalho");
+    readonly ToolStripMenuItem status=new ToolStripMenuItem("Conectando ao ChatGPT…");
+    readonly ToolStripMenuItem notice=new ToolStripMenuItem(){Enabled=false,Visible=false};
+    string duracao;
+    readonly System.Windows.Forms.Timer guard=new System.Windows.Forms.Timer{Interval=25};
+#if FLUXO
+    readonly EventWaitHandle ready=new EventWaitHandle(false,EventResetMode.ManualReset);
+    readonly EventWaitHandle keyOK=new EventWaitHandle(false,EventResetMode.ManualReset);
+#else
+    readonly EventWaitHandle ready=new EventWaitHandle(false,EventResetMode.ManualReset,Program.Ready);
+    readonly EventWaitHandle keyOK=new EventWaitHandle(false,EventResetMode.ManualReset,Program.Hot);
+#endif
+    bool busy,quit,warming,paused,conflict;
+    Task preparo;
+    CancellationTokenSource cancel,conexao;
+    Stopwatch operacao;
+    string etapa;
+    long inicioEtapa;
+    bool lendo,ingles=Preferencia.Ler(Preferencia.Arquivo);
+    readonly ToolStripItem lang;
+    Selecao selection;
+    string startupError;
+    public TraduzApp(){
+      SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+      var title=new ToolStripMenuItem("Traduz    ·    "+hot.Atual);
+      title.Font=new Font(SystemFonts.MenuFont,FontStyle.Bold);
+      lang=Visual.Seletor(ingles,TrocarIdioma);
+      var model=new ToolStripMenuItem("Outros idiomas\tPortuguês");
+      model.Enabled=status.Enabled=false;
+      menu.ShowImageMargin=false;menu.Padding=new Padding(4);menu.Font=new Font("Segoe UI",10);
+      menu.Items.AddRange(new ToolStripItem[]{title,lang,model,new ToolStripSeparator(),status,notice,new ToolStripSeparator(),toggle});
+      hint.Changed+=(kind,text)=>{
+        bool alerta=kind==3&&!text.StartsWith("Cancelado");
+        if(alerta)notice.Text=text;
+        notice.Visible=alerta;
+        AjustarMenu();
+      };
+      reconnectItem=menu.Items.Add("Reconectar ao ChatGPT",null,(o,e)=>{if(!quit&&!busy&&!warming){notice.Visible=false;Preparar(true);}});
+      exitItem=menu.Items.Add("Sair",null,(o,e)=>{if(!busy)ExitThread();});
+      ConfigurarVersoes();
+      toggle.Click+=(o,e)=>{
+        if(busy||quit)return;
+        hint.Clear();notice.Visible=false;
+        if(hot.Registered){Esquecer();hot.Pause();keyOK.Reset();paused=true;toggle.Text="Retomar "+hot.Atual;}
+        else Activate();
+        UpdateTip();
+      };
+      menu.Opening+=(o,e)=>{if(!busy)hint.Clear();painel.Limpar();UpdateTip(false);};
+      Visual.Menu(menu);
+      bandeja=new Bandeja(tray,menu);
+      InstalarPreferencias();
+      InstalarConta();
+      ConferirInicio();
+      Recursos();
+#if FLUXO
+      engine.TestMode="partial";
+#else
+      tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application;
+      tray.Text="Traduz • "+hot.Atual;tray.Visible=true;
+#endif
+      hot.Hit+=Translate;
+      hint.Cancelar+=Cancelar;
+      guard.Tick+=(o,e)=>Vigiar();
+      Activate();Preparar(false);
+    }
+    void TrocarIdioma(bool novo){
+      if(quit||novo==ingles)return;
+      if(!Preferencia.Salvar(Preferencia.Arquivo,novo)){
+        Visual.DefinirIdioma(lang,ingles);
+        notice.Text="Não consegui salvar o idioma.";notice.Visible=true;AjustarMenu();return;
+      }
+      ingles=novo;
+      if(!busy&&!warming)Preparar(false);
+      else UpdateTip();
+    }
+    void Cancelar(){
+      if(quit||!busy||selection==null||!selection.Cancel())return;
+      guard.Stop();cancel.Cancel();
+      if(warming&&conexao!=null&&etapa=="Conectando…")conexao.Cancel();
+      UpdateTip();
+      hint.Set(3,"Cancelado. Texto preservado.","");
+    }
+    void Progresso(string texto){
+      if(quit||!busy||cancel.IsCancellationRequested||etapa==texto)return;
+      etapa=texto;inicioEtapa=operacao.ElapsedMilliseconds;
+      hint.Set(1,texto,"",operacao);
+    }
+    void Vigiar(){
+      if(quit||!busy||selection==null)return;
+      if(selection.Gravando){
+        guard.Stop();
+        // O botão deixa de estar disponível assim que a escrita começa.
+        hint.Clear();return;
+      }
+      if(Selecao.Down(27)||!selection.SameTarget()){Cancelar();return;}
+      long ms=operacao.ElapsedMilliseconds;
+      if(etapa==null&&ms>=200)Progresso("Lendo seleção…");
+      if(etapa=="Lendo seleção…"&&ms>650&&Selecao.KeysDown())Progresso("Solte as teclas");
+      if(etapa=="Traduzindo…"&&ms-inicioEtapa>=3200)Progresso(ContaAtual("Aguardando o ChatGPT…"));
+    }
+    void Activate(){
+      paused=false;conflict=!hot.Register();
+      if(!conflict){
+        toggle.Text="Pausar "+hot.Atual;keyOK.Set();
+        if(perfil.Valido&&perfil.Extras){
+          string erro=hot.Extras(true);
+          if(erro!=null)hint.Set(3,erro,"");
+        }
+      }
+      else{toggle.Text="Tentar ativar "+hot.Atual;hint.Set(3,hot.Atual+" já está em uso por outro aplicativo.","");}
+    }
+    void AjustarMenu(){
+      if(!quit && menu.Visible){Visual.Reajustar(menu);bandeja.Ajustar();}
+    }
+    internal static string Estado(bool pausado,bool conflito,bool preparando,bool ocupado,bool cancelado,bool online,string erro){
+      if(conflito)return "Alt + E em uso por outro aplicativo";
+      if(pausado)return "Atalho pausado";
+      if(cancelado)return "Cancelando…";
+      if(preparando)return "Preparando o ChatGPT…";
+      if(ocupado)return "Traduzindo…";
+      return online?"Pronto para traduzir":erro??"Sem conexão com o ChatGPT";
+    }
+    void UpdateTip(bool ajustar=true){
+      if(quit)return;
+      bool online=!warming&&!busy && engine.Ready;
+      string st=Estado(paused,conflict,warming,busy,cancel!=null&&cancel.IsCancellationRequested,online,startupError);
+      status.Text=ContaAtual(st);
+      toggle.Enabled=exitItem.Enabled=!busy&&!configurando;
+      rever.Enabled=!busy&&!configurando;
+      preferencias.Enabled=!busy&&!configurando&&!warming;
+      menu.Items[0].Enabled=preferencias.Enabled;
+      lang.Enabled=!configurando&&!busy;
+      historico.Enabled=!busy&&!configurando&&!warming;
+      contaMenu.Enabled=!busy&&!configurando&&!warming;
+      bool temConta=online||Conta.Conectada;
+      usoMenu.Available=temConta||limiteUso;
+      usoMenu.Text=limiteUso?"Limite atingido · Gerenciar uso":"Gerenciar uso";
+      reconnectItem.Available=reconnectItem.Enabled=!online&&perfil.Valido&&temConta&&!engine.ContaMudou&&!warming&&!busy;
+      string dica=online&&!paused&&!conflict?(ingles?"PT → EN · Outros → PT":"PT → ES · Outros → PT"):st;
+      string tip="Traduz  ·  "+(dica.Length>38?"Confira a conexão":dica)+(hot.Registered?"  ·  "+hot.Atual:"");
+      if(online&&!paused&&!conflict&&duracao!=null&&tip.Length+duracao.Length+3<64)tip+=" · "+duracao;
+      tip=ContaAtual(tip);tray.Text=tip.Length<=63?tip:"Traduz  ·  "+hot.Atual;
+      if(ajustar)AjustarMenu();
+    }
+    string Describe(Exception e){
+      if(e is TraduzError){
+        if(((TraduzError)e).LimiteUso)limiteUso=true;
+        return ContaAtual(e.Message);
+      }
+      if(e is TimeoutException)return "Tempo esgotado. Texto preservado.";
+      return ContaAtual("Falha na tradução. Confira o ChatGPT.");
+    }
+    void Preparar(bool reconnect){if(!quit&&!warming)preparo=Warm(reconnect);}
+    async Task Warm(bool reconnect){
+      if(quit||warming)return;
+      if(!Conta.Conectada){startupError="Abra Conta ChatGPT para entrar";ready.Reset();UpdateTip();return;}
+      if(engine.ContaMudou){Esquecer();startupError="A conta mudou. Reinicie o Traduz.";ready.Reset();UpdateTip();return;}
+      if(!perfil.Valido){startupError=Perfil.AvisoInvalido;ready.Reset();UpdateTip();return;}
+      warming=true;reconectarEm=0;startupError=null;ready.Reset();status.Text="Preparando o ChatGPT…";UpdateTip();
+      var fonte=conexao=new CancellationTokenSource();
+      var token=fonte.Token;
+      bool destino=ingles;
+      try{
+        var modo=perfil;
+        await Task.Run(()=>{
+          if(reconnect)engine.Stop();
+          engine.Configurar(modo.Conta,modo.Modelo,modo.Esforco,modo.Tom);
+          engine.Personalizar(modo.Regiao,modo.Contexto,modo.Glossario,modo.Formalidade);
+          engine.Prepare(token,destino);
+        });
+        tentativas=0;
+        if(!quit&&!busy)ready.Set();
+      }catch(OperationCanceledException){
+        if(!quit)startupError="Conexão interrompida. Use Alt + E para retomar.";
+      }catch(Exception ex){
+        if(!quit){
+          if(engine.ContaMudou)Esquecer();
+          var falha=ex as TraduzError;
+          if(ex is TimeoutException||falha!=null&&falha.Disconnected)AgendarConexao();
+          startupError=ex is TimeoutException?ContaAtual("ChatGPT indisponível. Use Alt + E para reconectar."):Describe(ex);
+        }
+      }finally{
+        conexao=null;fonte.Dispose();warming=false;
+        if(!quit){
+          if(!busy&&destino!=ingles&&engine.Ready)Preparar(false);
+          else UpdateTip();
+        }
+      }
+    }
+    internal static string Mensagem(Resultado resultado){
+      if(resultado==Resultado.Confirmado)return "Traduzido";
+      if(resultado==Resultado.Inalterado)return "O texto original continua no campo.";
+      return null;
+    }
+    void Registrar(long ms){
+      duracao=Program.Seconds(ms);
+      notice.Visible=false;
+    }
+    void Report(long ms,Resultado resultado){
+      if(quit)return;
+      var mensagem=Mensagem(resultado);
+      if(resultado==Resultado.Inalterado){hint.Set(3,mensagem,"");return;}
+      Registrar(ms);
+      if(perfil.Discreto&&resultado==Resultado.Confirmado){hint.Clear();return;}
+      hint.Set(4,mensagem??"Versões",Program.Seconds(ms));
+    }
+    void Translate(){Executar("normal",hot.Atual.Virtual);}
+    async void Executar(string modo,int tecla){
+      if(quit||configurando||!hot.Registered)return;
+      if(!Conta.Conectada){if(!busy)AbrirConta();return;}
+      if(engine.ContaMudou){hint.Set(3,"A conta mudou. Reinicie o Traduz.","");return;}
+      if(!perfil.Valido){hint.Set(3,Perfil.AvisoInvalido,"");return;}
+      if(menu.Visible){bandeja.Fechar();return;}
+      if(busy){
+        if(selection!=null&&!selection.Gravando&&!cancel.IsCancellationRequested)
+          hint.Set(1,"Em andamento. Esc cancela.","",operacao);
+        return;
+      }
+      
+      if(painel.Visible){
+        bool proprio=painel.ContainsFocus;painel.Limpar();
+        if(proprio)return;
+      }
+      hint.Clear();notice.Visible=false;hint.Leitura=false;hint.IdiomaResultado=null;
+      bool destino=ingles,desfazer=modo=="desfazer",local=false;
+      string chave=Chave(modo,destino);
+      Selecao.TeclaAtiva=tecla;
+      busy=true;ready.Reset();cancel=new CancellationTokenSource();
+      var clock=operacao=Stopwatch.StartNew();etapa=null;
+      var token=cancel.Token;
+      bool restart=false;
+      long captura=0,envio=0,fim=0;
+      try{
+        var draft=new Selecao();selection=draft;guard.Start();
+        lendo=await draft.CapturarAutomatico();
+        captura=clock.ElapsedMilliseconds;
+        token.ThrowIfCancellationRequested();
+        if(!desfazer&&!warming&&!engine.Ready)Preparar(true);
+        UpdateTip();
+        while(Selecao.KeysDown()&&clock.ElapsedMilliseconds<2300)await Task.Delay(18,token);
+        token.ThrowIfCancellationRequested();
+        if(Selecao.KeysDown())throw new TraduzError("Solte o atalho e tente de novo.");
+        hint.Leitura=lendo;
+        if(desfazer){await Desfazer(draft,clock,token);return;}
+        if(warming){
+          Progresso("Conectando…");
+          var esperando=preparo;
+          if(await Task.WhenAny(esperando,Task.Delay(10000,token))!=esperando){
+            token.ThrowIfCancellationRequested();
+            if(conexao!=null)conexao.Cancel();
+            throw new TraduzError(ContaAtual("O ChatGPT está demorando para conectar."));
+          }
+          await esperando;
+        }
+        token.ThrowIfCancellationRequested();
+        if(!engine.Ready)throw new TraduzError(ContaAtual(startupError??"ChatGPT indisponível. Confira a conexão."));
+        if(!draft.SameTarget()||Selecao.Down(27))throw new TraduzError("Cancelado. Texto preservado.");
+        string translated,idioma,aviso;
+        var anterior=perfil.Historico?recentes.Buscar(chave,draft.Text):null;
+        envio=clock.ElapsedMilliseconds;
+        try {
+          Progresso("Traduzindo…");
+          if(anterior!=null){
+            await Task.Run(()=>engine.ConferirConta(token));
+            await draft.ValidarParaEnvio();
+            token.ThrowIfCancellationRequested();
+            if(recentes.Buscar(chave,draft.Text)!=anterior)
+              throw new TraduzError("A tradução expirou. Tente novamente.");
+            local=true;
+            translated=anterior.Lista.Textos[0];idioma=anterior.Lista.Idioma;aviso=null;
+          }else{
+            if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
+            Action conferir=()=>draft.ValidarParaEnvio().GetAwaiter().GetResult();
+            translated=await Task.Run(()=>modo=="normal"?engine.Translate(draft.Text,token,destino,conferir):
+              engine.Especial(draft.Text,modo,token,conferir));
+            idioma=engine.IdiomaResultado;aviso=engine.MotivoRevisao;
+          }
+        }
+        catch{restart=true;throw;}
+        if(quit||token.IsCancellationRequested)return;
+        lendo=draft.SomenteLeitura;
+        hint.Leitura=lendo;
+        if(!local)limiteUso=false;
+        long finished=fim=clock.ElapsedMilliseconds;
+        if(!draft.SameTarget())throw new TraduzError("Cancelado. Texto preservado.");
+        hint.IdiomaResultado=idioma;
+        var resultado=local?anterior.Lista:
+          new Versoes(draft.Text,translated,idioma,false,perfil.Tom){Correcao=modo=="corrigir",Aviso=aviso};
+        resultado.Atual=0;resultado.OriginalMantido=false;
+        // Preparar o próximo pedido durante a conferência local, sem reenviar o trecho.
+        if(!local&&!warming)Preparar(false);
+        if(lendo||aviso!=null){
+          LerResultado(resultado,chave,finished,aviso!=null);return;
+        }
+        if(String.Equals(translated.Trim(),draft.Text.Trim(),StringComparison.Ordinal)){
+          Lembrar(resultado,chave);
+          hint.Set(4,"Sem alteração",Program.Seconds(finished));return;
+        }
+        try{await draft.Exchange(translated,clock);}
+        catch(TraduzError){
+          if(quit||token.IsCancellationRequested||!draft.OferecerLeitura||draft.Gravando||
+             !draft.SameTarget()||Selecao.Down(27)||Selecao.KeysDown())throw;
+          LerResultado(resultado,chave,finished,true);return;
+        }
+        if(quit||token.IsCancellationRequested)return;
+        if(draft.ResultadoFinal==Resultado.Truncado&&draft.SameTarget()){
+          resultado.Aviso="O editor cortou o texto. Revise antes de enviar.";
+          LerResultado(resultado,chave,finished);return;
+        }
+        if(draft.ResultadoFinal==Resultado.Inalterado&&draft.SameTarget()&&!Selecao.Down(27)){
+          // O controle manteve o original em várias leituras. Não tente escrever de novo.
+          LerResultado(resultado,chave,draft.PasteMs,true);return;
+        }
+        if(!draft.SameTarget()){hint.Clear();return;}
+        Lembrar(resultado,chave);
+        if(perfil.Extras)recibo=draft.Comprovante(translated);
+        Report(clock.ElapsedMilliseconds,draft.ResultadoFinal);
+      }catch(Exception ex){
+        fim=0;
+        if(!quit&&!token.IsCancellationRequested){
+          medidas.Falhas++;
+          if(engine.ContaMudou)Esquecer();
+          hint.Set(3,Describe(ex),"");
+        }
+      }
+      finally{
+        if(token.IsCancellationRequested)medidas.Canceladas++;
+        else if(fim>0)medidas.Medir(captura,envio,fim,clock.ElapsedMilliseconds,local);
+        Selecao.TeclaAtiva=hot.Atual.Virtual;
+        busy=false;selection=null;etapa=null;operacao=null;
+        cancel.Dispose();cancel=null;
+        if(!quit){
+          guard.Stop();
+          if(!warming&&(restart || (!engine.Ready && startupError==null)||destino!=ingles))Preparar(restart);
+          else {if(!warming&&engine.Ready)ready.Set();UpdateTip();}
+        }
+      }
+    }
+    protected override void ExitThreadCore(){
+      if(quit)return;quit=true;
+      if(conexao!=null)conexao.Cancel();
+      if(selection==null&&cancel!=null)cancel.Cancel();
+      validade.Stop();validade.Dispose();versoes=null;
+      manutencao.Stop();manutencao.Dispose();recentes.Limpar();recibo=null;
+      if(selection!=null && selection.Cancel() && cancel!=null)cancel.Cancel();
+      guard.Stop();hot.Dispose();keyOK.Reset();ready.Reset();tray.Visible=false;
+      bandeja.Dispose();engine.Dispose();painel.Dispose();hint.Dispose();menu.Dispose();tray.Dispose();guard.Dispose();ready.Dispose();keyOK.Dispose();
+      base.ExitThreadCore();
+    }
+  }
+}

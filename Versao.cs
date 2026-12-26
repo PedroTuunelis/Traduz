@@ -1,0 +1,10 @@
+using System.Reflection;
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+[assembly: AssemblyTitle("Traduz")]
+[assembly: AssemblyProduct("Traduz")]
+[assembly: AssemblyDescription("Traduz · Português, espanhol e inglês")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyCompany("Tuunelis")]
+[assembly: AssemblyCopyright("Copyright © 2026 Tuunelis")]
+[assembly: AssemblyFileVersion("1.0.0.6")]
+[assembly: AssemblyInformationalVersion("1.0.0-rc.6")]

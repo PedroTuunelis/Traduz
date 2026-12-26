@@ -1,0 +1,244 @@
+using System;
+using System.Text;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+namespace Traduz {
+  internal enum Resultado { SemLeitura, Confirmado, Inalterado, Truncado }
+  internal sealed partial class Selecao {
+    [StructLayout(LayoutKind.Sequential)] struct GUI {
+      public int size,flags;
+      public IntPtr active,focus,capture,menu,move,caret;
+      public int left,top,right,bottom;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct KEY {
+      public uint type, unionAlignment; // INPUT's union begins at byte 8 on x64
+      public ushort vk, scan;
+      public uint flags, time;
+      public UIntPtr extra;
+      public long padding; // INPUT's union is the size of MOUSEINPUT on x64
+    }
+#if !TEST
+    [DllImport("user32.dll")] static extern uint SendInput(uint n,KEY[] input,int size);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w,out int pid);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid,ref GUI info);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w,StringBuilder b,int len);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr w,StringBuilder b,int len);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr Style(IntPtr w,int n);
+#endif
+    internal static bool Down(int vk){return (GetAsyncKeyState(vk)&0x8000)!=0;}
+    internal static int TeclaAtiva=69;
+    internal static bool KeysDown(){return Down(16)||Down(17)||Down(18)||Down(91)||Down(92)||Down(TeclaAtiva)||Down(1)||Down(2)||Down(13);}
+    static string Caption(IntPtr hwnd){var s=new StringBuilder(1024);GetWindowText(hwnd,s,1024);return s.ToString();}
+    static string ClassName(IntPtr hwnd){var s=new StringBuilder(128);GetClassName(hwnd,s,128);return s.ToString();}
+    readonly IntPtr win,focus;
+    readonly uint thread;
+    readonly int pid;
+    readonly string title;
+    volatile bool invalid;
+    int fase; // 0 aguardando, 1 cancelado, 2 escrita iniciada
+    public bool Gravando {get{return System.Threading.Volatile.Read(ref fase)==2;}}
+    public bool SomenteLeitura {get;private set;}
+    bool PermiteEscrita(){
+      string classe=ClassName(focus);
+      if(String.IsNullOrEmpty(classe))return false;
+      if(!Campo.Nativo(classe))return true;
+      long estilo=Style(focus,-16).ToInt64();
+      return estilo!=0 && (estilo & (0x800|0x20|0x08000000))==0;
+    }
+    Campo campo;
+    public bool Aplicado {get;private set;}
+    public Resultado ResultadoFinal {get;private set;}
+    public bool OferecerLeitura {get;private set;}
+    TraduzError Incerto(string mensagem){
+      OferecerLeitura=!Gravando;
+      SomenteLeitura=true;
+      return new TraduzError(mensagem);
+    }
+    public bool Confirmado {get{return ResultadoFinal==Resultado.Confirmado;}}
+    // Desfazer opera só sobre a última inserção confirmada e novamente selecionada.
+    // A assinatura do contexto fica em memória, sem guardar o restante do campo.
+    internal sealed class Recibo {
+      readonly int processo,posicao;
+      readonly IntPtr janela,controle;
+      readonly string id,contexto,traducao;
+      internal readonly string Original;
+      readonly Stopwatch idade=Stopwatch.StartNew();
+      static string Contexto(string titulo,string valor){
+        using(var hash=System.Security.Cryptography.SHA256.Create())
+          return Convert.ToBase64String(hash.ComputeHash(Encoding.Unicode.GetBytes(titulo.Length+"|"+titulo+valor)));
+      }
+      internal Recibo(Selecao s,string traduzido){
+        processo=s.pid;janela=s.win;controle=s.focus;id=s.campo.Id;posicao=s.campo.Inicio;
+        Original=s.Text;traducao=traduzido;contexto=Contexto(s.title,s.campo.Esperado(traduzido));
+      }
+      internal bool Expirou{get{return idade.ElapsedMilliseconds>=300000;}}
+      internal bool Confere(Selecao s){
+        return !Expirou&&s.campo!=null&&!s.SomenteLeitura&&s.campo.PosicaoValida&&s.campo.Editavel&&
+          s.pid==processo&&s.win==janela&&s.focus==controle&&s.campo.Id==id&&s.campo.Inicio==posicao&&
+          s.Text==traducao&&s.SameTarget()&&Contexto(s.title,s.campo.Valor)==contexto;
+      }
+    }
+    internal Recibo Comprovante(string traduzido){
+      return Confirmado&&Aplicado&&campo!=null&&campo.Esperado(traduzido)!=null?new Recibo(this,traduzido):null;
+    }
+    public string Text {get;private set;}
+    public Selecao() {
+      win=GetForegroundWindow();
+      thread=GetWindowThreadProcessId(win,out pid);
+      GUI gui=new GUI{size=Marshal.SizeOf(typeof(GUI))};
+      if(win==IntPtr.Zero||thread==0||!GetGUIThreadInfo(thread,ref gui)||gui.focus==IntPtr.Zero)
+        throw new TraduzError("Clique no texto e selecione o trecho.");
+      focus=gui.focus;title=Caption(win);
+      string cls=ClassName(win), field=ClassName(focus);
+      if(String.IsNullOrEmpty(cls)||String.IsNullOrEmpty(field)||cls=="ConsoleWindowClass"||cls=="CASCADIA_HOSTING_WINDOW_CLASS"||cls=="mintty"||cls=="Progman"||cls=="Shell_TrayWnd"||
+        (field.IndexOf("edit",StringComparison.OrdinalIgnoreCase)>=0 && (Style(focus,-16).ToInt64() & 32)!=0))
+        throw new TraduzError("Use um campo de texto editável e sem senha.");
+    }
+    public bool SameTarget() {
+      if(invalid)return false;
+      GUI gui=new GUI{size=Marshal.SizeOf(typeof(GUI))};int process;
+      if(win!=GetForegroundWindow()||GetWindowThreadProcessId(win,out process)!=thread||pid!=process||
+         !GetGUIThreadInfo(thread,ref gui)||gui.focus!=focus||Caption(win)!=title)
+        invalid=true;
+      return !invalid;
+    }
+    public bool Cancel(){
+      if(System.Threading.Interlocked.CompareExchange(ref fase,1,0)!=0)return false;
+      invalid=true;return true;
+    }
+    bool IniciarEscrita(){
+      return PermiteEscrita()&&SameTarget()&&!KeysDown()&&!Down(27)&&
+        System.Threading.Interlocked.CompareExchange(ref fase,2,0)==0;
+    }
+    void Check(bool capturando=false){
+      if(!SameTarget()||Down(27)||(capturando?(Down(1)||Down(2)||Down(13)):KeysDown()))
+        throw new TraduzError("Cancelado. Confira o foco e a seleção.");
+      if(Campo.Nativo(ClassName(focus)) && (Style(focus,-16).ToInt64()&0x20)!=0)
+        throw new TraduzError("Campos de senha são protegidos.");
+    }
+    internal static bool Linha(string s){
+      if(String.IsNullOrWhiteSpace(s)||s.Length>512)return false;
+      for(int i=0;i<s.Length;i++){
+        char c=s[i];
+        if(Char.IsControl(c)||c=='\u2028'||c=='\u2029'||c=='\ufffc')return false;
+        if(Char.IsSurrogate(c)){
+          if(!Char.IsSurrogatePair(s,i))return false;
+          i++;
+        }
+      }
+      return true;
+    }
+    void Inserir(string s){
+      KEY[] keys=new KEY[s.Length*2];
+      for(int i=0;i<s.Length;i++){
+        keys[2*i]=new KEY{type=1,scan=s[i],flags=4};
+        keys[2*i+1]=new KEY{type=1,scan=s[i],flags=6};
+      }
+      if(!IniciarEscrita())throw new TraduzError("Cancelado. Confira o foco e a seleção.");
+      uint count=SendInput((uint)keys.Length,keys,Marshal.SizeOf(typeof(KEY)));
+      if(count!=keys.Length)throw new TraduzError(count==0?"O Windows bloqueou a inserção.":"Inserção parcial. Revise o texto.");
+    }
+    async Task<Resultado> VerificarEscrita(Campo origem,string traducao){
+      if(origem==null||String.IsNullOrEmpty(origem.Id))return Resultado.SemLeitura;
+      string alvo=origem.Esperado(traducao);
+      if(alvo==null)return Resultado.SemLeitura;
+      // Só reler, nunca repetir a entrada. A confirmação independe de a
+      // seleção continuar exposta pelo editor depois da substituição.
+      var tempo=Stopwatch.StartNew();
+      int originais=0,cortes=0;
+      string ultimo=null;
+      foreach(int instante in new[]{35,95,200,365,610}){
+        // Não acumular latência do editor entre as verificações.
+        int espera=Math.Max(12,instante-(int)tempo.ElapsedMilliseconds);
+        await Task.Delay(espera);
+        if(!SameTarget())return Resultado.SemLeitura;
+        Campo atual;
+        try{
+          int restante=850-(int)tempo.ElapsedMilliseconds;
+          if(restante<=0)return Resultado.SemLeitura;
+          var leitura=origem.DepoisDaEscrita();
+          if(!leitura.IsCompleted && await Task.WhenAny(leitura,Task.Delay(restante))!=leitura)return Resultado.SemLeitura;
+          atual=await leitura;
+        }catch{return Resultado.SemLeitura;}
+        if(!SameTarget())return Resultado.SemLeitura;
+        if(atual!=null&&atual.Id!=origem.Id)return Resultado.SemLeitura;
+        if(atual==null||atual.Valor==null){originais=cortes=0;ultimo=null;continue;}
+        // Padrões divergentes não confirmam o resultado, mesmo após uma demora.
+        if(Campo.Equivalente(atual.Valor,alvo) &&
+           (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,alvo)))
+          return Resultado.Confirmado;
+        originais=Campo.Equivalente(atual.Valor,origem.Valor) &&
+          (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,origem.Valor))?originais+1:0;
+        int parte=traducao.Length-(alvo.Length-atual.Valor.Length);
+        if(originais==0&&parte>=0&&parte<traducao.Length&&
+           (atual.ValorAlternativo==null||Campo.Equivalente(atual.ValorAlternativo,atual.Valor))&&
+           Campo.Equivalente(atual.Valor,origem.Esperado(traducao.Substring(0,parte)))){
+          cortes=ultimo==atual.Valor?cortes+1:1;ultimo=atual.Valor;
+        }else{cortes=0;ultimo=null;}
+      }
+      if(cortes>=3)return Resultado.Truncado;
+      return originais>=3?Resultado.Inalterado:Resultado.SemLeitura;
+    }
+    public long PasteMs { get; private set; }
+    static string TextoSelecionado(Campo c){
+      if(c==null||c.Vazio||String.IsNullOrWhiteSpace(c.Trecho))
+        throw new TraduzError("Não consegui confirmar a seleção. Selecione um trecho de texto.");
+      return Campo.SelecaoNormal(c.Trecho);
+    }
+    async Task<Campo> Ler(bool capturando=false){
+      Check(capturando);
+      var atual=await Campo.Ler(pid,win,focus,campo);
+      Check(capturando);
+      return atual;
+    }
+    public async Task<bool> CapturarAutomatico(){
+      if(Gravando||campo!=null)throw new TraduzError("Selecione outra mensagem.");
+      // Registre a seleção antes de aguardar a soltura do atalho. A captura
+      // não autoriza transmissão nem escrita sem nova conferência.
+      var atual=await Ler(true);
+      Text=TextoSelecionado(atual);
+      campo=atual;
+      SomenteLeitura=!campo.Editavel || !campo.PosicaoValida || String.IsNullOrWhiteSpace(campo.Id) ||
+        !Linha(Text) || !PermiteEscrita();
+      return SomenteLeitura;
+    }
+    // A conexão pode demorar. Nunca trocar o texto já capturado por uma leitura posterior.
+    public async Task ValidarParaEnvio(){
+      if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
+      var atual=await Ler();
+      if(TextoSelecionado(atual)!=Text || campo.Id!=atual.Id ||
+         campo.PosicaoValida && atual.PosicaoValida &&
+           (campo.Inicio!=atual.Inicio||campo.Valor!=atual.Valor))
+        throw new TraduzError("A seleção mudou. Selecione de novo.");
+      if(!campo.Mesmo(atual)||!PermiteEscrita())SomenteLeitura=true;
+    }
+    public async Task Exchange(string translation,Stopwatch clock=null){
+      Check();
+      if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
+      if(SomenteLeitura||!Linha(translation))
+        throw Incerto("Use o painel para revisar a tradução.");
+      if(Campo.Nativo(ClassName(focus))){
+        string final=campo.Esperado(translation);
+        if(final==null||final.Replace("\n","\r\n").Length>Campo.Limite(focus))
+          throw Incerto("O texto pode ultrapassar o limite do campo.");
+      }
+      if(clock==null)clock=Stopwatch.StartNew();
+      Campo atual;
+      try{atual=await Ler();}
+      catch(TraduzError){
+        Check();
+        throw Incerto("Não consegui confirmar o destino. Confira a tradução.");
+      }
+      // Sem Ctrl+C ou Ctrl+V. O texto copiado pelo usuário nunca é lido ou restaurado.
+      if(!campo.Mesmo(atual)||!atual.Editavel||Text!=atual.Trecho||!PermiteEscrita())
+        throw Incerto("O campo ou a seleção mudou. Confira a tradução.");
+      Inserir(translation);
+      Aplicado=true;PasteMs=clock.ElapsedMilliseconds;
+      ResultadoFinal=await VerificarEscrita(campo,translation);
+    }
+  }
+}

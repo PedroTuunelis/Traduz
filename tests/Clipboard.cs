@@ -1,0 +1,102 @@
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+namespace Traduz {
+  // Nenhuma chamada à área de transferência ou ao teclado do Windows nos testes.
+  internal sealed partial class Selecao {
+    static readonly IntPtr active=new IntPtr(77);
+    static bool hasFocus=true,esc,ignore;
+    static int pasteCount,estilo=0x40000000;
+    static string classe="Edit",titulo="documento";
+    static Campo f;
+    static Action duranteEntrada;
+    static uint SendInput(uint n,KEY[] a,int size){
+      if(size!=40||Marshal.OffsetOf(typeof(KEY),"vk").ToInt32()!=8||
+          Marshal.OffsetOf(typeof(KEY),"extra").ToInt32()!=24||n!=a.Length||n==0||n>1024||n%2!=0)
+        throw new Exception("Layout x64 inválido");
+      var sb=new StringBuilder();
+      for(int i=0;i<n;i+=2){
+        if(a[i].type!=1||a[i+1].type!=1||a[i].vk!=0||a[i+1].vk!=0||
+            a[i].flags!=4||a[i+1].flags!=6||a[i].scan!=a[i+1].scan||Char.IsControl((char)a[i].scan))
+          throw new Exception("Atalho ou tecla de controle durante inserção");
+        sb.Append((char)a[i].scan);
+      }
+      if(duranteEntrada!=null)duranteEntrada();
+      if(!ignore)f.Valor=f.Esperado(sb.ToString());
+      pasteCount++;return n;
+    }
+    static bool segurando;
+    static short GetAsyncKeyState(int key){return (short)(((key==27&&esc)||(key==18&&segurando))?-32768:0);}
+    static IntPtr GetForegroundWindow(){return active;}
+    static uint GetWindowThreadProcessId(IntPtr w,out int id){id=315;return 22;}
+    static bool GetGUIThreadInfo(uint tid,ref GUI i){i.focus=hasFocus?active:IntPtr.Zero;return true;}
+    static int GetWindowText(IntPtr w,StringBuilder b,int len){b.Append(titulo);return titulo.Length;}
+    static int GetClassName(IntPtr w,StringBuilder b,int len){b.Append(classe);return classe.Length;}
+    static IntPtr Style(IntPtr w,int n){return new IntPtr(estilo);}
+    static void Exigir(bool ok,string nome){
+      if(!ok)throw new Exception(nome);
+      Console.WriteLine("OK "+nome);
+    }
+    static Campo Foto(){
+      return new Campo{Id=f.Id,Editavel=f.Editavel,Inicio=f.Inicio,Valor=f.Valor,Trecho=f.Trecho,Vazio=f.Vazio};
+    }
+    static void PrepararCampo(string texto="Oi"){
+      hasFocus=true;esc=ignore=false;estilo=0x40000000;classe="Edit";titulo="documento";
+      pasteCount=0;duranteEntrada=null;
+      f=new Campo{Id="A",Editavel=true,Inicio=0,Valor=texto,Trecho=texto};
+      Campo.Simular=Foto;Campo.SimularDepois=null;
+    }
+    static async Task Copias(){
+      // Mudanças simultâneas nunca entram na seleção. O simulador só admite
+      // entrada Unicode, falhando em qualquer tentativa de Ctrl+C, Ctrl+V ou Enter.
+      foreach(string etapa in new[]{"captura","espera","releitura","entrada","conferência"}){
+        PrepararCampo("Olá 👋");
+        string copia="anterior";
+        var d=new Selecao();
+        if(etapa=="captura")Campo.Simular=()=>{copia="nova";return Foto();};
+        await d.CapturarAutomatico();
+        await d.ValidarParaEnvio();
+        if(etapa=="espera")copia="nova";
+        if(etapa=="releitura")Campo.Simular=()=>{copia="nova";return Foto();};
+        if(etapa=="entrada")duranteEntrada=()=>{copia="nova";};
+        if(etapa=="conferência")Campo.SimularDepois=()=>{copia="nova";return Foto();};
+        await d.Exchange("¡Hola! 👋");
+        bool repetiu=false;
+        try{await d.Exchange("de novo");repetiu=true;}catch(TraduzError){}
+        Exigir(d.Confirmado && !repetiu && pasteCount==1 && d.Text=="Olá 👋" &&
+          f.Valor=="¡Hola! 👋" && copia=="nova","cópia concorrente simulada na "+etapa);
+      }
+    }
+    static async Task Limites(){
+      foreach(string texto in new[]{new string('a',510)+"👋",new string('a',511)+"👋",
+          new string('a',6000),"Oi\r\nbem?","dois\u2028trechos","nome\ufffc","A\tB"}){
+        bool curta=texto.Length==512;
+        PrepararCampo(texto);
+        var d=new Selecao();
+        bool ler=await d.CapturarAutomatico();
+        await d.ValidarParaEnvio();
+        bool bloqueou=false;
+        try{await d.Exchange("Hola");}catch(TraduzError){bloqueou=true;}
+        Exigir(d.Text==Campo.Normal(texto)&&ler==!curta&&bloqueou==ler&&pasteCount==(curta?1:0)&&
+          f.Valor==(curta?"Hola":texto),"origem UTF-16 "+texto.Length+" leitura "+ler);
+      }
+      foreach(string texto in new[]{new string('x',512),new string('x',513),"A\nB","A\rB","A\u2029B",
+          "A\tB","A\u0000B","A\ufffcB","A\ud812","A\udc01","  ",""}){
+        bool curta=texto.Length==512;
+        PrepararCampo();
+        var d=new Selecao();
+        await d.CapturarAutomatico();await d.ValidarParaEnvio();
+        bool bloqueou=false;
+        try{await d.Exchange(texto);}catch(TraduzError){bloqueou=true;}
+        Exigir(bloqueou==!curta && d.OferecerLeitura==bloqueou && pasteCount==(curta?1:0) &&
+          f.Valor==(curta?texto:"Oi"),"resultado UTF-16 "+texto.Length+" painel "+bloqueou);
+      }
+    }
+    static async Task Run(){
+      await Copias();await Limites();await Captura();await Revalidar();await Escrita();await Conferencia();
+    }
+    public static void Main(){Run().GetAwaiter().GetResult();}
+  }
+}

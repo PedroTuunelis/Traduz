@@ -1,0 +1,375 @@
+using System;
+using System.Threading.Tasks;
+#if !TEST
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
+#endif
+
+namespace Traduz {
+  // Só a seleção é enviada. As posições e o valor local servem para conferir o destino.
+  internal sealed class Campo {
+#if TEST
+    internal static int LimiteSimulado=Int32.MaxValue;
+    internal static int Limite(IntPtr controle){return LimiteSimulado;}
+#else
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
+    static extern IntPtr EnviarComPrazo(IntPtr controle,uint mensagem,IntPtr w,IntPtr l,uint flags,uint ms,out UIntPtr resultado);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool IsWindowUnicode(IntPtr controle);
+    internal static int Limite(IntPtr controle){
+      // EM_GETLIMITTEXT em Edit e RichEdit Unicode. Falha de consulta admite só prévia.
+      UIntPtr valor;
+      if(!IsWindowUnicode(controle)||EnviarComPrazo(controle,0x00D5,IntPtr.Zero,IntPtr.Zero,0x22,80,out valor)==IntPtr.Zero)return 0;
+      return (int)Math.Min((ulong)Int32.MaxValue,valor.ToUInt64());
+    }
+#endif
+    internal static bool Nativo(string classe){
+      return String.Equals(classe,"Edit",StringComparison.OrdinalIgnoreCase) ||
+        classe!=null && classe.StartsWith("RichEdit",StringComparison.OrdinalIgnoreCase);
+    }
+    internal static bool PodeEditar(bool edit,bool doc,bool raizWeb,bool nativo,bool? valorLeitura,bool? trechoLeitura){
+      if(raizWeb||valorLeitura==true||trechoLeitura==true)return false;
+      if(edit)return valorLeitura==false||trechoLeitura==false||nativo;
+      return doc && trechoLeitura==false && (valorLeitura==false||nativo);
+    }
+    const int MaxLocal=8192;
+    internal string Id, Trecho, Valor, ValorAlternativo;
+    internal int Inicio=-1;
+    internal bool Editavel, Vazio;
+    internal static string Normal(string s){return s==null?null:s.Replace("\r\n","\n").Replace('\r','\n');}
+    internal static string SelecaoNormal(string bruto){
+      // GetText pode ter truncado no limite, antes de converter CRLF para LF.
+      if(bruto!=null && bruto.Length>6000)throw new TraduzError("Selecione até 6.000 caracteres.");
+      return Normal(bruto);
+    }
+    internal bool PosicaoValida {
+      get {
+        return Inicio>=0 && Valor!=null && !String.IsNullOrEmpty(Trecho) &&
+          Inicio<=Valor.Length-Trecho.Length && String.CompareOrdinal(Valor,Inicio,Trecho,0,Trecho.Length)==0;
+      }
+    }
+    internal bool Mesmo(Campo b){
+      return b!=null && !String.IsNullOrWhiteSpace(Id) && Id==b.Id && !Vazio && !b.Vazio &&
+        PosicaoValida && b.PosicaoValida && Trecho==b.Trecho && Inicio==b.Inicio &&
+        Editavel==b.Editavel && Valor==b.Valor;
+    }
+    internal void Localizar(string antes,string depois,string documento,string valorSimples){
+      Inicio=-1;Valor=null;
+      // Amostras ou âncoras parciais não distinguem duas ocorrências iguais.
+      if(antes==null||depois==null||documento==null||Trecho==null||
+          antes.Length>MaxLocal||depois.Length>MaxLocal||documento.Length>MaxLocal)return;
+      antes=Normal(antes);depois=Normal(depois);documento=Normal(documento);
+      string partes=antes+Trecho+depois;
+      // Só descarte uma quebra externa à seleção, corroborada pelas partes
+      // do intervalo ou pelo valor do controle. Preserve quebras selecionadas.
+      if(documento!=partes && documento!=partes+"\n" &&
+          !(depois.EndsWith("\n",StringComparison.Ordinal) && partes==documento+"\n"))return;
+      if(valorSimples!=null){
+        if(valorSimples.Length>MaxLocal)return;
+        string simples=Normal(valorSimples);
+        if(simples==partes || (depois.EndsWith("\n",StringComparison.Ordinal) && partes==simples+"\n"))
+          partes=simples;
+        else return;
+      }
+      Inicio=antes.Length;Valor=partes;
+    }
+    internal string Esperado(string nova){
+      if(Valor==null||!PosicaoValida)return null;
+      return Valor.Remove(Inicio,Trecho.Length).Insert(Inicio,Normal(nova));
+    }
+    // Somente após a escrita. Não flexibiliza as verificações de destino.
+    internal static bool Equivalente(string lido,string esperado){
+      if(lido==null||esperado==null)return false;
+      lido=Normal(lido).Replace('\u00a0',' ');
+      esperado=Normal(esperado).Replace('\u00a0',' ');
+      return lido==esperado || lido==esperado+"\n" || esperado==lido+"\n";
+    }
+#if TEST
+    internal static Func<Campo> Simular;
+    internal static Func<Campo> SimularDepois;
+    internal Task<Campo> DepoisDaEscrita(){
+      var ler=SimularDepois??Simular;
+      return Task.FromResult(ler==null?null:ler());
+    }
+    internal static Task<Campo> Ler(int pid,IntPtr janela,IntPtr foco,Campo anterior){return Task.FromResult(Simular==null?null:Simular());}
+#else
+    // Após a substituição o cursor costuma estar recolhido. O editor pode
+    // deixar de expor GetSelection e continuar expondo o valor acessível.
+    internal Campo Conteudo(AutomationElement e){
+      if(e==null||String.IsNullOrEmpty(Id))return null;
+      var a=e.Current;
+      if(a.IsPassword||!a.IsEnabled)return null;
+      int[] rt=e.GetRuntimeId();
+      if(rt==null||rt.Length==0)return null;
+      var atual=new Campo{Id=a.ProcessId+"/"+String.Join(".",rt)};
+      if(atual.Id!=Id)return atual;
+      object o;
+      // Inclui o contexto local e a possível expansão da tradução.
+      const int limite=MaxLocal+512;
+      if(a.ControlType!=ControlType.Document && e.TryGetCurrentPattern(ValuePattern.Pattern,out o)){
+        var v=((ValuePattern)o).Current.Value;
+        if(v!=null && v.Length<=limite)atual.Valor=Normal(v);
+      }
+      // Alguns editores atualizam TextPattern antes de ValuePattern. Não
+      // conclua que a edição foi ignorada se as fontes estiverem divergindo.
+      if(e.TryGetCurrentPattern(TextPattern.Pattern,out o)){
+        var v=((TextPattern)o).DocumentRange.GetText(limite+1);
+        if(v!=null && v.Length<=limite){
+          if(atual.Valor==null)atual.Valor=Normal(v);
+          else atual.ValorAlternativo=Normal(v);
+        }
+      }
+      return atual;
+    }
+    internal Task<Campo> DepoisDaEscrita(){
+      return Task.Run(()=>{
+        try{
+          var e=AutomationElement.FocusedElement;
+          if(e==null||!e.Current.HasKeyboardFocus)return null;
+          return Conteudo(e);
+        }catch(Exception){return null;}
+      });
+    }
+    internal static Campo LerElemento(AutomationElement e,int pid){
+      var a=e.Current;
+      if(a.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
+      if(a.ProcessId!=pid)return null;
+      object o;
+      if(!e.TryGetCurrentPattern(TextPattern.Pattern,out o))return null;
+      var tp=(TextPattern)o;
+      if(tp.SupportedTextSelection==SupportedTextSelection.None)return null;
+      var selecoes=tp.GetSelection();
+      if(selecoes==null)return null;
+      if(selecoes.Length==0)return new Campo{Vazio=true};
+      if(selecoes.Length!=1)throw new TraduzError("Selecione apenas um trecho.");
+      var r=selecoes[0];
+      // Um cursor recolhido não autoriza ler a linha ou a consulta, nem na Pesquisa.
+      if(r.CompareEndpoints(TextPatternRangeEndpoint.Start,r,TextPatternRangeEndpoint.End)>=0)
+        return new Campo{Vazio=true};
+      string texto=SelecaoNormal(r.GetText(6001));
+      if(String.IsNullOrWhiteSpace(texto))return new Campo{Vazio=true};
+      var f=new Campo{Trecho=texto};
+      try{
+        int[] rt=e.GetRuntimeId();
+        if(rt==null||rt.Length==0)return f;
+        f.Id=a.ProcessId+"/"+String.Join(".",rt);
+        var tipo=a.ControlType;
+        bool edit=tipo==ControlType.Edit,doc=tipo==ControlType.Document;
+        // Em leitura, o intervalo basta. Não consultar o restante da página.
+        if(!a.IsEnabled||(!edit&&!doc)||a.AutomationId=="RootWebArea"||texto.Length>512)return f;
+        bool nativo=a.NativeWindowHandle!=0 && Nativo(a.ClassName);
+        ValuePattern valor=e.TryGetCurrentPattern(ValuePattern.Pattern,out o)?(ValuePattern)o:null;
+        bool? valorLeitura=valor==null?(bool?)null:valor.Current.IsReadOnly;
+        if(valorLeitura==true)return f;
+        var atributo=r.GetAttributeValue(TextPattern.IsReadOnlyAttribute);
+        if(atributo==TextPattern.MixedAttributeValue ||
+            !PodeEditar(edit,doc,false,nativo,valorLeitura,atributo as bool?))return f;
+        // Não substituir menções, objetos ou trechos com formatação mista identificável.
+        if(r.GetChildren().Length!=0 || r.GetAttributeValue(TextPattern.FontWeightAttribute)==TextPattern.MixedAttributeValue ||
+            r.GetAttributeValue(TextPattern.IsItalicAttribute)==TextPattern.MixedAttributeValue)return f;
+        var raiz=tp.DocumentRange;
+        string local=raiz.GetText(MaxLocal+1);
+        if(local==null||local.Length>MaxLocal)return f;
+        var prefixo=raiz.Clone();
+        prefixo.MoveEndpointByRange(TextPatternRangeEndpoint.End,r,TextPatternRangeEndpoint.Start);
+        var sufixo=raiz.Clone();
+        sufixo.MoveEndpointByRange(TextPatternRangeEndpoint.Start,r,TextPatternRangeEndpoint.End);
+        f.Localizar(prefixo.GetText(MaxLocal+1),sufixo.GetText(MaxLocal+1),local,
+          valor==null?null:valor.Current.Value);
+        f.Editavel=f.PosicaoValida;
+      }catch(Exception){
+        // Falha ao obter contexto: preservar somente a leitura positiva da seleção.
+        f.Editavel=false;
+      }
+      // A consulta do contexto envolve várias chamadas ao editor. Se a seleção
+      // mudou nesse intervalo, nem o texto inicial nem o novo está autorizado.
+      var fim=tp.GetSelection();
+      if(fim==null||fim.Length!=1||!r.Compare(fim[0])||
+          SelecaoNormal(fim[0].GetText(6001))!=texto)
+        throw new TraduzError("A seleção mudou. Selecione de novo.");
+      return f;
+    }
+    static string Identificar(AutomationElement e){
+      var id=e.GetRuntimeId();
+      return id==null||id.Length==0?null:String.Join(".",id);
+    }
+    // Procure apenas no ramo do foco e no ramo do intervalo selecionado.
+    // Não pesquise em outras janelas, conversas, irmãos ou frames.
+    static AutomationElement Documento(AutomationElement e,int pid){
+      // Uma mensagem formatada pode ficar dezenas de grupos abaixo da raiz.
+      // Cada passo busca as propriedades de segurança numa só consulta ao provedor.
+      var cache=new CacheRequest{TreeScope=TreeScope.Element,TreeFilter=Automation.RawViewCondition};
+      cache.Add(AutomationElement.ProcessIdProperty);
+      cache.Add(AutomationElement.IsPasswordProperty);
+      cache.Add(AutomationElement.IsEnabledProperty);
+      cache.Add(AutomationElement.ControlTypeProperty);
+      for(int i=0;e!=null&&i<96;i++,e=TreeWalker.RawViewWalker.GetParent(e,cache)){
+        var a=i==0?e.Current:e.Cached;
+        if(a.ProcessId!=pid||a.IsPassword||!a.IsEnabled)return null;
+        var tipo=a.ControlType;
+        if(tipo==ControlType.Edit||tipo==ControlType.ComboBox)return null;
+        if(tipo==ControlType.Document)
+          return e.Current.FrameworkId=="Chrome"&&e.Current.AutomationId=="RootWebArea"?e:null;
+      }
+      return null;
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsChild(IntPtr pai,IntPtr filho);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    // Em WebView2, o processo que expõe o texto pode não ser o dono da janela.
+    // Só aceitar em leitura se a janela nativa do documento contém o foco (ou vice-versa).
+    static bool Hospedado(AutomationElement doc,int pid,int host,IntPtr janela,IntPtr foco){
+      int dono;
+      if(janela==IntPtr.Zero||foco==IntPtr.Zero||GetWindowThreadProcessId(janela,out dono)==0||
+         dono!=host||GetAncestor(foco,2)!=janela)return false;
+      for(int i=0;doc!=null&&i<8;i++,doc=TreeWalker.RawViewWalker.GetParent(doc)){
+        var a=doc.Current;
+        if(a.ProcessId!=pid||a.IsPassword||!a.IsEnabled)return false;
+        var h=new IntPtr(a.NativeWindowHandle);
+        if(h!=IntPtr.Zero)return h!=janela&&GetWindowThreadProcessId(h,out dono)!=0&&dono==pid&&
+          GetAncestor(h,2)==janela&&(foco==h||IsChild(h,foco)||IsChild(foco,h));
+      }
+      return false;
+    }
+    // Se o Windows expuser somente o contêiner do Chromium, confira a raiz
+    // única ligada diretamente ao HWND nativo que recebeu o atalho.
+    internal static Campo LerRender(int host,IntPtr janela,IntPtr nativo,AutomationElement referencia=null){
+      if(nativo==IntPtr.Zero||janela==IntPtr.Zero||nativo==janela)return null;
+      var render=AutomationElement.FromHandle(nativo);
+      var a=render.Current;
+      if(a.ClassName!="Chrome_RenderWidgetHostHWND"||a.ControlType!=ControlType.Pane||
+         a.NativeWindowHandle!=nativo.ToInt32()||!a.IsEnabled||a.IsPassword||a.IsOffscreen)return null;
+      var walker=TreeWalker.RawViewWalker;
+      var doc=walker.GetFirstChild(render);
+      if(doc==null||doc.Current.ControlType!=ControlType.Document||doc.Current.IsOffscreen||
+         Documento(doc,a.ProcessId)==null||walker.GetNextSibling(doc)!=null||
+         !Hospedado(doc,a.ProcessId,host,janela,nativo))return null;
+      if(referencia!=null&&!Automation.Compare(referencia,doc)&&!Automation.Compare(referencia,render))return null;
+      return MensagemWeb(render,doc,a.ProcessId,nativo);
+    }
+    // O foco da barra flutuante não identifica o texto. Guarde os extremos do
+    // intervalo para distinguir inclusive duas ocorrências iguais no mesmo bloco.
+    TextPatternRange intervalo;
+    static bool MesmosExtremos(TextPatternRange a,TextPatternRange b){
+      return a.CompareEndpoints(TextPatternRangeEndpoint.Start,b,TextPatternRangeEndpoint.Start)==0&&
+        a.CompareEndpoints(TextPatternRangeEndpoint.End,b,TextPatternRangeEndpoint.End)==0;
+    }
+    internal bool MesmoIntervalo(Campo atual){
+      if(intervalo==null)return atual!=null&&atual.intervalo==null;
+      if(atual==null||atual.intervalo==null||Id!=atual.Id||Trecho!=atual.Trecho)return false;
+      try{return MesmosExtremos(intervalo,atual.intervalo);}
+      catch(Exception){return false;}
+    }
+    static Campo MensagemWeb(AutomationElement foco,AutomationElement doc,int pid,IntPtr render=default(IntPtr)){
+      string pagina=Identificar(doc);
+      object obj;
+      if(pagina==null||!doc.TryGetCurrentPattern(TextPattern.Pattern,out obj))
+        throw new TraduzError("A página não disponibilizou a leitura do texto.");
+      var tp=(TextPattern)obj;
+      if(tp.SupportedTextSelection==SupportedTextSelection.None)return null;
+      var lista=tp.GetSelection();
+      if(lista==null||lista.Length==0)return new Campo{Vazio=true};
+      if(lista.Length!=1)throw new TraduzError("Selecione apenas um trecho.");
+      var r=lista[0];
+      if(r.CompareEndpoints(TextPatternRangeEndpoint.Start,r,TextPatternRangeEndpoint.End)>=0)
+        return new Campo{Vazio=true};
+      var bloco=r.GetEnclosingElement();
+      var local=Documento(bloco,pid);
+      if(local==null||Identificar(local)!=pagina||bloco.Current.IsOffscreen)return null;
+      string trechoId=Identificar(bloco);
+      if(trechoId==null)return null;
+      // Não usar a seleção interna de um editor ou senha retida pelo documento.
+      var filhos=r.GetChildren();
+      if(filhos.Length>96)return null;
+      foreach(var filho in filhos){
+        var a=filho.Current;
+        if(a.ProcessId!=pid||a.IsPassword||a.ControlType==ControlType.Edit||
+            a.ControlType==ControlType.ComboBox||a.ControlType==ControlType.Document)return null;
+      }
+      string texto=SelecaoNormal(r.GetText(6001));
+      if(String.IsNullOrWhiteSpace(texto))return new Campo{Vazio=true};
+      var fim=tp.GetSelection();
+      if(fim==null||fim.Length!=1||!MesmosExtremos(r,fim[0])||
+          SelecaoNormal(fim[0].GetText(6001))!=texto||
+          (render!=IntPtr.Zero&&foco.Current.NativeWindowHandle!=render.ToInt32())||
+          Identificar(doc)!=pagina||Identificar(fim[0].GetEnclosingElement())!=trechoId)
+        throw new TraduzError("A seleção mudou. Selecione de novo.");
+      return new Campo{Id=pid+"/leitura/"+pagina+"/"+trechoId,Trecho=texto,Editavel=false,intervalo=fim[0]};
+    }
+    internal static Campo LerFoco(AutomationElement foco,int pid,IntPtr janela=default(IntPtr),IntPtr nativo=default(IntPtr)){
+      if(foco==null)return null;
+      var a=foco.Current;
+      if(!a.HasKeyboardFocus)return null;
+      if(a.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
+      if(a.ControlType==ControlType.Pane&&a.ClassName=="Chrome_RenderWidgetHostHWND"&&
+         a.NativeWindowHandle!=0&&new IntPtr(a.NativeWindowHandle)==nativo)return LerRender(pid,janela,nativo);
+      if(a.ControlType!=ControlType.Edit&&a.ControlType!=ControlType.ComboBox&&
+         (a.FrameworkId=="Chrome"||a.NativeWindowHandle==0)){
+        int provedor=a.ProcessId;
+        var doc=Documento(foco,provedor);
+        if(doc!=null){
+          if(provedor!=pid&&!Hospedado(doc,provedor,pid,janela,nativo))return null;
+          return MensagemWeb(foco,doc,provedor);
+        }
+      }
+      if(a.ProcessId!=pid)return null;
+      return LerElemento(foco,pid);
+    }
+    static bool AindaEmFoco(AutomationElement e){
+      try{return e.Current.HasKeyboardFocus;}
+      catch(ElementNotAvailableException){return false;}
+    }
+    static Campo LerAgora(int pid,IntPtr janela,IntPtr nativo){
+      try{
+        var e=AutomationElement.FocusedElement;
+        if(e==null||!e.Current.HasKeyboardFocus){
+          if(e!=null&&e.Current.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
+          var leitura=LerRender(pid,janela,nativo,e);
+          if(leitura==null)throw new TraduzError("O Windows não confirmou o foco da página.");
+          if(leitura.Vazio)throw new TraduzError("A página não informou um trecho selecionado.");
+          return leitura;
+        }
+        var f=LerFoco(e,pid,janela,nativo);
+        if(!AindaEmFoco(e)){
+          // Uma troca durante a consulta exige nova confirmação. Nunca reiniciar
+          // com o texto novo nem deixar o ramo de leitura virar uma edição.
+          if(f==null||f.intervalo==null)throw new TraduzError("O foco mudou durante a leitura.");
+          var novo=AutomationElement.FocusedElement;
+          if(novo!=null&&(novo.Current.IsPassword||novo.Current.ControlType==ControlType.Edit||
+             novo.Current.ControlType==ControlType.ComboBox))throw new TraduzError("O foco mudou durante a leitura.");
+          bool peloControle=novo!=null&&AindaEmFoco(novo);
+          var outra=peloControle?LerFoco(novo,pid,janela,nativo):LerRender(pid,janela,nativo,novo);
+          if(!f.MesmoIntervalo(outra)||peloControle&&(!AindaEmFoco(novo)||novo.Current.IsPassword))
+            throw new TraduzError("O foco mudou durante a leitura.");
+          return outra;
+        }
+        if(e.Current.IsPassword)throw new TraduzError("Campos de senha são protegidos.");
+        if(f==null){
+          if(e.Current.ControlType==ControlType.Document)
+            throw new TraduzError("Não reconheci o trecho na página. Selecione só o texto.");
+          if(e.Current.ControlType==ControlType.Edit)
+            throw new TraduzError("O editor não informou o trecho selecionado.");
+          throw new TraduzError("O controle em foco não informou a seleção.");
+        }
+        if(f.Vazio&&e.Current.ControlType!=ControlType.Edit)
+          throw new TraduzError("A página informou uma seleção vazia. Marque o trecho novamente.");
+        return f;
+      }catch(TraduzError){throw;}
+      catch(ElementNotAvailableException){throw new TraduzError("A página mudou durante a leitura. Tente de novo.");}
+      catch(Exception){throw new TraduzError("O Windows não conseguiu ler o controle em foco.");}
+    }
+    internal static async Task<Campo> Ler(int pid,IntPtr janela,IntPtr foco,Campo anterior){
+      // UI Automation roda fora da thread da bandeja. Nenhuma escrita em tarefas com timeout.
+      var tarefa=Task.Run(()=>{
+        var atual=LerAgora(pid,janela,foco);
+        if(anterior!=null&&anterior.intervalo!=null&&!anterior.MesmoIntervalo(atual))
+          throw new TraduzError("A seleção mudou. Selecione de novo.");
+        return atual;
+      });
+      if(await Task.WhenAny(tarefa,Task.Delay(700))!=tarefa)
+        throw new TraduzError("O campo demorou para responder. Tente de novo.");
+      return await tarefa;
+    }
+#endif
+  }
+}

@@ -1,0 +1,55 @@
+# Desenvolvimento
+
+O Traduz é um aplicativo WinForms em C# 5 para Windows x64 com .NET Framework 4.8. O script utiliza o compilador do Framework no Windows. O projeto MSBuild requer as referências de desenvolvimento da versão 4.8. Use uma pasta de trabalho local. Os testes não exigem credenciais, sessão aberta ou créditos.
+
+## Começar
+
+```powershell
+.\Build.ps1 -Test -WindowsTest -MenuTest
+.\publicacao\Conferir.ps1
+.\Grafo.ps1 -Meta Plano
+```
+
+Os testes de interface requerem uma sessão Windows com permissão de criar uma área de trabalho isolada. A suíte mantém o teclado e a área de transferência reais fora dos testes simulados. O laboratório Win32 consulta um controle invisível próprio. Para gerar de novo as imagens com conteúdo fictício, execute `.\bin\Vitrine.exe docs` após a compilação com `-MenuTest`.
+
+## Grafo de validação
+
+```mermaid
+flowchart LR
+  Fontes --> Nucleo --> Interface
+  Fontes --> Chromium
+  Interface --> Distribuicao
+  Interface --> Sequencia
+  Interface --> Validacao
+  Sequencia --> Validacao
+  Distribuicao --> Validacao
+  Chromium --> Validacao
+  Validacao --> Pacote --> Integridade
+```
+
+```powershell
+.\Grafo.ps1 -Meta Testar -Saida .\resultados-teste
+.\Grafo.ps1 -Meta Pacote -Saida .\resultados-completo -WebView2Dir $sdk
+```
+
+Escolha uma pasta de saída nova em cada execução. Para o teste Chromium, `$sdk` indica uma pasta com `Microsoft.Web.WebView2.WinForms.dll` e `Microsoft.Web.WebView2.Core.dll` da distribuição .NET Framework, mais `WebView2Loader.dll` x64, todos da mesma versão do [SDK WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2). O ambiente deve ter o runtime WebView2. Não inclua essas bibliotecas nos arquivos distribuídos. Sem o SDK a etapa Testar registra resultado parcial. Pacote exige Chromium.
+
+A saída reúne `grafo.json`, `grafo.mmd` e um registro por etapa. A medição compara 12 leituras iguais com e sem histórico contra um motor simulado de latência fixa. Não interprete esses tempos como latência do serviço. A execução do GitHub Actions cobre compilação, testes locais e conferência dos arquivos. A validação completa do WebView2 é separada.
+
+## Testes manuais opcionais
+
+- `Traduz.exe --conectar` abre somente a conta. `--verificar-rede` testa a descoberta de login e as chaves públicas da OpenAI. Não usa sessão nem texto. O código de saída zero confirma essa conexão.
+- `Traduz.exe --status` consulta a instância da edição pública. Os códigos 0, 1, 2 e 3 indicam, respectivamente, pronto, ocupado ou sem sessão pronta, atalho indisponível e instância ausente.
+- O programa de amostra é independente e só deve ser usado com consentimento do titular. A opção `--catalogo` consulta os modelos da conta já conectada. A opção `--autorizar-8` envia até oito exemplos fictícios, com possível consumo do plano ou créditos. A amostra exige Sol em esforço baixo e registra somente índices de tentativa em `bin\amostra.tentativas`. A execução para em erro e recusa reiniciar um lote já iniciado.
+
+```powershell
+$fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+& "$fx\csc.exe" /nologo /codepage:65001 /platform:x64 /r:System.Security.dll /r:System.Web.Extensions.dll /r:System.Net.Http.dll /main:Traduz.Amostra /out:bin\Amostra.exe Conta.cs Motor.cs Versao.cs tests\Amostra.cs
+.\bin\Amostra.exe --catalogo
+```
+
+## Contribuir
+
+Ao corrigir uma falha, forneça um caso que reproduza o problema e um caso semelhante que deve continuar intacto. Use somente exemplos fictícios. Confira o comportamento em campo editável e em texto recebido, ao cancelar e ao mudar de janela. Preserve a regra de nunca simular Enter. Não adicione tokens, dados de clientes, binários ou pastas de configuração.
+
+Para preparar uma distribuição assinada depois de validar o candidato, siga [Assinatura](publicacao/ASSINATURA.md). Alterações de versão também precisam atualizar a lista de arquivos em [Empacotar.ps1](Empacotar.ps1).

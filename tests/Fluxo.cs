@@ -1,0 +1,228 @@
+#if TEST && MOTOR_TEST && FLUXO
+using System;
+using System.Windows.Forms;
+using System.Diagnostics;
+using System.Threading;
+using System.Runtime.InteropServices;
+
+namespace Traduz {
+  internal sealed partial class Selecao {
+    internal static int Colagens{get{return pasteCount;}}
+    internal static bool IgnorarEscrita{set{ignore=value;}}
+    internal static string Valor{get{return f.Valor;}}
+    internal static void CampoAtual(string valor){
+      Simular(false);f.Valor=f.Trecho=valor;
+    }
+    internal static void Simular(bool ler){
+      estilo=ler?0:0x40000000;
+      string original=ler?"¡Hola!":"Oi";
+      f=new Campo{Id="abc",Editavel=!ler,Valor=original,Trecho=original,Inicio=0};
+      Campo.Simular=()=>new Campo{Id="abc",Editavel=!ler,Valor=f.Valor,Inicio=0,Trecho=f.Trecho};
+    }
+  }
+  sealed partial class TraduzApp {
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    void Exigir(bool ok,string caso){if(!ok)throw new Exception(caso+" "+status.Text+" "+hint.Text);Console.WriteLine("OK "+caso);}
+    async System.Threading.Tasks.Task Aguardar(Func<bool> pronto){
+      var sw=Stopwatch.StartNew();
+      do{await System.Threading.Tasks.Task.Delay(10);}while(!pronto()&&sw.ElapsedMilliseconds<3400);
+      if(!pronto())throw new Exception("Espera em "+status.Text+" "+hint.Text);
+    }
+    void Clicar(string nome){
+      foreach(Control c in painel.Controls)if(c.Visible&&c.Enabled&&c.Text==nome){
+        IntPtr meio=(IntPtr)(c.Width/2|((c.Height/2)<<16));
+        SendMessage(c.Handle,0x201,(IntPtr)1,meio);
+        SendMessage(c.Handle,0x202,IntPtr.Zero,meio);return;
+      }
+      throw new Exception("Botão ausente "+nome);
+    }
+    async System.Threading.Tasks.Task Testar(){
+      await Aguardar(()=>ready.WaitOne(0));Selecao.Simular(false);Translate();
+      await Aguardar(()=>busy&&hint.Visible&&etapa=="Traduzindo…");
+      var r=hint.BotaoCancelar;
+      var xy=(IntPtr)((r.Left+r.Width/2)|((r.Top+r.Height/2)<<16));
+      engine.TestMode="directions";
+      var sw=Stopwatch.StartNew();
+      SendMessage(hint.Handle,0x201,(IntPtr)1,xy);
+      SendMessage(hint.Handle,0x202,IntPtr.Zero,xy);
+      await Aguardar(()=>!busy);
+      Exigir(sw.ElapsedMilliseconds<1700 && Selecao.Colagens==0 && Selecao.Valor=="Oi" && hint.Text.Contains("Cancelado"),"botão cancela tradução bloqueada sem inserir");
+      await Aguardar(()=>ready.WaitOne(0));
+      Exigir(engine.Started==2,"reativa conexão após cancelamento");
+      Translate();Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Colagens==1 && Selecao.Valor=="¡Hola!" && !painel.Visible,"rascunho após cancelar sem colagem duplicada");
+      Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Colagens==1 && Selecao.Valor=="¡Hola!" && painel.Visible && !painel.InvokeRequired &&
+        painel.Conteudo=="Olá!","mensagem recebida em português com original preservado");
+      for(int i=0;i<10;i++){
+        painel.Limpar();
+        Selecao.Simular(true);
+        SendMessage(hot.Handle,0x0312,(IntPtr)3911,(IntPtr)((69<<16)|1));
+        await Aguardar(()=>!busy);
+        if(!painel.Visible||painel.Conteudo!="Olá!"||Selecao.Colagens!=1||Selecao.Valor!="¡Hola!")
+          throw new Exception("Falha na leitura consecutiva "+i+" "+hint.Text);
+      }
+      Exigir(true,"10 acionamentos de Alt+E por WM_HOTKEY até o painel sem escrita");
+      painel.Limpar();TrocarIdioma(true);await Aguardar(()=>ready.WaitOne(0));
+      Exigir(ingles&&Preferencia.Ler(Preferencia.Arquivo),"salva inglês");
+      Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Colagens==2&&Selecao.Valor=="Hi!"&&engine.IdiomaResultado=="EN","português para inglês após troca");
+      Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
+      Exigir(painel.Conteudo=="Olá!"&&engine.IdiomaResultado=="PT"&&Selecao.Colagens==2,"espanhol continua para português");
+      painel.Limpar();TrocarIdioma(false);await Aguardar(()=>ready.WaitOne(0));
+      Exigir(!ingles&&!Preferencia.Ler(Preferencia.Arquivo),"salva espanhol");
+      Selecao.Simular(false);Selecao.IgnorarEscrita=true;Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Valor=="Oi"&&Selecao.Colagens==3&&painel.Visible&&painel.Conteudo=="¡Hola!",
+        "campo ignorou a escrita, oferece cópia sem repetir a inserção");
+      Selecao.IgnorarEscrita=false;painel.Limpar();
+      Selecao.Simular(false);int consultas=0;
+      Campo.Simular=()=>new Campo{Id="abc",Editavel=++consultas==1,Valor="Oi",Trecho="Oi",Inicio=0};
+      Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Colagens==3&&painel.Visible&&painel.Conteudo=="¡Hola!",
+        "sem confirmação de edição mostra a tradução sem colar");
+      Clicar("Ajustar");Clicar("Informal");await Aguardar(()=>!busy);
+      Exigir(versoes.Textos.Count==2&&painel.Conteudo=="¡Buenas!"&&Selecao.Colagens==3,"variação sem escrita");
+      painel.Recolher();
+      Exigir(painel.Recolhida&&painel.Visible&&painel.Conteudo=="¡Buenas!","clique externo preserva a escolha");
+      Clicar("Retomar");
+      Exigir(!painel.Recolhida&&painel.Conteudo=="¡Buenas!","retomar com o mesmo texto");
+      Clicar("Inicial");Exigir(painel.Conteudo=="¡Hola!","volta à primeira");
+      Clicar("Informal");Exigir(!busy&&painel.Conteudo=="¡Buenas!","reutiliza tom sem chamada");
+      Clicar("Outra versão");await Aguardar(()=>!busy);
+      Exigir(versoes.Textos.Count==2&&painel.Conteudo=="¡Buenas!","repetição rejeitada sem perder versões");
+      painel.Limpar();
+      Exigir(rever.Available,"última tradução disponível ao fechar");
+      Reabrir(null,false);await Aguardar(()=>!busy);Exigir(painel.Conteudo=="¡Buenas!","reabrir com versão selecionada");
+      SendMessage(painel.Handle,0x10,IntPtr.Zero,IntPtr.Zero);
+      Exigir(!painel.IsDisposed&&!painel.Visible&&painel.Conteudo==null,"fechar sem descartar painel");
+      Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
+      Exigir(versoes.Textos.Count==1,"novo rascunho com tradução automática");
+      Reabrir(null,true);await Aguardar(()=>!busy);await System.Threading.Tasks.Task.Delay(380);
+      Clicar("Profissional");await Aguardar(()=>!busy);
+      Exigir(Selecao.Valor=="¡Hola!"&&painel.Conteudo=="¡Buenas!","ajustar só altera prévia");
+      foreach(Control c in painel.Controls)if(c.Text=="Colar"||c.Text=="No campo")throw new Exception("Ação de colagem ainda presente");
+      Exigir(Selecao.Colagens==4&&painel.Visible&&Selecao.Valor=="¡Hola!","versões sem colagem direta");
+      Clicar("Inicial");Exigir(painel.Conteudo=="¡Hola!"&&Selecao.Colagens==4,"ver inicial preserva o rascunho");
+      Clicar("Direto");Clicar("Cancelar");await Aguardar(()=>!busy);
+      Exigir(versoes.Textos.Count==2&&painel.Visible&&!painel.Esperando,"cancelar preserva versões");
+      for(int i=0;i<5;i++)versoes.Adicionar("Alternativa","Texto "+i);
+      painel.Atualizar();Clicar("Próxima");
+      Exigir(versoes.Atual==0&&painel.Conteudo=="¡Hola!","última volta à inicial");
+      Clicar("Anterior");Exigir(versoes.Atual==6&&painel.Conteudo=="Texto 4","inicial volta à última");
+      painel.Escolher(1);
+      painel.Recolher();Clicar("Retomar");
+      Exigir(Selecao.Colagens==4&&painel.Visible&&painel.Conteudo=="¡Buenas!","retomar versões não insere texto");
+      Selecao.CampoAtual("texto que editei depois");painel.Escolher(0);
+      Exigir(Selecao.Colagens==4&&Selecao.Valor=="texto que editei depois","preserva edição posterior");
+      painel.Limpar();
+      Reabrir(null,false);await Aguardar(()=>!busy);
+      painel.Limpar();
+      await Aguardar(()=>!warming);
+      using(var agir=new System.Windows.Forms.Timer{Interval=80}){
+        agir.Tick+=(s,e)=>{
+          Opcoes op=null;
+          foreach(Form f in Application.OpenForms)if(f is Opcoes)op=(Opcoes)f;
+          if(op==null||!op.Visible)return;
+          agir.Stop();
+          if(op.AcceptButton==null||((Control)op.AcceptButton).Enabled)throw new Exception("O gravador não abriu pelo atalho.");
+          Message tecla=Message.Create(op.Handle,0x100,(IntPtr)Keys.Y,IntPtr.Zero);
+          typeof(Opcoes).GetMethod("ProcessCmdKey",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
+            .Invoke(op,new object[]{tecla,Keys.Control|Keys.Shift|Keys.Y});
+          foreach(Control grupo in op.Controls)foreach(Control botao in grupo.Controls)
+            if(botao is RadioButton&&botao.Text=="Informal")((RadioButton)botao).PerformClick();
+          op.AcceptButton.PerformClick();
+        };
+        agir.Start();menu.Items[0].PerformClick();
+        await Aguardar(()=>!configurando&&perfil.Tom=="Informal");
+      }
+      Exigir(Perfil.Ler(Perfil.Caminho).Tom=="Informal"&&preferencias.Tag.ToString()=="Informal","tom salvo e exibido no menu");
+      Exigir(hot.Registered&&hot.Atual.Virtual==89&&Selecao.TeclaAtiva==89&&
+        menu.Items[0].Text.Contains("Ctrl + Shift + Y"),"tecla gravada pelo menu e escuta atualizada");
+      System.IO.File.Delete(Preferencia.Arquivo+".atalho");
+      await Aguardar(()=>!warming);
+      Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
+      Exigir(versoes!=null&&versoes.TomInicial=="Informal"&&Selecao.Valor=="¡Hola!",
+        "próxima tradução usa o tom salvo");
+      System.IO.File.Delete(Perfil.Caminho);
+      painel.Limpar();
+      await Aguardar(()=>!warming);
+      perfil=new Perfil(extras:true,historico:true,discreto:true);
+      Exigir(hot.Extras(true)==null,"atalhos extras disponíveis");
+      Preparar(false);await Aguardar(()=>!warming);
+      int anteriores=Selecao.Colagens;
+      Selecao.Simular(false);Executar("en",(int)Keys.F8);await Aguardar(()=>!busy);
+      Exigir(Selecao.Valor=="Hi!"&&Selecao.Colagens==anteriores+1&&recibo!=null&&!hint.Visible,
+        "inglês sob demanda com modo discreto");
+      Selecao.CampoAtual("Hi!");
+      Executar("desfazer",(int)Keys.F10);await Aguardar(()=>!busy);
+      Exigir(Selecao.Valor=="Oi"&&recibo==null&&Selecao.Colagens==anteriores+2,"desfazer local sem modelo");
+      Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
+      painel.Limpar();Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
+      Exigir(medidas.Acertos==1&&painel.Conteudo=="Olá!"&&recentes.Todos().Length==2,
+        "reutiliza a tradução inicial da mesma conta");
+      versoes.Adicionar("Informal","Oi, amigo!");
+      painel.Limpar();await Aguardar(()=>!warming);
+      menu.Show(new System.Drawing.Point(40,40));
+      Exigir(historico.Available&&historico.Enabled&&historico.DropDownItems.Count==4&&
+        !historico.DropDownItems[0].Text.Contains("Hola")&&diagnostico.HasDropDownItems,"menu sem textos privados");
+      historico.ShowDropDown();
+      historico.DropDownItems[0].PerformClick();
+      await Aguardar(()=>!busy&&painel.Visible&&!menu.Visible);
+      Exigir(painel.Conteudo=="Oi, amigo!","ajuste após cache permanece no histórico");
+      painel.Limpar();Selecao.Simular(true);Executar("es",(int)Keys.F7);await Aguardar(()=>!busy);
+      Exigir(painel.Conteudo=="¡Hola!","espanhol sob demanda");
+      Variar("reversa");await Aguardar(()=>!busy);
+      Exigir(versoes.Conferencias.ContainsKey(0)&&versoes.Conferencias[0]=="Olá!"&&painel.Conteudo=="¡Hola!",
+        "conferir em português preserva a versão selecionada");
+      painel.Limpar();Selecao.Simular(true);Executar("corrigir",(int)Keys.F9);await Aguardar(()=>!busy);
+      Exigir(versoes.Correcao&&painel.Visible&&Selecao.Colagens==anteriores+2,"correção de mensagem só aparece no painel");
+      painel.Limpar();Selecao.CampoAtual("Oi 781");Translate();await Aguardar(()=>!busy);
+      Exigir(Selecao.Valor=="Oi 781"&&painel.Visible&&versoes.Aviso!=null&&recentes.Buscar("pt-es","Oi 781")==null,
+        "número removido impede substituição automática e cache");
+      painel.Limpar();
+      Esquecer();Exigir(!rever.Available&&versoes==null,"descarta versões");
+      toggle.PerformClick();
+      Exigir(paused&&!hot.Registered&&!painel.Visible,"pausar");
+      toggle.PerformClick();
+      Exigir(!paused&&hot.Registered,"retomar");
+      await Aguardar(()=>!warming);
+      engine.TestMode="limite";
+      int insercoes=Selecao.Colagens;
+      Selecao.Simular(false);Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(limiteUso&&usoMenu.Available&&usoMenu.Text.Contains("Gerenciar uso")&&
+        insercoes==Selecao.Colagens&&Selecao.Valor=="Oi","limite oferece gerenciar uso sem inserir");
+      engine.TestMode="directions";
+      Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(insercoes==Selecao.Colagens&&limiteUso,"não repete pedidos com limite atingido");
+      usoMenu.PerformClick();Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.Colagens==insercoes+1&&!limiteUso,"retoma após ação explícita");
+      engine.LimparConta();Preparar(false);await Aguardar(()=>!warming);
+      Esquecer();Selecao.Simular(false);
+      int antes=MotorTest.Pedidos;
+      MotorTest.DuranteCatalogo=()=>Selecao.CampoAtual("Nova seleção no mesmo editor");
+      try{Translate();await Aguardar(()=>!busy&&!warming);}
+      finally{MotorTest.DuranteCatalogo=null;}
+      Exigir(MotorTest.Pedidos==antes&&Selecao.Valor=="Nova seleção no mesmo editor",
+        "mudança durante a consulta do catálogo bloqueia envio e inserção");
+    }
+    public static int Main(string[] args){
+      return Isolado.Run(()=>{
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);Application.EnableVisualStyles();
+        Control.CheckForIllegalCrossThreadCalls=true;
+        Exception erro=null;
+        using(var app=new TraduzApp())
+        using(var iniciar=new System.Windows.Forms.Timer{Interval=10}){
+          iniciar.Tick+=async (s,e)=>{
+            iniciar.Stop();
+            try{await app.Testar();}catch(Exception x){Console.WriteLine(x);erro=x;}
+            finally{app.ExitThread();}
+          };
+          iniciar.Start();Application.Run(app);
+        }
+        if(System.IO.File.Exists(Preferencia.Arquivo))System.IO.File.Delete(Preferencia.Arquivo);
+        if(erro!=null)throw erro;
+      });
+    }
+  }
+}
+#endif

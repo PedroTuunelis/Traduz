@@ -1,0 +1,131 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Automation;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Web.WebView2.Core;
+using System.Threading.Tasks;
+using System.Text;
+// Teste opcional com WebView2, em um desktop separado e sem acesso ao provedor.
+namespace Traduz{
+class Lab{
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct SI {public int cb;public string reserved,desktop,title;public int x,y,w,h,cx,cy,f,flags;public short show,count;public IntPtr res,si,so,se;}
+ [StructLayout(LayoutKind.Sequential)]struct PI {public IntPtr h,th;public int pid,tid;}
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr CreateDesktop(string n,IntPtr a,IntPtr b,uint c,uint d,IntPtr e);
+ [DllImport("user32.dll")]static extern bool CloseDesktop(IntPtr h);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool CreateProcess(string exe,string cmd,IntPtr a,IntPtr b,bool c,int f,IntPtr env,string cwd,ref SI si,out PI pi);
+ [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr h);
+ [DllImport("user32.dll")]static extern IntPtr GetThreadDesktop(uint id);
+ [DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool GetUserObjectInformation(IntPtr h,int n,StringBuilder b,int l,out int size);
+ static void Log(object msg){System.IO.File.AppendAllText("WebLeitura.log",msg+"\n");}
+ [STAThread] static int Main(string[] args){
+ if(args.Length==0){
+   string d="LabTraduz"+Guid.NewGuid().ToString("N");var z=IntPtr.Zero;var desk=CreateDesktop(d,z,z,0,0x1ff,z);if(desk==z)throw new Exception("Desktop");
+   try{var si=new SI{cb=Marshal.SizeOf(typeof(SI)),desktop=d};PI pi;var path=Application.ExecutablePath;
+    if(!CreateProcess(path,"\""+path+"\" "+d,z,z,false,0x08000000,z,Environment.CurrentDirectory,ref si,out pi))throw new Exception("Process "+Marshal.GetLastWin32Error());
+    var proc=Process.GetProcessById(pi.pid);var opened=proc.Handle;CloseHandle(pi.th);CloseHandle(pi.h);if(!proc.WaitForExit(38000)){proc.Kill();return 2;}return proc.ExitCode;
+   }finally{CloseDesktop(desk);}
+ }
+ var b=new StringBuilder(100);int size;
+ if(!GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),2,b,200,out size)||b.ToString()!=args[0])return 3;
+ System.IO.File.WriteAllText("WebLeitura.log","Desktop separado confirmado\n");
+ using(var f=new Form{ShowInTaskbar=false,Width=720,Height=340})
+ using(var w=new WebView2{Dock=DockStyle.Fill}){
+   int ret=1;
+   f.Controls.Add(w);
+   f.Shown+=async (s,evento)=>{
+    try{
+     var env=await CoreWebView2Environment.CreateAsync(null,Environment.CurrentDirectory+@"\perfil-web-teste",new CoreWebView2EnvironmentOptions("--force-renderer-accessibility --disable-background-networking"));
+     await w.EnsureCoreWebView2Async(env);
+     var page=new TaskCompletionSource<bool>();w.NavigationCompleted+=(sender,ev)=>page.TrySetResult(ev.IsSuccess);
+     w.NavigateToString("<!doctype html><meta charset='utf-8'><main><h1>Exemplos</h1><section id='deep'><blockquote id='msg'>Oi, tudo bem? Como foi seu final de semana?</blockquote></section><aside><button id='pop'>Ações da seleção</button></aside><div contenteditable='true' role='textbox' aria-label='LabTraduz' id='box'><p>Rascunho de controle</p></div><input type=password id='pass'></main>");
+     await page.Task;w.Focus();
+     var depth=await w.ExecuteScriptAsync("(()=>{const t=document.getElementById('msg');for(let i=0;i<30;i++){let g=document.createElement('section');g.setAttribute('role','group');g.setAttribute('aria-label','grupo');t.replaceWith(g);g.append(t);}return document.querySelectorAll('#deep [role=group]').length;})()");
+     if(depth!="30")throw new Exception("Mensagem de teste não foi criada");
+     var hwnd=f.Handle;
+     await w.ExecuteScriptAsync("getSelection().selectAllChildren(msg)");
+     var el=await Task.Run(async()=>{
+       for(int i=0;i<24;i++){
+         await Task.Delay(180);
+         var x=AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.NameProperty,"LabTraduz"));
+         if(x!=null)return x;
+       }return null;
+     });
+     if(el==null)throw new Exception("Editor ausente");
+     foreach(var js in new[]{"getSelection().selectAllChildren(msg)","pop.focus();getSelection().selectAllChildren(msg)","getSelection().collapseToStart()","box.focus();getSelection().selectAllChildren(box)","pop.focus();getSelection().selectAllChildren(box)","pass.focus()"}){
+       Log("caso "+js);
+       await w.ExecuteScriptAsync(js);
+       await Task.Delay(190);
+       await Task.Run(()=>{
+         var doc=el;
+         for(int i=0;i<72&&doc.Current.ControlType!=ControlType.Document;i++)doc=TreeWalker.RawViewWalker.GetParent(doc);
+         var focused=AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.HasKeyboardFocusProperty,true));
+         if(focused==null)throw new Exception("foco");
+         var handleRender=new IntPtr(TreeWalker.RawViewWalker.GetParent(doc).Current.NativeWindowHandle);
+         var nativo=Campo.LerRender(Process.GetCurrentProcess().Id,hwnd,handleRender);
+         if(js.Contains("selectAllChildren(msg)")){
+           if(Campo.LerRender(Process.GetCurrentProcess().Id,hwnd,handleRender,doc)==null||
+              Campo.LerRender(Process.GetCurrentProcess().Id,hwnd,handleRender,el)!=null)throw new Exception("origem não confirmada");
+           if(nativo==null||nativo.Trecho!="Oi, tudo bem? Como foi seu final de semana?"||nativo.Editavel)throw new Exception("leitura nativa");
+           if(Campo.LerRender(Process.GetCurrentProcess().Id+1,hwnd,handleRender)!=null)throw new Exception("PID inválido");
+         }else if(nativo!=null&&!string.IsNullOrEmpty(nativo.Trecho))throw new Exception("leitura indevida por HWND");
+         if(js.StartsWith("pass")){
+           try{Campo.LerFoco(focused,focused.Current.ProcessId);throw new Exception("senha");}
+           catch(TraduzError){Log("OK senha bloqueada");return;}
+         }
+         var f1=Campo.LerFoco(focused,focused.Current.ProcessId);
+         var f2=Campo.LerFoco(focused,focused.Current.ProcessId);
+         bool editor=js.StartsWith("box");
+         bool msg=js.Contains("selectAllChildren(msg)");
+         Log("recebido="+(f1==null?"null":f1.Trecho)+" editavel="+(f1!=null&&f1.Editavel));
+         if(msg||editor){
+            var render=new IntPtr(TreeWalker.RawViewWalker.GetParent(doc).Current.NativeWindowHandle);
+            var host=Campo.LerFoco(focused,Process.GetCurrentProcess().Id,hwnd,render);
+            if(msg&&(host==null||host.Editavel||host.Trecho!=f1.Trecho))throw new Exception("WebView2 em outra PID");
+            if(editor&&host!=null)throw new Exception("edição remota");
+            if(Campo.LerFoco(focused,Process.GetCurrentProcess().Id,render,render)!=null)throw new Exception("janela inválida");
+            if(Campo.LerFoco(focused,Process.GetCurrentProcess().Id,hwnd,new IntPtr(1))!=null)throw new Exception("foco inválido");
+           if(f1==null||f2==null||f1.Trecho!=(editor?"Rascunho de controle":"Oi, tudo bem? Como foi seu final de semana?")||
+             f1.Trecho!=f2.Trecho||f1.Id!=f2.Id||f1.Editavel!=editor||f2.Editavel!=editor)throw new Exception("Falha de leitura");
+         }else if(f1!=null&&!string.IsNullOrEmpty(f1.Trecho))throw new Exception("Leitura indevida");
+         if(Campo.LerFoco(focused,focused.Current.ProcessId+1)!=null)throw new Exception("PID diferente");
+         Log("OK");
+       });
+     }
+     await w.ExecuteScriptAsync("pop.insertAdjacentHTML('afterend','<button id=other>Outra ação</button>');msg.textContent='Hola Hola';");
+     Func<Task<Campo>> ler=()=>Task.Run(()=>{
+       var foco=AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants,
+          new PropertyCondition(AutomationElement.HasKeyboardFocusProperty,true));
+       return Campo.LerFoco(foco,foco.Current.ProcessId);
+     });
+     Campo primeiro=null;
+     for(int i=0;i<10;i++){
+       await w.ExecuteScriptAsync("pop.focus();getSelection().setBaseAndExtent(msg.firstChild,0,msg.firstChild,4)");
+       await Task.Delay(75);
+       primeiro=await ler();
+       await w.ExecuteScriptAsync("other.focus()");
+       await Task.Delay(75);
+       var segundo=await ler();
+       if(primeiro==null||segundo==null||primeiro.Editavel||segundo.Editavel||primeiro.Trecho!="Hola"||
+          primeiro.Id!=segundo.Id||!await Task.Run(()=>primeiro.MesmoIntervalo(segundo)))
+         throw new Exception("Falso positivo ao mudar o foco da barra");
+     }
+     Log("OK 10 trocas de foco com o trecho mantido");
+     await w.ExecuteScriptAsync("getSelection().setBaseAndExtent(msg.firstChild,5,msg.firstChild,9)");
+     await Task.Delay(120);
+     var repetido=await ler();
+     if(repetido==null||repetido.Trecho!="Hola"||await Task.Run(()=>primeiro.MesmoIntervalo(repetido)))
+       throw new Exception("Outra ocorrência da mesma palavra não foi distinguida");
+     Log("OK mudança real para ocorrência idêntica");
+     if(await w.ExecuteScriptAsync("box.textContent")!="\"Rascunho de controle\"")
+       throw new Exception("Rascunho mudou");
+     ret=0;
+    }catch(Exception ex){Log(ex);}finally{f.Close();}
+   };
+   Application.Run(f);return ret;
+ }
+ }
+}}

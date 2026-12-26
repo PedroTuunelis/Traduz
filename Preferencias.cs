@@ -1,0 +1,174 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace Traduz {
+  internal sealed class Perfil {
+    internal const string AvisoInvalido="Perfil inválido. Abra Preferências.";
+    internal readonly bool Valido;
+    internal static readonly string[] Regioes={"Neutro","Argentina","México","Espanha"};
+    internal static readonly string[] Contextos={"Geral","Tecnologia e produto","Atendimento","Negócios"};
+    internal const int LimiteGlossario=600;
+    internal readonly string Conta,Modelo,Esforco,Tom,Regiao,Contexto,Glossario;
+    internal readonly bool Formalidade,Discreto,Extras,Historico,Iniciar;
+    static readonly Encoding utf8=new UTF8Encoding(false,true);
+    internal Perfil(string conta="ChatGPT",string modelo="gpt-6.2-sol",string esforco="low",string tom="Natural",
+                    string regiao="Neutro",string contexto="Geral",string glossario="",bool formalidade=false,
+                    bool discreto=false,bool extras=false,bool historico=false,bool iniciar=false){
+      Conta=conta;Modelo=modelo;Esforco=esforco;Tom=tom;
+      Regiao=regiao;Contexto=contexto;Glossario=Normalizar(glossario);
+      Formalidade=formalidade;Discreto=discreto;Extras=extras;Historico=historico;Iniciar=iniciar;
+      Valido=conta=="ChatGPT"&&
+        Array.IndexOf(Regioes,regiao)>=0&&Array.IndexOf(Contextos,contexto)>=0&&ErroGlossario(Glossario)==null&&
+        Regex.IsMatch(modelo??"",@"\Agpt-[a-z0-9._-]{1,72}\z")&&
+        Regex.IsMatch(esforco??"",@"\A(low|medium|high|xhigh|max|ultra|none|minimal|default)\z")&&
+        Regex.IsMatch(tom??"",@"\A(Natural|Informal|Profissional|Direto)\z");
+    }
+    internal static string Normalizar(string texto){return (texto??"").Replace("\r\n","\n").Replace('\r','\n');}
+    internal static string ErroGlossario(string texto){
+      if(texto.Length>LimiteGlossario)return "Use no máximo 600 caracteres.";
+      if(texto.Length==0)return null;
+      if(Regex.IsMatch(texto,@"[^\P{Cc}\n]|\p{Cf}|\p{Zl}|\p{Zp}"))return "Remova os caracteres de controle.";
+      try{utf8.GetByteCount(texto);}catch(EncoderFallbackException){return "Confira os caracteres do glossário.";}
+      if(String.IsNullOrWhiteSpace(texto))return "Informe um termo ou limpe o glossário.";
+      return null;
+    }
+    internal static string Caminho{get{return Preferencia.Arquivo+".perfil";}}
+    internal static Perfil Ler(string arquivo){
+      try{
+        // File.Exists também retorna false em erros de acesso. Só a ausência é primeiro uso.
+        using(var f=File.Open(arquivo,FileMode.Open,FileAccess.Read,FileShare.Read))
+        using(var leitor=new StreamReader(f,utf8)){
+          if(f.Length<=4096){
+            var s=leitor.ReadToEnd().Split('|');
+            if(s.Length==4&&f.Length<512){
+              var p=new Perfil(s[0],s[1],s[2],s[3]);
+              if(p.Valido)return p;
+            }else if(s.Length==9&&s[0]=="v2"&&Regex.IsMatch(s[7],@"\A[01]{5}\z")){
+              string b=s[7];
+              var p=new Perfil(s[1],s[2],s[3],s[4],s[5],s[6],utf8.GetString(Convert.FromBase64String(s[8])),
+                b[0]=='1',b[1]=='1',b[2]=='1',b[3]=='1',b[4]=='1');
+              if(p.Valido)return p;
+            }
+          }
+        }
+      }catch(FileNotFoundException){return new Perfil();}
+      catch(DirectoryNotFoundException){return new Perfil();}
+      catch(FormatException){}catch(DecoderFallbackException){}
+      catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+      return new Perfil("","","");
+    }
+    internal bool Salvar(string arquivo){
+      if(!Valido)return false;
+      string flags="";
+      foreach(bool ativo in new[]{Formalidade,Discreto,Extras,Historico,Iniciar})flags+=ativo?"1":"0";
+      // Base64 delimita as linhas e o caractere | do glossário. O arquivo local não é cifrado.
+      return Preferencia.Gravar(arquivo,String.Join("|","v2",Conta,Modelo,Esforco,Tom,Regiao,Contexto,flags,
+        Convert.ToBase64String(utf8.GetBytes(Glossario))));
+    }
+    internal string Resumo(){
+      if(!Valido)return "Revisar perfil";
+      string nome=Modelo.Replace("gpt-","GPT-");
+      nome=Regex.Replace(nome,"-([a-z])",m=>" "+m.Groups[1].Value.ToUpperInvariant());
+      string nivel=Opcoes.Nome(Esforco);
+      return nome+" · "+nivel;
+    }
+  }
+  sealed partial class TraduzApp {
+    partial void AplicarOpcoes(Perfil novo,ref string erro);
+    partial void PerfilAlterado(Perfil anterior);
+    Perfil perfil=Perfil.Ler(Perfil.Caminho);
+    ToolStripMenuItem preferencias;
+    bool configurando;
+    void InstalarPreferencias(){
+      preferencias=new ToolStripMenuItem("Preferências",null,(s,e)=>{
+        bandeja.Fechar();
+        SynchronizationContext.Current.Post(_=>MostrarPreferencias(false),null);
+      });
+      menu.Items[0].Click+=(s,e)=>{
+        bandeja.Fechar();
+        SynchronizationContext.Current.Post(_=>MostrarPreferencias(true),null);
+      };
+      menu.Items.Insert(menu.Items.IndexOf(exitItem),preferencias);
+      AtualizarPerfil();
+    }
+    void AtualizarPerfil(){
+      menu.Items[0].Tag=perfil.Resumo();
+      menu.Items[0].Text="Traduz    ·    "+hot.Atual;
+      menu.Items[0].AccessibleName="Alterar atalho global. Atual "+hot.Atual;
+      Selecao.TeclaAtiva=hot.Atual.Virtual;
+      preferencias.Tag=perfil.Valido?perfil.Tom:"Revisar perfil";
+      preferencias.AccessibleName=perfil.Valido?"Preferências. Tom inicial "+perfil.Tom+". Conta, modelo e esforço.":"Preferências. Escolha conta, modelo e esforço.";
+      reconnectItem.Text="Reconectar ao "+perfil.Conta;
+    }
+    async void MostrarPreferencias(bool gravar){
+      if(quit||busy||configurando||warming)return;
+      ConferirInicio();
+      configurando=true;UpdateTip();
+      try{
+        hint.Set(5,"Carregando opções…","");
+        string[][] modelos=null;
+#if FLUXO
+        string aviso=null;
+        await Task.Delay(10);
+        modelos=new[]{new[]{"ChatGPT","gpt-6.2-sol","GPT-6.2 Sol","low,medium,high"}};
+#else
+        string aviso=null;
+        if(Conta.Conectada){
+          try{modelos=await Task.Run(()=>Motor.ListarModelos());}
+          catch(TraduzError erro){aviso=erro.Message;}
+          catch(Exception){aviso="Não consegui listar os modelos. Verifique a conexão.";}
+        }else aviso="Conecte pelo menu Conta ChatGPT.";
+#endif
+        if(quit)return;
+        hint.Clear();
+        var linhas=new List<string[]>();
+        if(modelos!=null)linhas.AddRange(modelos);
+        Opcoes op=null;
+        Func<Tecla,string> salvar=nova=>{
+          var novo=op.NovoPerfil();
+          if(!novo.Valido)return "Confira a conta, o modelo e o esforço.";
+          var anterior=hot.Atual;
+          string erro;
+          if(!hot.Trocar(nova,paused,out erro))return erro??"Não foi possível registrar a combinação.";
+          // Um conflito de atalho nunca pode substituir um perfil ainda não recuperado.
+          string falha=null;
+          AplicarOpcoes(novo,ref falha);
+          bool gravou=falha==null&&novo.Salvar(Perfil.Caminho);
+          if(!gravou&&falha==null){
+            string retorno=null;
+            AplicarOpcoes(perfil,ref retorno);
+            falha=retorno==null?"Não consegui salvar as preferências.":"Falha ao reverter. "+retorno;
+          }
+          bool reverteu=gravou||anterior.Combinacao==nova.Combinacao||hot.Trocar(anterior,paused,out erro);
+          if(!gravou&&paused&&hot.Registered)hot.Pause();
+          if(hot.Registered)keyOK.Set();else keyOK.Reset();
+          conflict=!paused&&!hot.Registered;
+          if(!gravou){
+            AtualizarPerfil();
+            return reverteu?falha:falha+" Atalho atual "+hot.Atual+".";
+          }
+          toggle.Text=paused?"Retomar "+hot.Atual:"Pausar atalho";
+          if(novo.Conta!=perfil.Conta)Esquecer();
+          var antigo=perfil;
+          perfil=novo;AtualizarPerfil();notice.Visible=false;PerfilAlterado(antigo);
+          return null;
+        };
+        using(op=new Opcoes(perfil.Tom,perfil.Conta,perfil.Modelo,perfil.Esforco,linhas.ToArray(),aviso,hot.Atual,salvar,perfil)){
+          if(gravar)op.Shown+=(s,e)=>op.GravarAtalho();
+          if(op.ShowDialog()!=DialogResult.OK||quit)return;
+          Preparar(false);
+        }
+      }catch(Exception){if(!quit)hint.Set(3,"Não consegui abrir as preferências.","");}
+      finally{configurando=false;if(!quit)UpdateTip();}
+    }
+    string ContaAtual(string texto){
+      return texto.Replace("Alt + E",hot.Atual.ToString());
+    }
+  }
+}
