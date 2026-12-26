@@ -142,6 +142,37 @@ class Lab{
          throw new Exception("Seleção parcial de rascunho");
      }
      Log("OK 6 alternâncias entre mensagem formatada com emoji e seleção parcial editável");
+     // O mesmo rascunho pode ter foco direto ou apenas no grupo que o contém.
+     await w.ExecuteScriptAsync("box.insertAdjacentHTML('beforebegin','<div id=wrap tabindex=0></div>');wrap.append(box);box.className='ProseMirror';box.innerHTML='<p><span>Rascunho de controle</span></p>';wrap.insertAdjacentHTML('afterend','<div id=fora tabindex=0>Outro grupo</div>')");
+     Func<AutomationElement> ativo=()=>AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants,
+        new PropertyCondition(AutomationElement.HasKeyboardFocusProperty,true));
+     foreach(var tamanho in new[]{8,20}){
+       string selecionar="box.focus();getSelection().setBaseAndExtent(box.querySelector('span').firstChild,0,box.querySelector('span').firstChild,"+tamanho+")";
+       await w.ExecuteScriptAsync(selecionar);
+       await Task.Delay(125);
+       var direto=await ler();
+       if(direto==null||!direto.Editavel||direto.Trecho!="Rascunho de controle".Substring(0,tamanho))
+          throw new Exception("Foco direto do rascunho");
+       await w.ExecuteScriptAsync("wrap.focus()");
+       await Task.Delay(125);
+       await Task.Run(()=>{
+         var grupo=ativo();
+         if(grupo==null||grupo.Current.ControlType!=ControlType.Group)throw new Exception("Foco do grupo");
+         var pid=grupo.Current.ProcessId;
+         var painel=Campo.LerOrigem(ativo,pid,IntPtr.Zero,IntPtr.Zero,new Campo.Consulta());
+         if(painel==null||painel.Editavel||painel.SolicitaCopia||painel.Id!=direto.Id||
+            painel.Trecho!=direto.Trecho||painel.Inicio!=0||painel.Mesmo(direto))throw new Exception("Rascunho via grupo");
+         if(Campo.LerFoco(grupo,pid+1)!=null)throw new Exception("Grupo em outro processo");
+       });
+       foreach(var destino in new[]{"fora","fora.style.cssText='position:fixed;inset:0';fora","pop"}){
+         await w.ExecuteScriptAsync(destino+".focus()");
+         await Task.Delay(100);
+         var outro=await ler();
+         if(outro!=null&&!outro.Vazio)throw new Exception("Seleção retida fora da caixa");
+       }
+       await w.ExecuteScriptAsync("fora.removeAttribute('style')");
+     }
+     Log("OK rascunho inteiro e parcial, grupo só no painel, outro grupo e botão bloqueados");
      if(await w.ExecuteScriptAsync("box.textContent")!="\"Rascunho de controle\"")
        throw new Exception("Rascunho mudou");
      ret=0;

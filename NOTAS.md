@@ -1,8 +1,13 @@
-# Traduz 1.0.0-rc.8
+# Traduz 1.0.0-rc.9
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
 
-## Correções da RC8
+## Correções da RC9
+
+- Em caixas do Chromium e Electron, o foco pode aparecer primeiro no grupo que envolve o editor. O Traduz compara o trecho e a posição visível no documento e no próprio editor. Se o foco continuar no grupo, abre a tradução no painel sem copiar nem escrever.
+- A substituição continua exigindo foco direto no editor e nova confirmação da seleção. Se o foco passar para outro campo durante a leitura, a operação é interrompida.
+
+## Correções anteriores da RC8
 
 - O Traduz procura o controle interno em foco se a acessibilidade informar apenas a janela do Electron. Confere a ligação entre janela, processo e área de texto.
 - Se faltar a seleção em um controle compatível, pode usar Ctrl + C uma vez, validar a nova cópia e abrir o resultado no painel. A área de transferência e o histórico do Windows podem mudar. Veja [Privacidade](PRIVACIDADE.md).
