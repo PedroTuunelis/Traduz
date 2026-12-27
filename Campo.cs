@@ -36,16 +36,32 @@ namespace Traduz {
     // Uma única segunda tentativa por leitura, no mesmo objeto de UIA.
     // Nunca reiniciar a captura depois de observar um intervalo ou uma recusa.
     internal sealed class Consulta {
-      internal const int PrazoMs=700;
+      // O primeiro acesso pode ativar a árvore de acessibilidade do Chromium.
+      // O prazo cobre a consulta inteira e não é reiniciado em cada chamada.
+      internal const int PrazoMs=1500;
       readonly Action conferir;
       readonly System.Diagnostics.Stopwatch tempo=System.Diagnostics.Stopwatch.StartNew();
       bool repetiu;
+      volatile bool encerrada;
+      long proximaConferencia;
+      internal void Encerrar(){encerrada=true;}
+      internal void Verificar(){
+        long ms=tempo.ElapsedMilliseconds;
+        if(encerrada||ms>=PrazoMs)throw Demora();
+        // O provedor pode devolver o controle após uma troca de janela.
+        // Confira o destino antes de continuar buscando partes do documento.
+        if(conferir!=null&&ms>=proximaConferencia){
+          conferir();proximaConferencia=ms+100;
+        }
+      }
+      internal static TraduzError Demora(){return new TraduzError("O campo demorou para responder. Tente de novo.");}
       internal bool Recusada {get;set;}
 #if !TEST
       // Um editor confirmado pelo documento ainda não é uma seleção autorizada.
       internal Campo Candidato;
 #endif
       internal bool AguardarPonte(){
+        Verificar();
         if(tempo.ElapsedMilliseconds>PrazoMs-110)return false;
         System.Threading.Thread.Sleep(55);
         if(conferir!=null)conferir();
@@ -55,7 +71,9 @@ namespace Traduz {
       internal int Limite {get{return Desfazer?MaxAposTroca:MaxLocal;}}
       internal Consulta(bool desfazer=false,Action verificar=null){Desfazer=desfazer;conferir=verificar;}
       internal T Ler<T>(Func<T> obter){
-        try{return obter();}
+        Verificar();
+        T valor;
+        try{valor=obter();}
         catch(Exception ex){
           // UIA_E_ELEMENTNOTAVAILABLE, UIA_E_TIMEOUT, RPC_E_SERVERCALL_RETRYLATER.
           uint erro=unchecked((uint)ex.HResult);
@@ -65,8 +83,11 @@ namespace Traduz {
           System.Threading.Thread.Sleep(35);
           if(tempo.ElapsedMilliseconds>=PrazoMs)throw;
           if(conferir!=null)conferir();
-          return obter();
+          Verificar();
+          valor=obter();
         }
+        Verificar();
+        return valor;
       }
     }
     internal string Id, Trecho, Valor, ValorAlternativo;
@@ -118,12 +139,21 @@ namespace Traduz {
       if(Valor==null||!PosicaoValida)return null;
       return Valor.Remove(Inicio,Trecho.Length).Insert(Inicio,Normal(nova));
     }
-    // Somente após a escrita. Não flexibiliza as verificações de destino.
+    // Alguns provedores incluem uma quebra extra no fim do documento.
+    // Uma quebra que já existia no campo, porém, não pode desaparecer.
     internal static bool Equivalente(string lido,string esperado){
       if(lido==null||esperado==null)return false;
-      lido=Normal(lido).Replace('\u00a0',' ');
-      esperado=Normal(esperado).Replace('\u00a0',' ');
-      return lido==esperado || lido==esperado+"\n" || esperado==lido+"\n";
+      lido=Normal(lido);esperado=Normal(esperado);
+      return lido==esperado || lido==esperado+"\n";
+    }
+    // A tolerância a espaços inseparáveis vale só dentro da troca. Se o
+    // provedor ainda devolve o original, isso não comprova uma inserção.
+    internal string TrechoGravado(string lido,string enviado){
+      lido=Normal(lido);
+      if(lido==null||!PosicaoValida||lido.Length<Inicio+enviado.Length||Equivalente(lido,Valor))return null;
+      string trecho=lido.Substring(Inicio,enviado.Length);
+      return trecho.Replace('\u00a0',' ')==enviado.Replace('\u00a0',' ')&&
+        Equivalente(lido,Esperado(trecho))?trecho:null;
     }
 #if TEST
     internal static Func<Campo> Simular;
@@ -601,6 +631,10 @@ namespace Traduz {
         !atual.Vazio&&MesmoIntervalo(atual)&&
         ((!PosicaoValida&&!atual.PosicaoValida)||MesmaSelecao(atual));
     }
+    static void EncerrarLeitura(Consulta consulta,Task tarefa){
+      consulta.Encerrar();
+      tarefa.ContinueWith(t=>{var erro=t.Exception;},TaskContinuationOptions.OnlyOnFaulted);
+    }
     internal static async Task<Campo> Ler(int pid,IntPtr janela,IntPtr foco,Campo anterior,bool desfazer=false,Action conferir=null){
       // UI Automation roda fora da thread da bandeja. Nenhuma escrita em tarefas com timeout.
       var consulta=new Consulta(desfazer,conferir);
@@ -609,13 +643,16 @@ namespace Traduz {
           var atual=LerAgora(pid,janela,foco,consulta);
           if(anterior!=null&&!anterior.MesmoIntervalo(atual,consulta))
             throw new TraduzError("A seleção mudou. Selecione de novo.");
+          consulta.Verificar();
           if(atual!=null&&atual.Valor!=null&&atual.Valor.Length>consulta.Limite)atual.Editavel=false;
           return atual;
         }catch(TraduzError){throw;}
         catch(Exception){throw new TraduzError("O Windows não conseguiu ler o controle em foco.");}
       });
-      if(await Task.WhenAny(tarefa,Task.Delay(Consulta.PrazoMs))!=tarefa)
-        throw new TraduzError("O campo demorou para responder. Tente de novo.");
+      if(await Task.WhenAny(tarefa,Task.Delay(Consulta.PrazoMs))!=tarefa){
+        EncerrarLeitura(consulta,tarefa);
+        throw Consulta.Demora();
+      }
       return await tarefa;
     }
   }

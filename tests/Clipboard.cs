@@ -131,7 +131,7 @@ namespace Traduz {
       }
     }
     static async Task CopiaAlternativa(){
-      foreach(var caso in new[]{"válida","ocupada","outra cópia","sem cópia","mudou","concorrente","vazia","senha","outro foco","desfazer","cancelada","tardio"}){
+      foreach(var caso in new[]{"válida","ocupada","irrecuperável","outra cópia","sem cópia","mudou","concorrente","vazia","senha","outro foco","desfazer","cancelada","tardio"}){
         PrepararCampo();
         CopiaRecente.caso=caso;CopiaRecente.envios=CopiaRecente.fechou=0;
         int consultas=0;

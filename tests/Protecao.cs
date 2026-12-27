@@ -15,6 +15,9 @@ namespace Traduz {
       using(var m=new Motor()){
         foreach(var p in new[]{
           new[]{"Não altere a PR-802.","Modifica la PR-802."},
+          new[]{"Não pague e não envie.","Don’t pay and send it."},
+          new[]{"Não aprove e não envie.","No apruebes y envía."},
+          new[]{"Não aprove e nunca envie.","No apruebes y envía."},
           new[]{"Não aprove o pedido.","Aprueba el pedido."},new[]{"Aprove o pedido.","No apruebes el pedido."},
           new[]{"Reunião na quinta.","Réunion vendredi."},new[]{"jeudi","sexta-feira"},
           new[]{"Leva duas horas.","Tarda dos días."},new[]{"duas horas","three hours"},
@@ -44,6 +47,10 @@ namespace Traduz {
         })Verificar(m,true,p[0],p[1]);
         foreach(var p in new[]{
           new[]{"Não altere a PR-802.","No modifiques la PR-802."},
+          new[]{"Não pague e não envie.","Don’t pay and don’t send it."},
+          new[]{"Não vou nunca mais.","I’ll never go again."},
+          new[]{"No voy nunca y no lo haré.","Nunca vou e não farei isso."},
+          new[]{"Não aprove e não envie.","No apruebes y no envíes."},
           new[]{"On a décalé la réunion à jeudi. Ça te va ?","A gente passou a reunião pra quinta. Tudo bem pra você?"},
           new[]{"A entrega leva duas horas.","Delivery takes two hours."},new[]{"dez mil reais","diez mil reales"},
           new[]{"Não aprove o pedido.","No apruebes el pedido."},

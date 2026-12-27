@@ -236,10 +236,16 @@ namespace Traduz {
         Botao(tela,"Ajustes").PerformClick();Conferir(tela);
         Exigir(!Botao(tela,"Ajustes").AccessibleDescription.Contains("Ocultar"),"Os ajustes não foram recolhidos.");
         Botao(tela,"Ajustes").PerformClick();Conferir(tela);
-        Botao(tela,"Copiar original").PerformClick();
+        var copiarOriginal=Botao(tela,"Copiar original");
+        copiarOriginal.PerformClick();
         Exigir(Clipboard.Copia==original.Replace("\n","\r\n")&&lista.Atual==1,"A cópia deve recuperar o original sem trocar a versão.");
+        Exigir(copiarOriginal.Text=="Copiado"&&copiarOriginal.AccessibleName.Contains("original"),
+          "A confirmação da cópia deve preservar a identificação do original.");
         Botao(tela,"Corrigir original").PerformClick();Conferir(tela);
         Exigir(tela.Esperando&&correcoes==1,"A correção deve depender de um pedido explícito.");
+        Botao(tela,"Cancelar");
+        foreach(Control c in tela.Controls)if(c.Visible&&c is Button)
+          Exigir(!c.Text.StartsWith("Copiar"),"Cópia indevida durante a revisão.");
         Botao(tela,"Recolher").PerformClick();
         tela.MostrarCorrecao("Dá para mudar a reunião\npara sexta-feira à tarde?",true);
         Exigir(tela.Recolhida&&!tela.Esperando,"Uma resposta não deve expandir o painel sozinha.");
@@ -251,6 +257,12 @@ namespace Traduz {
         Exigir(Clipboard.Copia==lista.Textos[1],"A correção não deve alterar a cópia da tradução.");
         Botao(tela,"Ocultar correção").PerformClick();Conferir(tela);
         Exigir(!tela.Controls[1].Visible&&lista.Atual==1,"Ocultar deve manter a versão selecionada.");
+        var inicial=Botao(tela,"Inicial");
+        Exigir(inicial.TabStop&&inicial.AccessibleDescription.Contains("Abrir"),"Comparação sem ação acessível.");
+        inicial.PerformClick();
+        Exigir(lista.Atual==0,"A prévia deve abrir a versão inicial.");
+        Botao(tela,"Próxima").PerformClick();
+        Exigir(lista.Atual==1,"A seta deve reabrir a alternativa.");
         Botao(tela,"Anterior").PerformClick();
         Exigir(tela.Conteudo==lista.Textos[0],"Falha ao voltar à tradução inicial.");
         Botao(tela,"Copiar").PerformClick();
@@ -268,6 +280,12 @@ namespace Traduz {
       var area=new Rectangle(-1024,-100,1024,520);
       using(var tela=new Leitura()){
         var caixa=(RichTextBox)tela.Controls[0];
+        tela.PrepararLista(new Versoes("Reunião","¿Podemos pasar la reunión al viernes por la tarde?","ES"),
+          new Rectangle(0,0,1440,844),1,false);
+        tela.Show();caixa.Update();
+        Exigir(caixa.GetLineFromCharIndex(caixa.TextLength-1)>0||caixa.Height<caixa.Font.Height*2,
+          "Uma tradução de uma linha não deve reservar uma linha vazia ao abrir.");
+        tela.Limpar();
         foreach(float escala in new[]{1f,1.25f,1.5f,1.75f,2f}){
           tela.PrepararLista(dados,area,escala,true);tela.Show();
           Conferir(tela);
@@ -295,12 +313,26 @@ namespace Traduz {
         caixa.Select(0,1);
         Exigir(caixa.Text==grande&&caixa.SelectionBackColor.ToArgb()==caixa.BackColor.ToArgb(),
           "Texto extenso deve manter o fundo normal sem reaproveitar destaques.");
+        Exigir(caixa.Height>=caixa.Font.Height*3,"Um trecho sem espaços deve usar a área de leitura disponível.");
         caixa.Select(5799,1);caixa.ScrollToCaret();
         Exigir(caixa.ClientRectangle.Contains(caixa.GetPositionFromCharIndex(5799)),"Fim inacessível pela rolagem.");
         tela.Limpar();
+        const string misto="موعد الاجتماع 15:30\r\nפגישה ביום שישי";
+        tela.PrepararLista(new Versoes("Meeting",misto,"PT"),area,1,false);
+        tela.Show();tela.Focar();
+        var copiar=Botao(tela,"Copiar");
+        copiar.Focus();copiar.PerformClick();
+        Exigir(tela.ActiveControl==copiar&&Clipboard.Copia==misto&&caixa.Text==Campo.Normal(misto),
+          "Copiar deve manter o foco no botão e preservar a ordem lógica de texto bidirecional.");
+        tela.Limpar();
         foreach(bool corrigir in new[]{false,true}){
           var caso=new Versoes(outra,inicio,"ES"){InsercaoParcial=true,Correcao=corrigir};
-          tela.PrepararLista(caso,area,2,true);tela.Show();Conferir(tela);
+          foreach(float escala in new[]{1.25f,2f}){
+            tela.PrepararLista(caso,area,escala,true);tela.Show();Conferir(tela);
+            Exigir(area.Contains(tela.Bounds)&&tela.AccessibleDescription.Contains("parcial")&&
+              tela.Controls[1].Visible&&tela.Controls[1].Text==outra&&tela.Controls[1].Height>=tela.Controls[1].Font.Height,
+              "A recuperação precisa exibir o aviso e o original ao mesmo tempo.");
+          }
           Botao(tela,"Copiar original").PerformClick();
           Exigir(Clipboard.Copia==outra,"Falha ao recuperar o original.");
           Botao(tela,corrigir?"Copiar correção":"Copiar tradução").PerformClick();

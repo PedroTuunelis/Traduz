@@ -136,7 +136,8 @@ namespace Traduz {
       }
     }
     static void Restauracao(){
-      foreach(string formato in new[]{"HTML Format","Rich Text Format",null}){
+      foreach(string formato in new[]{"HTML Format","Rich Text Format","Rich Text Format Without Objects",
+          "WebKit Smart Paste Format","Chromium internal source URL","text/plain","text/html",null}){
         Colocar("Olá\r\n👋",11,1,7,16);
         if(formato!=null)formatos.Add(RegisterClipboardFormat(formato));
         var c=Iniciar();
@@ -156,13 +157,26 @@ namespace Traduz {
       Colocar(null,0);
       using(var c=Iniciar()){Colocar("x");Verificar(c.Ler()=="x"&&c.Conferir(),"limite inferior");}
       Exigir(formatos.Count==0,"restauração de área vazia");
-      Colocar("texto rico",11,RegisterClipboardFormat("formato desconhecido"));
-      int antes=leituras;
+      Colocar("texto",11,RegisterClipboardFormat("HTML Format"),RegisterClipboardFormat("WebKit Smart Paste Format"),
+        RegisterClipboardFormat("Chromium internal source URL"));
       using(var c=Iniciar()){
-        Verificar(leituras==antes,"não ler conteúdo anterior não restaurável");
-        Colocar("trecho");Verificar(c.Ler()=="trecho","texto com anterior rico");
+        Colocar("trecho",Alvo,RegisterClipboardFormat("HTML Format"));
+        Verificar(c.Ler()=="trecho"&&c.Conferir(),"seleção com formatação do Chromium");
       }
-      Exigir(Atual()=="trecho","preserva nova cópia se a anterior não é restaurável");
+      Exigir(Atual()=="texto","texto anterior recuperado com marcas redundantes do Chromium");
+      foreach(string formato in new[]{"formato desconhecido","Chromium Web Custom MIME Data Format","Web Custom Format Map"}){
+        Colocar("texto rico",11,RegisterClipboardFormat(formato));
+        int antes=leituras;
+        using(var c=Preparar(Alvo)){
+          Verificar(c!=null&&!c.PodeRestaurar&&!c.Pronta()&&leituras==antes,"não ler formato opaco");
+        }
+        Exigir(Atual()=="texto rico","bloqueia antes de copiar sobre "+formato);
+      }
+      foreach(string invalido in new[]{new string('x',6001),"a\u0001","\ud812"}){
+        Colocar(invalido,11);
+        using(var c=Preparar(Alvo))Verificar(c!=null&&!c.PodeRestaurar&&!c.Pronta(),"cópia anterior irrecuperável");
+        Exigir(Atual()==invalido,"preserva cópia irrecuperável de tamanho "+invalido.Length);
+      }
     }
     static void Concorrencia(){
       Colocar("antes",11);

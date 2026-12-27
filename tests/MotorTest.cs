@@ -102,6 +102,7 @@ namespace Traduz {
       if(mode=="400")return Criar(400,"{\"error\":{\"code\":\"subscription_sharing_unsupported_capability\",\"param\":\"model\"}}");
       if(mode=="redirect")return Criar(307,"");
       if(mode=="json")return Criar(200,"{}");
+      if(mode=="sse-grande")return Criar(200,"data:"+new string('x',1048576),"text/event-stream");
       string corpoSse="\uFEFF: início\n\nevent: response.created\ndata: {\"type\":\"response.created\",\ndata: \"response\":{\"id\":\"id1\"}}\n\n"+
         Evento(new {type="response.output_text.delta",delta="Rascunho"});
       if(mode=="partial"){
@@ -129,6 +130,7 @@ namespace Traduz {
           corpoSse+=Evento(new {type="response.completed",response=new {
             id=mode=="id"?"id2":"id1",status=mode=="status"?"incomplete":"completed",output=saida}});break;
       }
+      if(mode=="sse-cr")corpoSse=corpoSse.Replace("data: ","data:").Replace("\r\n","\n").Replace('\n','\r');
       var resposta=Criar(200,mode=="sem-tipo-parcial"?"data: {}\n\n":corpoSse,"text/event-stream");
       if(mode.StartsWith("sem-tipo"))resposta.Content.Headers.ContentType=null;
       return resposta;
@@ -147,6 +149,11 @@ namespace Traduz {
           new[]{"https://a.invalid/b?q=sim","https://a.invalid/b?q=yes"},new[]{"www.site.com","www.site.net"},
           new[]{"site.com.br/abc","site.com.br/xyz"},new[]{"a+teste@dominio.com","b+teste@dominio.com"},
           new[]{"@Ana.Silva","@Ana.Silveira"},new[]{"#canal-geral","#general"},new[]{"ABC-482","ABD-482"},
+          new[]{"O código","The code is firstName"},new[]{"Oi.","Hi! @Ana"},new[]{"Oi","See site.com"},
+          new[]{"Oi","Hi #canal"},new[]{"Oi","Open app://inicio"},new[]{"Oi","Hi ٧"},
+          new[]{"Oi","Hello %s"},new[]{"Oi","Hello ~~~cmd~~~"},new[]{"Oi","Hello id = a"},
+          new[]{"Oi","Hello call(x)"},new[]{"Oi","Hello {nome}"},new[]{"Oi","Hello <em>"},
+          new[]{"Oi","Hello abc_def"},new[]{"Oi",@"Hello C:\Dados\arquivo"},
           new[]{"A84","B84"},new[]{"AB-CD","AB-CE"},new[]{"api_key","api_token"},new[]{"minhaFuncao()","myFunction()"},
           new[]{"`echo oi`","`echo hello`"},new[]{"```js\nx = y\n```","```js\nx = z\n```"},
           new[]{@"C:\Docs\original.txt",@"C:\Docs\traduzido.txt"},new[]{"{{usuario}}","{{user}}"},new[]{"<b>oi</b>","<i>hi</i>"} })
@@ -154,6 +161,8 @@ namespace Traduz {
         foreach(var par in new[]{
           new[]{"O Orion é da Ponto Azul","Ponto Azul owns Orion"},
           new[]{"Orionis trabalha","Orionis works"},new[]{"Vou sair","I'm leaving"},
+          new[]{"Olá. Tenho novidades.","Hello. I have news."},
+          new[]{"Com firstName e ABC-DEF","With firstName and ABC-DEF"},
           new[]{"Pague R$ 1.250,00 até 12/05 às 16:00.","Pay R$ 1.250,00 by 12/05 at 16:00."},
           new[]{"Pague 10 dólares até 12 de maio.","Pay 10 dollars by May 12."},
           new[]{"Veja https://a.invalid/abc.","See https://a.invalid/abc!"},
@@ -167,9 +176,9 @@ namespace Traduz {
       using(var m=new Motor()){
         Conta.Ativa=null;
         Rejeitar(()=>m.Prepare());Rejeitar(()=>m.Translate("Oi"));
-        Exigir(!m.Ready && catalogos==0 && pedidos==0,"sem conta");
+        Exigir(!m.ProntoLocal && !m.Ready && catalogos==0 && pedidos==0,"sem conta");
         Conta.Ativa="teste-local";m.Prepare();m.ConferirConta();
-        Exigir(m.Ready && catalogos==0 && pedidos==0,"preparo local");
+        Exigir(m.ProntoLocal && m.Ready && catalogos==0 && pedidos==0,"preparo local");
         m.TestMode="semcatalogo";Rejeitar(()=>m.Translate("Oi"));
         Exigir(catalogos==1 && pedidos==0,"catálogo ausente bloqueia envio");
         m.TestMode="directions";
@@ -183,7 +192,7 @@ namespace Traduz {
         m.Configurar("ChatGPT","gpt-outro","default","Natural");
         Exigir(m.Translate("Oi")=="¡Hola!" && pedidos==1 && catalogos==4,"modelo sem níveis publicados");
         Conta.Ativa="segunda";Rejeitar(()=>m.ConferirConta());Rejeitar(()=>m.Translate("Oi"));
-        Exigir(!m.Ready && m.ContaMudou && pedidos==1,"identidade mudou");
+        Exigir(!m.ProntoLocal && !m.Ready && m.ContaMudou && pedidos==1,"identidade mudou");
         m.LimparConta();
         Exigir(!m.ContaMudou && m.IdiomaResultado==null && m.Translate("Oi")=="¡Hola!" && catalogos==5,"troca explícita");
         m.TestMode="troca";Rejeitar(()=>m.Translate("Oi"));
@@ -201,6 +210,15 @@ namespace Traduz {
             bool cancelado=false;
             try{Motor.ListarModelos(fechar.Token);}catch(OperationCanceledException){cancelado=true;}
             Exigir(cancelado&&!carga.IsCompleted,"fechar preferências não cancela pré-carga");
+            Exception falha=null;
+            var tradutor=new Thread(()=>{try{m.Translate("Oi");}catch(Exception e){falha=e;}});
+            tradutor.Start();
+            Exigir(SpinWait.SpinUntil(()=>m.Ready &&
+              (tradutor.ThreadState & System.Threading.ThreadState.WaitSleepJoin)!=0,2000),"aguarda o catálogo compartilhado");
+            var tempo=Stopwatch.StartNew();
+            m.Stop();
+            Exigir(tradutor.Join(1000) && falha is OperationCanceledException && !carga.IsCompleted &&
+              tempo.ElapsedMilliseconds<1500 && !m.Ready,"parar sem esperar a pré-carga de outro motor");
           }finally{DuranteCatalogo=null;liberar.Set();}
           Exigir(carga.GetAwaiter().GetResult().Length==2&&Motor.ListarModelos().Length==2&&
             catalogos==buscas+1&&pedidos==envios,"catálogo compartilhado sem traduzir");
@@ -253,6 +271,10 @@ namespace Traduz {
       using(var m=new Motor()){
         m.TestMode="sem-tipo";
         Exigir(m.Translate("Oi")=="¡Hola!","SSE completo sem cabeçalho de mídia");
+        m.TestMode="sse-cr";
+        Exigir(m.Translate("Oi")=="¡Hola!","SSE multilinha com CR e sem espaço após o campo");
+        m.TestMode="sse-grande";
+        Exigir(!Rejeitar(()=>m.Translate("Oi")).Disconnected,"limite antes da primeira quebra de linha");
         m.TestMode="sem-tipo-parcial";Rejeitar(()=>m.Translate("Oi"));
         foreach(string modo in new[]{"401","403","400","redirect","json","semidioma","idioma","vazio","grande","nulo",
             "dupla","tool","refusal","limite","indisponivel","falha","interrompida","done","incompleta","malformada","id","status"}){
@@ -266,6 +288,22 @@ namespace Traduz {
         }
       }
       Console.WriteLine("OK erros HTTP, SSE incompleto, erros após deltas e nenhuma repetição");
+    }
+    static void ConferenciaFinal(){
+      using(var m=new Motor()){
+        int antes=pedidos,conferencias=0;
+        var falha=Rejeitar(()=>m.Translate("Oi",token,false,()=>{
+          conferencias++;throw new IOException("trecho privado");
+        }));
+        Exigir(!falha.Disconnected&&!falha.Message.Contains("trecho privado")&&pedidos==antes,
+          "falha da seleção não é falha de rede nem envia texto");
+        Rejeitar(()=>m.Translate("Oi",token,false,()=>{conferencias++;Conta.Ativa="segunda";}));
+        Exigir(m.ContaMudou && pedidos==antes && m.IdiomaResultado==null,"mudou de conta ao conferir a seleção");
+        Conta.Ativa="teste-local";m.LimparConta();
+        Exigir(m.Translate("Oi",token,false,()=>conferencias++)=="¡Hola!" &&
+          conferencias==3 && pedidos==antes+1,"seleção válida gera um único envio");
+      }
+      Console.WriteLine("OK seleção e conta conferidas antes de enviar texto");
     }
     static void Cancelamento(){
       using(var m=new Motor())
@@ -307,7 +345,7 @@ namespace Traduz {
       try{
         Exigir(Motor.LimiteResposta(20)==12000 && Motor.LimiteResposta(240)==12000 &&
           Motor.LimiteResposta(1000)>12000 && Motor.LimiteResposta(6000)==90000,"prazos");
-        ContaECatalogo();Dados();Fluxos();Falhas();Cancelamento();
+        ContaECatalogo();Dados();Fluxos();Falhas();ConferenciaFinal();Cancelamento();
         return 0;
       }catch(Exception e){Console.WriteLine(e);return 1;}
     }

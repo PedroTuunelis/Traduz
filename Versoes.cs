@@ -29,6 +29,15 @@ namespace Traduz {
       TomInicial=tom;
       Rotulos.Add("Inicial");Textos.Add(inicial);
     }
+    // A tentativa nova não altera o tom nem o aviso de uma revisão ainda aberta.
+    internal Versoes Reutilizar(){
+      var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial);
+      for(int i=1;i<Textos.Count;i++){nova.Textos.Add(Textos[i]);nova.Rotulos.Add(Rotulos[i]);}
+      nova.alternativas=alternativas;nova.OriginalCorrigido=OriginalCorrigido;
+      foreach(var item in alertas)nova.alertas.Add(item.Key,item.Value);
+      foreach(var item in Conferencias)nova.Conferencias.Add(item.Key,item.Value);
+      return nova;
+    }
     internal bool Escolher(string estilo){
       if(estilo==TomInicial){Atual=0;return true;}
       int i=Rotulos.IndexOf(estilo);
@@ -64,11 +73,15 @@ namespace Traduz {
       };
     }
     void Esquecer(){
+      if(painel.Visible)painel.Limpar();
       validade.Stop();versoes=null;rever.Available=false;
       recentes.Limpar();historico.Available=false;
       if(!quit)AjustarMenu();
     }
     void Lembrar(Versoes resultado,string chave){
+      // Só troque o painel quando o próximo resultado estiver pronto. Durante uma
+      // falha ou cancelamento, Retomar ainda deve apontar para a revisão anterior.
+      if(painel.Visible)painel.Limpar();
       validade.Stop();
       versoes=resultado;
       if(perfil.Historico)recentes.Guardar(chave,resultado);
@@ -138,7 +151,7 @@ namespace Traduz {
             else if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.Revisar);
             else painel.Atualizar(erro);
           }
-          if(!warming)Preparar(false);else UpdateTip();
+          FinalizarPedido(false);
         }
       }
     }

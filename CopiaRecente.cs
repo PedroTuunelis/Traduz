@@ -73,8 +73,11 @@ namespace Traduz {
           if(propria&&tipo==Excluir)continue;
           if(Protegido(tipo)||tipo.StartsWith("FileGroupDescriptor",StringComparison.OrdinalIgnoreCase)||
               tipo=="FileContents"||tipo=="PNG"||tipo=="JFIF"||tipo=="Shell IDList Array")return false;
-          // Só a representação Unicode é preservada, nunca a formatação.
-          if(tipo=="HTML Format"||tipo=="Rich Text Format"||tipo=="Rich Text Format Without Objects")continue;
+          // Somente o Unicode é restaurado. O Chromium pode acrescentar
+          // metadados de origem e de espaçamento à mesma cópia de texto.
+          if(tipo=="HTML Format"||tipo=="Rich Text Format"||tipo=="Rich Text Format Without Objects"||
+             tipo=="WebKit Smart Paste Format"||tipo=="Chromium internal source URL"||
+             tipo=="text/plain"||tipo=="text/html")continue;
         }
         restauravel=false;
       }
@@ -138,7 +141,7 @@ namespace Traduz {
     }
     internal bool Pronta(){
       pronta=false;
-      if(encerrada||tentou||!OpenClipboard(IntPtr.Zero))return false;
+      if(encerrada||tentou||!PodeRestaurar||!OpenClipboard(IntPtr.Zero))return false;
       try{
         bool texto,s,v;
         if(!Estavel(inicio,donoInicial)||!Formatos(inicio==restaurada,out texto,out s,out v)||

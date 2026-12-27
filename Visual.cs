@@ -10,14 +10,16 @@ namespace Traduz {
   static class Visual {
     internal static Color Ink(int rgb){return Color.FromArgb(unchecked((int)0xff000000)|rgb);}
     internal sealed class Theme {
-      public Color bg,edge,fg,sub,hover,mint,blue,gold;
+      public Color bg,edge,fg,sub,hover,mint,blue,gold,tint,onMint,focus;
       public Theme(bool light){
-        bg=Ink(light?0xFCFDFC:0x181B20);edge=Ink(light?0xD6DDDF:0x3A4249);
-        fg=Ink(light?0x172425:0xF4F7F8);sub=Ink(light?0x506166:0xADB9C1);
-        hover=Ink(light?0xEBF1F1:0x252B32);mint=Ink(light?0x006B59:0x69E2C5);
-        blue=Ink(light?0x205EB1:0x91C3FF);gold=Ink(light?0x884309:0xFFC47E);
+        bg=Ink(light?0xFCFDFD:0x151C20);edge=Ink(light?0xD0DBDC:0x38474E);
+        fg=Ink(light?0x14262A:0xF3F8F8);sub=Ink(light?0x506469:0xABBDC2);
+        hover=Ink(light?0xEBF1F2:0x243036);mint=Ink(light?0x006754:0x76E4C4);
+        blue=Ink(light?0x195DA0:0x8AC8FF);gold=Ink(light?0x8D480D:0xFFC380);
+        tint=Ink(light?0xD9F5EC:0x183D37);onMint=bg;focus=blue;
         if(SystemInformation.HighContrast){
           bg=SystemColors.Menu;edge=fg=sub=mint=blue=gold=SystemColors.MenuText;hover=SystemColors.Highlight;
+          tint=bg;onMint=bg;focus=SystemColors.Highlight;
         }
       }
       public static Theme Current(){
@@ -35,21 +37,43 @@ namespace Traduz {
     internal static Pen Stroke(Color c,float width){
       return new Pen(c,width){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
     }
-    // A speech bubble and a T whose crossbar points to the target language.
+    // O mesmo desenho em unidades de 32 px gera o ícone da bandeja e a marca das janelas.
     internal static void Mark(Graphics g,float x,float y,float side){
-      var save=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(side/32,side/32);g.SmoothingMode=SmoothingMode.AntiAlias;
-      using(var bubble=new GraphicsPath())
-      using(var fill=new LinearGradientBrush(new Point(7,2),new Point(25,29),Ink(0x86F6CB),Ink(0x40C1FA)))
-      using(var edge=new Pen(Color.FromArgb(95,10,71,103),.85f))
-      using(var pen=Stroke(Ink(0x102642),3.35f)){
-        bubble.AddArc(1,1,14,14,180,90);bubble.AddArc(17,1,14,14,270,90);bubble.AddArc(17,13,14,14,0,90);
-        bubble.AddLine(24,27,15,27);bubble.AddLine(15,27,8.5f,31);bubble.AddBezier(8.5f,31,7.6f,31.6f,7,31,7,30);
-        bubble.AddLine(7,30,7,27);bubble.AddBezier(7,27,3,26.3f,1,24,1,20);bubble.CloseFigure();
-        g.FillPath(fill,bubble);g.DrawPath(edge,bubble);
-        g.DrawLine(pen,7,11,24,11);g.DrawLine(pen,14,11,14,21);
-        g.DrawLines(pen,new[]{new Point(21,7),new Point(25,11),new Point(21,15)});
+      var save=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(side/32,side/32);
+      g.SmoothingMode=SmoothingMode.AntiAlias;
+      using(var frente=new GraphicsPath())
+      using(var tinta=new SolidBrush(Ink(0x062C30)))
+      using(var jade=new LinearGradientBrush(new Point(5,2),new Point(23,29),Ink(0x94F3C6),Ink(0x2DD4C4)))
+      using(var contorno=new Pen(Color.FromArgb(100,8,81,78),.8f)){
+        frente.AddArc(1,1,14,14,180,90);frente.AddArc(17,1,14,14,270,90);
+        frente.AddArc(17,13,14,14,0,90);frente.AddLine(18,27,10,31);
+        frente.AddBezier(10,31,8,32,8,31,8,30);frente.AddLine(8,30,8,27);
+        frente.AddArc(1,13,14,14,90,90);frente.CloseFigure();
+        g.FillPath(jade,frente);g.DrawPath(contorno,frente);
+        // A seta é a barra do T. Os terminais retos mantêm a silhueta em 16 px.
+        g.FillPolygon(tinta,new PointF[]{new PointF(6,10),new PointF(20,10),new PointF(17,7),
+          new PointF(20,4.5f),new PointF(27.5f,12),new PointF(20,19.5f),new PointF(17,17),
+          new PointF(20,14),new PointF(15,14),new PointF(15,22),new PointF(11,22),new PointF(11,14),new PointF(6,14)});
       }
       g.Restore(save);
+    }
+    internal static void Foco(Graphics g,Rectangle r,Color cor,float z){
+      int recuo=(int)Math.Ceiling(3*z);
+      r.Inflate(-recuo,-recuo);
+      if(r.Width<8||r.Height<8)return;
+      using(var p=Round(r.Left,r.Top,r.Width-1,r.Height-1,4*z))
+      using(var borda=new Pen(cor,Math.Max(1.5f,1.65f*z)))g.DrawPath(borda,p);
+    }
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr janela,int atributo,ref int valor,int tamanho);
+    internal static void Moldura(Form dialogo,Theme tema){
+      dialogo.HandleCreated+=(s,e)=>{
+        if(SystemInformation.HighContrast)return;
+        int escuro=tema.bg.GetBrightness()<.5f?1:0;
+        // Em versões antigas o DWM pode recusar o atributo. Preserve a moldura nativa.
+        try{DwmSetWindowAttribute(dialogo.Handle,20,ref escuro,sizeof(int));}
+        catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
+      };
     }
     internal static Font Face(float size,bool strong){
       return new Font(strong?"Segoe UI Semibold":"Segoe UI",size,GraphicsUnit.Pixel);
@@ -145,9 +169,9 @@ namespace Traduz {
       // O recuo reservado pelo ContextMenuStrip varia com o DPI e o tema.
       void Alinhar(){
         if(tema==null)return;
-        int x=Math.Max(0,D(16)-Left),gap=D(8),largura=(Math.Min(Width-x,larguraMenu-2*D(16))-gap)/2;
-        espanhol.Bounds=new Rectangle(x,D(32),largura,D(36));
-        ingles.Bounds=new Rectangle(x+largura+gap,D(32),largura,D(36));
+        int x=Math.Max(0,D(16)-Left),gap=D(6),largura=(Math.Min(Width-x,larguraMenu-2*D(16))-gap)/2;
+        espanhol.Bounds=new Rectangle(x,D(30),largura,D(40));
+        ingles.Bounds=new Rectangle(x+largura+gap,D(30),largura,D(40));
       }
       protected override void OnLocationChanged(EventArgs e){base.OnLocationChanged(e);Alinhar();}
       protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);Alinhar();}
@@ -156,17 +180,9 @@ namespace Traduz {
         if(tema==null)return;
         var g=e.Graphics;
         int x=espanhol.Left,w=ingles.Right-x;
-        Label(g,AccessibleName,Font,tema.fg,new Rectangle(x,D(3),w,D(26)),TextFormatFlags.SingleLine);
-        using(var detalhe=Face(13*z,false)){
-          Label(g,"Outros idiomas",detalhe,tema.sub,new Rectangle(x,D(70),w,D(28)),TextFormatFlags.SingleLine);
-          Label(g,"Português",detalhe,tema.sub,new Rectangle(x,D(70),w,D(28)),TextFormatFlags.SingleLine|TextFormatFlags.Right);
-        }
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var pen=Stroke(tema.sub,1.5f*z)){
-          int y=D(84),fim=ingles.Right-D(77);
-          g.DrawLine(pen,fim-D(14),y,fim,y);
-          g.DrawLines(pen,new[]{new Point(fim-D(5),y-D(5)),new Point(fim,y),new Point(fim-D(5),y+D(5))});
-        }
+        Label(g,"Do português para",Font,tema.fg,new Rectangle(x,D(1),w,D(25)),TextFormatFlags.SingleLine);
+        using(var detalhe=Face(13*z,false))
+          Label(g,"Demais idiomas   →   Português",detalhe,tema.sub,new Rectangle(x,D(72),w,D(26)),TextFormatFlags.SingleLine);
       }
     }
     sealed class Opcao:RadioButton {
@@ -182,13 +198,14 @@ namespace Traduz {
       protected override void OnPaint(PaintEventArgs e){
         var t=Tema;if(t==null)return;
         bool hc=SystemInformation.HighContrast;
-        Color fundo=Checked?(hc?SystemColors.Highlight:Enabled?t.mint:t.sub):sobre&&Enabled&&!hc?t.hover:t.bg;
-        Color tinta=Checked?(hc?SystemColors.HighlightText:t.bg):Enabled?t.fg:t.sub;
+        bool hit=sobre&&Enabled&&MouseButtons==MouseButtons.Left;
+        Color fundo=Checked?(hc?SystemColors.Highlight:Enabled?t.tint:t.hover):sobre&&Enabled&&!hc?t.hover:t.bg;
+        Color tinta=Checked?(hc?SystemColors.HighlightText:Enabled?t.mint:t.sub):Enabled?t.fg:t.sub;
         var g=e.Graphics;g.Clear(t.bg);g.SmoothingMode=SmoothingMode.AntiAlias;
         float z=Escala;
-        using(var path=Round(1,1,Width-3,Height-3,7*z))
+        using(var path=Round(1,1,Width-3,Height-3,9*z))
         using(var b=new SolidBrush(fundo))
-        using(var edge=new Pen(Checked?fundo:sobre?t.blue:t.edge,z)){
+        using(var edge=new Pen(hit?t.focus:Checked?tinta:sobre?t.sub:t.edge,(hit?2:1)*z)){
           g.FillPath(b,path);g.DrawPath(edge,path);
         }
         if(Checked){
@@ -198,8 +215,7 @@ namespace Traduz {
         }
         // A legenda continua no mesmo ponto ao trocar o idioma.
         Label(g,Text,Font,tinta,ClientRectangle,TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine);
-        int inset=(int)Math.Round(5*z);
-        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-inset,-inset),tinta,fundo);
+        if(Focused&&ShowFocusCues)Foco(g,ClientRectangle,hc?tinta:t.focus,z);
       }
     }
     internal sealed class Tray:ToolStripRenderer {
@@ -226,6 +242,14 @@ namespace Traduz {
         }
       }
       static bool Mensagem(ToolStripItem it){return it.Name=="Estado"||it.Name=="Aviso";}
+      internal static void EstadoNoTopo(ContextMenuStrip m){
+        var st=m.Items["Estado"];
+        if(st==null)return;
+        // O estado normal cabe sob o nome. Erros e conflitos precisam de largura inteira.
+        bool pronto=st.Text=="Pronto para traduzir";
+        st.Available=!pronto;
+        m.Items[0].AccessibleDescription=pronto?st.Text+" · "+m.Items[0].Tag:st.Text;
+      }
       static string Atalho(string texto){
         int i=texto.IndexOf('·');
         return i<0?Tecla.Padrao.ToString():texto.Substring(i+1).Trim();
@@ -234,13 +258,14 @@ namespace Traduz {
         t=theme;m.BackColor=t.bg;m.ForeColor=t.fg;
         m.SuspendLayout();
         try{
+          EstadoNoTopo(m);
           if(z!=scale){
             Release();z=scale;
             body=Face(14*z,false);detail=Face(13*z,false);title=Face(18*z,true);
             emphasis=Face(14*z,true);key=Face(13*z,true);
             m.Font=body;m.Padding=new Padding(D(6));
           }
-          int width=D(320),limit=Math.Min(D(490),area.Width-D(24));
+          int width=D(324),limit=Math.Min(D(490),area.Width-D(24));
           foreach(ToolStripItem it in m.Items){
             it.AutoSize=false;
             it.Font=it.Name=="Titulo"?title:it.Name=="Estado"?emphasis:it.Name=="Aviso"?detail:body;
@@ -254,12 +279,20 @@ namespace Traduz {
           width=Math.Min(width,limit);
           foreach(ToolStripItem it in m.Items){
             var host=it as IdiomaHost;
+            var ramo=it as ToolStripDropDownItem;
+            if(ramo!=null&&ramo.HasDropDownItems){
+              var sub=ramo.DropDown;
+              sub.Renderer=this;sub.Font=body;sub.BackColor=t.bg;sub.ForeColor=t.fg;
+              foreach(ToolStripItem item in sub.Items)if(!(item is ToolStripSeparator)){
+                item.Font=body;item.Padding=new Padding(D(11),D(7),D(11),D(7));
+              }
+            }
             if(host!=null){
-              host.Size=new Size(width-D(16),D(104));
+              host.Size=new Size(width-D(16),D(102));
               host.Grupo.Ajustar(t,z,emphasis,width);
               continue;
             }
-            int h=D(it.Name=="Titulo"?60:it is ToolStripSeparator?(compacto?6:11):(compacto?27:36));
+            int h=D(it.Name=="Titulo"?(compacto?56:64):it is ToolStripSeparator?(compacto?6:11):(compacto?27:37));
             if(Mensagem(it)&&it.Available){
               int need=TextRenderer.MeasureText(it.Text,it.Font,new Size(Math.Max(1,width-D(68)),10000),Flags|TextFormatFlags.WordBreak).Height;
               h=Math.Max(D(26),need+D(6));
@@ -285,14 +318,27 @@ namespace Traduz {
         bool hc=SystemInformation.HighContrast;
         int largura=TextRenderer.MeasureText(label,key,Size.Empty,Flags).Width+D(40);
         largura=Math.Min(largura,w-D(130));
-        int x=w-largura-D(16),y=(h-D(30))/2;
-        Mark(g,D(16),(h-D(32))/2,D(32));
-        Label(g,"Traduz",title,fg,new Rectangle(D(58),D(7),x-D(64),D(24)),TextFormatFlags.SingleLine);
-        Label(g,it.Tag as string??"",detail,selected&&hc?fg:t.sub,new Rectangle(D(58),D(31),x-D(64),D(20)),TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-        Color tinta=selected?fg:it.Enabled?t.blue:t.sub;
-        using(var path=Round(x,y,largura,D(30),D(7)))
-        using(var pen=new Pen(selected?tinta:t.edge,z))g.DrawPath(pen,path);
-        Label(g,label,key,tinta,new Rectangle(x+D(10),y,largura-D(31),D(30)),TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        int x=w-largura-D(16),y=(h-D(32))/2;
+        Mark(g,D(16),(h-D(36))/2,D(36));
+        Label(g,"Traduz",title,fg,new Rectangle(D(62),h/2-D(24),x-D(65),D(25)),TextFormatFlags.SingleLine);
+        var estadoMenu=it.Owner.Items["Estado"];
+        bool pronto=estadoMenu!=null&&!estadoMenu.Available&&estadoMenu.Text=="Pronto para traduzir";
+        int subX=D(62);
+        if(pronto){
+          using(var b=new SolidBrush(selected&&hc?fg:t.mint))
+            g.FillEllipse(b,D(63),h/2+D(8),D(7),D(7));
+          subX=D(76);
+        }
+        Label(g,pronto?"Pronto para traduzir":it.Tag as string??"",detail,selected&&hc?fg:t.sub,
+          new Rectangle(subX,h/2+D(1),Math.Max(1,x-subX-D(4)),D(20)),TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        Color tinta=selected?fg:it.Enabled?t.fg:t.sub;
+        using(var path=Round(x,y,largura,D(32),D(8)))
+        using(var fill=new SolidBrush(selected||hc?t.bg:t.hover))
+        using(var pen=new Pen(selected?t.focus:t.edge,z)){
+          if(!hc)g.FillPath(fill,path);
+          g.DrawPath(pen,path);
+        }
+        Label(g,label,key,tinta,new Rectangle(x+D(10),y,largura-D(31),D(32)),TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
         var estado=g.Save();g.TranslateTransform(x+largura-D(23),y+D(7));g.ScaleTransform(z,z);
         using(var pen=Stroke(tinta,1.45f)){
           g.DrawPolygon(pen,new[]{new Point(3,10),new Point(11,2),new Point(14,5),new Point(6,13),new Point(2,14)});
@@ -335,6 +381,9 @@ namespace Traduz {
         }
         g.Restore(saved);
       }
+      protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e){
+        // A seta é desenhada junto do texto para acompanhar os recuos do menu.
+      }
       protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
         var it=e.Item;var g=e.Graphics;
         int x=it.Bounds.X,w=e.ToolStrip.Width,h=it.Height;
@@ -347,9 +396,21 @@ namespace Traduz {
           using(var b=new SolidBrush(t.hover))g.FillPath(b,path);
           if(SystemInformation.HighContrast)fg=SystemColors.HighlightText;
         }
+        if(!(e.ToolStrip is ContextMenuStrip)){
+          Label(g,it.Text,body,it.Enabled?fg:t.fg,new Rectangle(D(14),0,Math.Max(1,w-D(28)),h),TextFormatFlags.SingleLine);
+          g.Restore(pintura);return;
+        }
         if(it.Name=="Titulo"){Cabecalho(g,it,w,h,fg,selected);g.Restore(pintura);return;}
         Simbolo(g,it,!selected&&it.Enabled?t.sub:fg);
         int end=w-D(16);
+        var ramo=it as ToolStripDropDownItem;
+        if(ramo!=null&&ramo.HasDropDownItems){
+          using(var p=Stroke(selected?fg:t.sub,1.55f*z)){
+            int a=end-D(9),b=h/2;
+            g.DrawLines(p,new[]{new Point(a,b-D(4)),new Point(a+D(4),b),new Point(a,b+D(4))});
+          }
+          end-=D(18);
+        }
         if(it.Text=="Preferências"&&it.Tag is string){
           Label(g,(string)it.Tag,detail,selected?fg:t.sub,new Rectangle(end-D(118),0,D(118),h),TextFormatFlags.Right|TextFormatFlags.SingleLine);
           end-=D(120);
@@ -405,6 +466,47 @@ namespace Traduz {
         if(livre>maior){maior=livre;melhor=r;}
       }
       return melhor;
+    }
+  }
+  // Mantém teclado, foco, diálogos e acessibilidade do botão nativo. A pintura
+  // não depende de controles transparentes nem de animação contínua.
+  internal sealed class Comando:Button{
+    readonly Visual.Theme t;
+    bool principal;
+    readonly bool link;
+    internal bool Principal{set{principal=value;Invalidate();}}
+    bool sobre,pressionado;
+    internal Comando(Visual.Theme tema,bool destaque=false,bool texto=false){
+      t=tema;principal=destaque;link=texto;DoubleBuffered=true;
+      Cursor=Cursors.Hand;UseMnemonic=false;UseVisualStyleBackColor=false;
+      FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;
+      BackColor=t.bg;ForeColor=t.fg;
+    }
+    protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);sobre=true;Invalidate();}
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);sobre=false;Invalidate();}
+    protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);pressionado=false;Invalidate();}
+    protected override void OnMouseDown(MouseEventArgs e){
+      base.OnMouseDown(e);pressionado=e.Button==MouseButtons.Left;Invalidate();
+    }
+    protected override void OnMouseUp(MouseEventArgs e){pressionado=false;base.OnMouseUp(e);Invalidate();}
+    protected override void OnPaint(PaintEventArgs e){
+      var g=e.Graphics;float z=Height/44f;
+      g.Clear(t.bg);g.SmoothingMode=SmoothingMode.AntiAlias;
+      bool ativo=Enabled&&sobre;
+      Color fundo=!Enabled?t.hover:principal?ativo?t.fg:t.mint:ativo?t.edge:link?t.bg:t.hover;
+      Color cor=!Enabled?t.sub:principal?t.onMint:link?t.blue:t.fg;
+      if(SystemInformation.HighContrast){
+        fundo=Enabled&&(principal||ativo)?SystemColors.Highlight:t.bg;
+        cor=fundo==t.bg?t.fg:SystemColors.HighlightText;
+      }
+      using(var forma=Visual.Round(1,1,Width-3,Height-3,9*z))
+      using(var b=new SolidBrush(fundo))
+      using(var borda=new Pen(SystemInformation.HighContrast?t.fg:fundo)){
+        g.FillPath(b,forma);g.DrawPath(borda,forma);
+      }
+      var r=ClientRectangle;if(ativo&&pressionado)r.Offset(0,1);
+      Visual.Label(g,Text,Font,cor,r,TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+      if(Focused&&ShowFocusCues)Visual.Foco(g,ClientRectangle,principal||SystemInformation.HighContrast?cor:t.focus,z);
     }
   }
   internal sealed class ListaVisual:ComboBox{
@@ -518,7 +620,7 @@ namespace Traduz {
       tick.Tick+=(sender,e)=>{
         if(entrando){
           double etapa=Math.Min(1,clock.ElapsedMilliseconds/120d);
-          Opacity=.84+.156*etapa;
+          Opacity=.84+.156*(1-Math.Pow(1-etapa,3));
           if(etapa>=1){entrando=false;tick.Interval=Intervalo;}
         }
         if(state==4||state==6||state==7){
@@ -555,13 +657,13 @@ namespace Traduz {
     }
     protected override void OnMouseMove(MouseEventArgs e){
       base.OnMouseMove(e);
-      if(state==4||state==6||state==7)clock.Stop();
+      if(state==4||state==6)clock.Stop();
       bool inside=ComBotao&&!requested&&BotaoAtual.Contains(e.Location);
       if(inside!=hover){hover=inside;Invalidate(BotaoAtual);}
     }
     protected override void OnMouseLeave(EventArgs e){
       base.OnMouseLeave(e);hover=pressed=false;
-      if((state==4||state==6||state==7)&&Visible)clock.Start();
+      if((state==4||state==6)&&Visible)clock.Start();
       Invalidate();
     }
     public void Clear(){
@@ -661,7 +763,7 @@ namespace Traduz {
       if(kind==1||kind==4||kind==6||kind==7){
         var b=Botao(size,z,kind);right=b.Left-(int)(12*z);
         bool hot=hover&&!requested,hc=SystemInformation.HighContrast;
-        bool principal=kind!=1&&!requested;
+        bool principal=(kind==6||kind==7)&&!requested;
         Color fundo=hc?(hot?SystemColors.Highlight:SystemColors.ButtonFace):
           principal?(hot?t.fg:t.mint):hot?t.edge:t.hover;
         Color tinta=hc?(hot?SystemColors.HighlightText:SystemColors.ControlText):requested?t.sub:principal?t.bg:t.fg;
@@ -672,9 +774,10 @@ namespace Traduz {
         }
         string acao=kind==7?"Traduzir":kind==6?"Tentar de novo":kind==4?"Ajustar":requested?"Cancelando…":"Cancelar";
         Visual.Label(g,acao,kind==6?small:num,tinta,b,TextFormatFlags.HorizontalCenter|single);
-        int span=kind!=7&&right-x>(int)(138*z)?(int)(56*z):0;
-        Visual.Label(g,caption,small,t.sub,new Rectangle(x,y,Math.Max(1,right-x-span),line),single);
-        if(span>0)Visual.Label(g,stamp,small,t.blue,new Rectangle(right-span,y,span,line),TextFormatFlags.Right|single);
+        int largura=Math.Max(1,right-x);
+        if(kind==7&&TextRenderer.MeasureText(caption,small).Width>largura)caption="Confirmar seleção";
+        if(kind!=7&&!String.IsNullOrEmpty(stamp))caption+="  ·  "+stamp;
+        Visual.Label(g,caption,small,t.sub,new Rectangle(x,y,largura,line),single);
       }else{
         Visual.Label(g,caption,small,t.sub,new Rectangle(x,y,right-x,line),single);
         if(!String.IsNullOrEmpty(stamp)){

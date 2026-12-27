@@ -23,6 +23,7 @@ namespace Traduz {
       Simular(false);f.Valor=f.Trecho=valor;
     }
     internal static void Simular(bool ler){
+      CopiaRecente.caso=null;
       estilo=ler?0:0x40000000;
       string original=ler?"¡Hola!":"Oi";
       f=new Campo{Id="abc",Editavel=!ler,Valor=original,Trecho=original,Inicio=0};
@@ -53,7 +54,22 @@ namespace Traduz {
       SendMessage(hint.Handle,0x202,IntPtr.Zero,p);
     }
     async System.Threading.Tasks.Task Testar(){
-      await Aguardar(()=>ready.WaitOne(0));Selecao.Simular(false);Translate();
+      await Aguardar(()=>ready.WaitOne(0));
+      int chamadasPratica=MotorTest.Pedidos;
+      int etapaPratica=-1;
+      using(var acionar=new System.Windows.Forms.Timer{Interval=65}){
+        acionar.Tick+=(s,e)=>{
+          if(pratica==null||!pratica.Visible)return;
+          acionar.Stop();
+          try{
+            SendMessage(hot.Handle,0x0312,(IntPtr)3911,(IntPtr)((int)Keys.Insert<<16));
+            etapaPratica=pratica.Etapa;
+          }finally{pratica.Close();}
+        };
+        acionar.Start();MostrarPratica();
+      }
+      Exigir(etapaPratica==1&&MotorTest.Pedidos==chamadasPratica&&!busy,"Insert real da janela de atalho roteado à prática local");
+      Selecao.Simular(false);Translate();
       await Aguardar(()=>busy&&hint.Visible&&etapa=="Traduzindo…");
       var r=hint.BotaoCancelar;
       var xy=(IntPtr)((r.Left+r.Width/2)|((r.Top+r.Height/2)<<16));
@@ -64,7 +80,7 @@ namespace Traduz {
       await Aguardar(()=>!busy);
       Exigir(sw.ElapsedMilliseconds<1700 && Selecao.Colagens==0 && Selecao.Valor=="Oi" && hint.Text.Contains("Cancelado"),"botão cancela tradução bloqueada sem inserir");
       await Aguardar(()=>ready.WaitOne(0));
-      Exigir(engine.Started==2,"reativa conexão após cancelamento");
+      Exigir(engine.Started==1&&engine.Ready,"cancelamento mantém a conexão utilizável sem reinício");
       Translate();Translate();await Aguardar(()=>!busy);
       Exigir(Selecao.Colagens==1 && Selecao.Valor=="¡Hola!" && !painel.Visible,"rascunho após cancelar sem colagem duplicada");
       Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
@@ -216,12 +232,14 @@ namespace Traduz {
       Exigir(Selecao.Colagens==insercoes+1&&!limiteUso,"retoma após ação explícita");
       engine.LimparConta();Preparar(false);await Aguardar(()=>!warming);
       Esquecer();Selecao.Simular(false);
-      int antes=MotorTest.Pedidos;
+      int antes=MotorTest.Pedidos,conexoesAntes=engine.Started;
       MotorTest.DuranteCatalogo=()=>Selecao.CampoAtual("Nova seleção no mesmo editor");
       try{Translate();await Aguardar(()=>!busy&&!warming);}
       finally{MotorTest.DuranteCatalogo=null;}
       Exigir(MotorTest.Pedidos==antes&&Selecao.Valor=="Nova seleção no mesmo editor",
         "mudança durante a consulta do catálogo bloqueia envio e inserção");
+      Exigir(engine.Started==conexoesAntes&&hint.BotaoRepetir.IsEmpty,
+        "mudança local dispensa reconexão e repetição");
       Esquecer();painel.Limpar();Selecao.Simular(false);
       int gravacoes=Selecao.Colagens;Selecao.EventosAceitos=3;
       Translate();await Aguardar(()=>!busy&&!warming);
@@ -293,6 +311,30 @@ namespace Traduz {
         Exigir(MotorTest.Pedidos==pedidosAntes+(aceitou?1:0)&&Selecao.Colagens==escritas&&
           painel.Visible==aceitou&&(!aceitou||painel.Conteudo=="¡Hola!"),"confirmação sem escrita "+caso);
         painel.Limpar();Esquecer();
+      }
+      Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
+      var revisao=versoes;painel.Recolher();
+      using(var editorIsolado=new Form()){
+        editorIsolado.Show();editorIsolado.Activate();
+        await Aguardar(()=>!painel.ContainsFocus);
+        Selecao.SimularGrupo("válida","Oi");Translate();await Aguardar(()=>!busy);
+        Exigir(painel.Recolhida&&versoes==revisao&&painel.Conteudo=="Olá!","falha de captura mantém a revisão anterior");
+        Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
+        Exigir(!painel.Visible&&painel.Conteudo==null&&versoes!=revisao&&versoes.Original=="Oi",
+          "novo rascunho não deixa Retomar ligado ao conjunto antigo");
+        Reabrir(null,false);await Aguardar(()=>!busy);
+        Exigir(painel.Conteudo=="¡Hola!"&&versoes.Original=="Oi","reabre somente a tradução correspondente ao rascunho");
+        editorIsolado.Activate();await Aguardar(()=>!painel.ContainsFocus);
+        var antesTroca=MotorTest.Pedidos;var escritasAntesTroca=Selecao.Colagens;
+        Selecao.Simular(false);var padrao=Campo.Simular;int leituras=0;
+        Campo.Simular=()=>{
+          if(++leituras==3)Conta.Ativa="outra-conta";
+          return padrao();
+        };
+        Translate();await Aguardar(()=>!busy);
+        Exigir(leituras==3&&Selecao.Colagens==escritasAntesTroca&&MotorTest.Pedidos==antesTroca&&
+          Selecao.Valor=="Oi"&&versoes==null&&!painel.Visible&&recentes.Todos().Length==0,
+          "troca de conta na última leitura impede escrita e limpa a revisão");
       }
     }
     public static int Main(string[] args){

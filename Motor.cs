@@ -106,7 +106,12 @@ namespace Traduz {
     internal long CatalogoMs {get;private set;}
     public string IdiomaResultado {get; private set;}
     public volatile bool Closing;
-    public bool Ready {get{return !Closing && conectado && !ContaMudou && Conta.Conectada;}}
+    // Apenas para sinalização visual. O envio e a entrega sempre voltam a conferir o cofre.
+    internal bool ProntoLocal {get{return !Closing && conectado && !troca;}}
+    public bool Ready {get{
+      string id;
+      return ProntoLocal && Conta.Consultar(out id) && id==identidade;
+    }}
     internal bool ContaMudou {get{
       string id=identidade;
       return troca || (id!=null && id!=Conta.Ativa);
@@ -129,25 +134,31 @@ namespace Traduz {
         token.ThrowIfCancellationRequested();
         if(Closing || Volatile.Read(ref stopping)!=0)throw new OperationCanceledException();
       }while(!Monitor.TryEnter(gate,50));
-      cancel=token;
+      // Stop também precisa interromper a espera pelo catálogo de outro motor.
+      // O prazo de cada requisição fica separado do cancelamento da operação.
+      try{
+        atual=CancellationTokenSource.CreateLinkedTokenSource(token);
+        cancel=atual.Token;
+      }catch{Monitor.Exit(gate);throw;}
     }
     void Sair(){
+      var fonte=atual;
+      atual=null;
       cancel=CancellationToken.None;
+      fonte.Dispose();
       Monitor.Exit(gate);
-    }
-    static void Confirmar(string id){
-      if(String.IsNullOrEmpty(id)||!Conta.Conectada)
-        throw new TraduzError("Conecte sua conta e autorize o uso do plano ChatGPT.");
-      if(Conta.Ativa!=id)throw new TraduzError("A conta mudou. Confira a conexão com o ChatGPT.");
     }
     void ValidarConta(){
       Check();
-      string id=Conta.Ativa;
+      string id;
+      bool autorizada=Conta.Consultar(out id);
       if(troca || (identidade!=null && identidade!=id)){
         troca=true;
         throw new TraduzError("A conta mudou. Confira a conexão com o ChatGPT.");
       }
-      Confirmar(id);identidade=id;
+      if(String.IsNullOrEmpty(id)||!autorizada)
+        throw new TraduzError("Conecte sua conta e autorize o uso do plano ChatGPT.");
+      identidade=id;
     }
     internal void ConferirConta(){ConferirConta(CancellationToken.None);}
     internal void ConferirConta(CancellationToken token){
@@ -272,11 +283,11 @@ namespace Traduz {
     static TraduzError Incompleta(){
       return new TraduzError("Resposta incompleta ou ambígua. Texto preservado.");
     }
-    static string ObterAcesso(CancellationToken token){
+    static string ObterAcesso(CancellationToken token,string esperada){
       // A renovação iniciada pela conta pode precisar terminar após Cancelar.
       // Só ela fica em segundo plano. Nenhuma continuação pode enviar o texto.
       token.ThrowIfCancellationRequested();
-      var trabalho=Task.Run(()=>Conta.Token(token));
+      var trabalho=Task.Run(()=>Conta.Token(token,esperada));
       var interrompido=new TaskCompletionSource<bool>();
       using(token.Register(()=>interrompido.TrySetResult(true))){
         if(Task.WhenAny(trabalho,interrompido.Task).GetAwaiter().GetResult()!=trabalho){
@@ -288,13 +299,12 @@ namespace Traduz {
     }
     string Enviar(J corpo,int primeiraEspera,int total,Action conferirSelecao=null){
       using(var prazo=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
-        atual=prazo;
         var token=prazo.Token;
         var tempo=Stopwatch.StartNew();
         prazo.CancelAfter(primeiraEspera);
         try{
           ValidarConta();
-          string acesso=ObterAcesso(token);
+          string acesso=ObterAcesso(token,identidade);
           token.ThrowIfCancellationRequested();
           ValidarConta();
           if(String.IsNullOrWhiteSpace(acesso))throw new TraduzError("Confira a conexão com o ChatGPT.");
@@ -306,9 +316,15 @@ namespace Traduz {
             // O catálogo e a renovação podem ter demorado. Só enviar o trecho
             // depois de conferir a seleção original, sem aproveitar texto novo.
             if(!listar&&conferirSelecao!=null){
-              conferirSelecao();
+              try{conferirSelecao();}
+              catch(TraduzError){throw;}
+              catch(OperationCanceledException){throw;}
+              catch(Exception){throw new TraduzError("Não foi possível conferir a seleção. Texto preservado.");}
+              // A conferência pode aguardar o editor. Nunca usar o token de uma conta que saiu.
               token.ThrowIfCancellationRequested();
+              ValidarConta();
             }
+            token.ThrowIfCancellationRequested();
             // Não repetir POST, nem após falha de autenticação, limite, interrupção ou timeout.
 #if MOTOR_TEST
             using(var rep=MotorTest.Enviar(req,TestMode,token)){
@@ -346,7 +362,7 @@ namespace Traduz {
           if(token.IsCancellationRequested)throw new TimeoutException("O ChatGPT demorou para responder. Texto preservado.");
           if(ex is TraduzError || ex is TimeoutException || ex is OperationCanceledException)throw;
           throw Interrompida();
-        }finally{atual=null;}
+        }
       }
     }
     static string LerCorpo(TextReader leitor,int limite,CancellationToken token){
@@ -382,29 +398,33 @@ namespace Traduz {
       return resultado;
     }
     static IEnumerable<string> Eventos(TextReader leitor,CancellationToken token){
-      // ReadLine não impõe limites antes de encontrar a primeira quebra de linha.
-      var linha=new StringBuilder();
+      // Acumular diretamente o conteúdo de data:, sem copiar a linha inteira
+      // nem esperar uma quebra para limitar o tamanho de uma entrada hostil.
+      const string prefixo="data:";
       var dados=new StringBuilder();
-      bool cr=false;
+      int coluna=0,anteriores=0;
+      bool cr=false,registrar=true;
       for(int lidos=0;lidos<8388608;lidos++){
-        if(linha.Length==0 || (lidos&1023)==0)token.ThrowIfCancellationRequested();
+        if(coluna==0 || (lidos&1023)==0)token.ThrowIfCancellationRequested();
         int ch=leitor.Read();
         if(ch<0)throw Interrompida();
         if(lidos==0 && ch==0xFEFF)continue;
         if(cr && ch=='\n'){cr=false;continue;}
         cr=ch=='\r';
         if(!cr && ch!='\n'){
-          if(linha.Length+dados.Length>=1048576)throw Incompleta();
-          linha.Append((char)ch);continue;
-        }
-        if(linha.Length==0){
-          if(dados.Length>0){yield return dados.ToString();dados.Clear();}
+          if(coluna+anteriores>=1048576)throw Incompleta();
+          if(coluna<prefixo.Length){
+            if(ch!=prefixo[coluna])registrar=false;
+            if(registrar && coluna==prefixo.Length-1 && dados.Length>0)dados.Append('\n');
+          }else if(registrar && !(coluna==prefixo.Length && ch==' '))dados.Append((char)ch);
+          coluna++;
           continue;
         }
-        string s=linha.ToString();linha.Clear();
-        if(!s.StartsWith("data:",StringComparison.Ordinal))continue;
-        if(dados.Length!=0)dados.Append('\n');
-        dados.Append(s.Substring(s.Length>5 && s[5]==' '?6:5));
+        if(coluna==0 && dados.Length>0){
+          yield return dados.ToString();
+          if(dados.Length>32768)dados=new StringBuilder();else dados.Clear();
+        }
+        coluna=0;anteriores=dados.Length;registrar=true;
       }
       throw Incompleta();
     }
@@ -677,8 +697,8 @@ namespace Traduz {
     static readonly Regex Prazo=Protecao(
       @"(?i:\b(?:(antes de|before)|(depois de|despu[eé]s de|after)|(até|hasta|by|until|no later than|a más tardar))"+
       @"\s+(?:(?:a|as|às|o|el|las|the)\s+)?(?=\d))");
-    static string Referencias(string texto){
-      return Calendario.Replace(Nomes.Replace(texto,"1"),"1");
+    static string Referencias(string texto,bool numeros){
+      return Calendario.Replace(numeros?Nomes.Replace(texto,"1"):texto,"1");
     }
     // "No" também é uma contração em português. Sozinho, só é evidência
     // forte diante de uma forma verbal frequente ou como resposta isolada.
@@ -687,9 +707,23 @@ namespace Traduz {
       @"no(?=$|[.!?,…]|\s+(?:aprueb\w*|modifiqu\w*|cambi[ae]\w*|alteres?|enví\w+|hagas?|pued\w*|deb[eo]\w*|"+
       @"quier\w*|teng\w*|hay|es|est[áa]n?|funciona|acept\w*|confirmes?|lo|los|las|se|me|te|rush|need|longer)\b))\b)");
     static readonly Regex NoAmbiguo=Protecao(@"(?i:\bno\b(?!\s+(?:later than|prazo|momento|escritório|envio|dia|fim|início)\b))");
+    // "Não vou nunca mais" exprime uma só negação. Não atravesse uma
+    // pontuação ou conjunção para agrupar duas ordens independentes.
+    static readonly Regex ConcordanciaNegativa=Protecao(
+      @"(?i:\b(?:n[ãa]o|no)\s+(?:(?!(?:e|y|ou|o|mas|pero|nem|ni|n[ãa]o|no|nunca|jamais|jamás)\b)\p{L}+\s+){0,3}(?:nunca|jamais|jamás)\b)");
     static bool NegacaoDiverge(string origem,string destino){
-      bool a=Negacao.IsMatch(origem),b=Negacao.IsMatch(destino);
-      return a!=b && !NoAmbiguo.IsMatch(a?destino:origem);
+      origem=ConcordanciaNegativa.Replace(origem,"nunca");
+      destino=ConcordanciaNegativa.Replace(destino,"nunca");
+      var a=Negacao.Matches(origem);var b=Negacao.Matches(destino);
+      int n=a.Count,m=b.Count;
+      if(n==m)return false;
+      // Desconte apenas o "no" ambíguo que ainda não foi contabilizado.
+      // "No apruebes y envía" tem um único "no" e não preserva duas ordens negativas.
+      int incertas=NoAmbiguo.Matches(n>m?destino:origem).Count;
+      if(incertas==0)return true;
+      foreach(Match termo in n>m?b:a)
+        if(String.Equals(termo.Value,"no",StringComparison.OrdinalIgnoreCase))incertas--;
+      return Math.Abs(n-m)>incertas;
     }
     static bool Diverge(Regex padrao,string origem,string destino){
       Match a=padrao.Match(origem),b=padrao.Match(destino);
@@ -700,6 +734,27 @@ namespace Traduz {
         a=a.NextMatch();b=b.NextMatch();
       }
       return a.Success!=b.Success;
+    }
+    // Evitar varrer prosa longa com expressões que exigem marcadores ausentes.
+    // A presença em qualquer um dos textos exige a comparação dos dois lados.
+    static readonly char[] MarcadoresCodigo={'~','{','%','<','=','/','(','_','\\','`'};
+    static bool PodeConterContato(string texto){
+      for(int i=0;i<texto.Length;i++){
+        char c=texto[i];
+        if(c=='@'||c=='#'||c==':'||(c=='.' && i+1<texto.Length && !Char.IsWhiteSpace(texto[i+1])))return true;
+      }
+      return false;
+    }
+    static bool TemDigito(string texto){
+      foreach(char c in texto)if(Char.IsDigit(c))return true;
+      return false;
+    }
+    static bool IdentificadorSemDigito(string texto){
+      for(int i=1;i<texto.Length;i++){
+        char c=texto[i];
+        if(c=='-'||(c>='A'&&c<='Z'&&texto[i-1]>='a'&&texto[i-1]<='z'))return true;
+      }
+      return false;
     }
     internal string VerificarDados(string origem,string destino){
       if(origem==destino)return null;
@@ -716,18 +771,26 @@ namespace Traduz {
       origem=origem.Replace("\r\n","\n").Replace('\r','\n');
       destino=destino.Replace("\r\n","\n").Replace('\r','\n');
       try{
-        if(Diverge(Contatos,origem,destino))return "Confira os links, contatos e menções.";
-        // A consulta de uma URL pode parecer código e seu caminho pode conter
-        // palavras como "not". Ignore esses trechos já conferidos literalmente.
-        origem=Contatos.Replace(origem," ");destino=Contatos.Replace(destino," ");
-        if(Diverge(Codigo,origem,destino))return "Confira o código e os campos.";
-        if(Diverge(Identificadores,origem,destino))return "Confira os identificadores.";
-        if(Diverge(Valores,origem,destino) || Diverge(Nomes,origem,destino))return "Confira os números, datas e valores.";
-        origem=Codigo.Replace(origem," ");destino=Codigo.Replace(destino," ");
-        if(Diverge(Quantidades,origem,destino)||Diverge(PorExtenso,origem,destino)||
+        Check();
+        if(PodeConterContato(origem)||PodeConterContato(destino)){
+          if(Diverge(Contatos,origem,destino))return "Confira os links, contatos e menções.";
+          // Uma URL pode conter código ou palavras como "not". Ignore os trechos já conferidos.
+          origem=Contatos.Replace(origem," ");destino=Contatos.Replace(destino," ");
+        }
+        Check();
+        bool codigo=origem.IndexOfAny(MarcadoresCodigo)>=0||destino.IndexOfAny(MarcadoresCodigo)>=0;
+        if(codigo && Diverge(Codigo,origem,destino))return "Confira o código e os campos.";
+        bool numeros=TemDigito(origem)||TemDigito(destino);
+        if((numeros||IdentificadorSemDigito(origem)||IdentificadorSemDigito(destino)) &&
+          Diverge(Identificadores,origem,destino))return "Confira os identificadores.";
+        if(numeros && (Diverge(Valores,origem,destino) || Diverge(Nomes,origem,destino)))return "Confira os números, datas e valores.";
+        Check();
+        if(codigo){origem=Codigo.Replace(origem," ");destino=Codigo.Replace(destino," ");}
+        if((numeros && Diverge(Quantidades,origem,destino))||Diverge(PorExtenso,origem,destino)||
            Diverge(EscalasPorExtenso,origem,destino))return "Confira as quantidades e unidades.";
+        Check();
         if(Diverge(Calendario,origem,destino))return "Confira os dias e prazos.";
-        string a=Referencias(origem),b=Referencias(destino);
+        string a=Referencias(origem,numeros),b=Referencias(destino,numeros);
         if(Prazo.IsMatch(a) && Prazo.IsMatch(b) && Diverge(Prazo,a,b))return "Confira os dias e prazos.";
         if(NegacaoDiverge(origem,destino))return "Confira se a negação foi mantida.";
       }catch(RegexMatchTimeoutException){return "Confira os dados antes de usar.";}

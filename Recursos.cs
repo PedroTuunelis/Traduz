@@ -9,13 +9,14 @@ namespace Traduz {
   internal sealed class Recentes {
     internal sealed class Item {
       internal readonly string Modo,Hora;
-      internal readonly Versoes Lista;
-      internal readonly long Criado;
-      internal Item(string modo,Versoes lista,long agora){
-        Modo=modo;Lista=lista;Criado=agora;Hora=DateTime.Now.ToString("HH:mm:ss");
+      internal Versoes Lista;
+      internal readonly long Criado,Id;
+      internal Item(string modo,Versoes lista,long agora,long id){
+        Modo=modo;Lista=lista;Criado=agora;Id=id;Hora=DateTime.Now.ToString("HH:mm:ss");
       }
     }
     const long Prazo=300000;
+    long proximo;
     readonly List<Item> dados=new List<Item>();
     readonly Func<long> agora;
     internal Recentes(Func<long> relogio=null){
@@ -31,8 +32,10 @@ namespace Traduz {
     internal void Guardar(string modo,Versoes lista){
       Expirar();
       if(lista==null||String.IsNullOrWhiteSpace(lista.Original)||lista.Aviso!=null||
-         String.IsNullOrWhiteSpace(lista.Idioma)||Buscar(modo,lista.Original)!=null)return;
-      dados.Insert(0,new Item(modo,lista,agora()));
+         String.IsNullOrWhiteSpace(lista.Idioma))return;
+      var item=Buscar(modo,lista.Original);
+      if(item!=null){item.Lista=lista;return;} // Preserva a expiração original.
+      dados.Insert(0,new Item(modo,lista,agora(),++proximo));
       if(dados.Count>6)dados.RemoveAt(6);
     }
   }

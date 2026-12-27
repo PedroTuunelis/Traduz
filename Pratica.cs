@@ -10,7 +10,9 @@ namespace Traduz {
     readonly Visual.Theme tema=Visual.Theme.Current();
     readonly TextBox trecho=new TextBox();
     readonly Label titulo=new Label(),instrucao=new Label(),estado=new Label(),tipo=new Label(),passo=new Label();
-    readonly Button proximo=new Button(),sair=new Button();
+    readonly Comando proximo;
+    readonly Button sair;
+    readonly Label atalho=new Label();
     readonly bool ingles;
     readonly string tecla;
     readonly float escala;
@@ -23,6 +25,8 @@ namespace Traduz {
     internal Pratica(string tecla,bool ingles,Rectangle area,float zoom){
       this.ingles=ingles;this.tecla=tecla;
       Text="Traduz · Praticar atalho";StartPosition=FormStartPosition.CenterScreen;
+      DoubleBuffered=true;Visual.Moldura(this,tema);
+      proximo=new Comando(tema,true);sair=new Comando(tema);
       FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=ShowIcon=false;
       AutoScaleMode=AutoScaleMode.None;
       escala=Math.Min(zoom,Math.Min((area.Width-32)/480f,(area.Height-65)/352f));
@@ -38,21 +42,21 @@ namespace Traduz {
         if(c is Label)((Label)c).UseMnemonic=false;
         Controls.Add(c);
       };
-      por(titulo,24,19,343,35);por(passo,372,21,84,23);
-      por(instrucao,24,59,430,47);
-      por(tipo,24,112,430,25);
+      por(titulo,64,19,300,35);por(passo,372,21,84,23);
+      por(instrucao,24,66,432,44);
+      atalho.Font=fontes[4];atalho.ForeColor=tema.mint;atalho.BackColor=tema.tint;
+      atalho.TextAlign=ContentAlignment.MiddleCenter;
+      atalho.Text=tecla??"";atalho.AccessibleName="Atalho para traduzir";
+      int teclaLargura=Math.Min(242,(int)Math.Ceiling(TextRenderer.MeasureText(atalho.Text,atalho.Font).Width/escala)+22);
+      por(atalho,24,65,teclaLargura,36);
+      por(tipo,24,118,430,24);
       trecho.Multiline=true;trecho.ReadOnly=true;trecho.BorderStyle=BorderStyle.None;
       trecho.BackColor=tema.hover;trecho.ForeColor=SystemInformation.HighContrast?SystemColors.HighlightText:tema.fg;trecho.Font=fontes[3];
       trecho.AccessibleName="Frase fictícia de demonstração";
-      por(trecho,36,150,408,26);por(estado,24,206,432,64);
-      foreach(var b in new[]{sair,proximo}){
-        b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
-        b.BackColor=b==sair?tema.hover:tema.mint;
-        b.ForeColor=b==sair?(SystemInformation.HighContrast?SystemColors.HighlightText:tema.fg):tema.bg;
-        b.Font=fontes[4];
-        b.Cursor=Cursors.Hand;
-      }
-      por(sair,24,284,168,44);por(proximo,204,284,252,44);
+      por(trecho,40,161,400,28);por(estado,24,221,432,52);
+      trecho.GotFocus+=(s,e)=>Invalidate();trecho.LostFocus+=(s,e)=>Invalidate();
+      proximo.Font=sair.Font=fontes[4];
+      por(sair,24,284,136,44);por(proximo,172,284,284,44);
       sair.Click+=(s,e)=>{
         if(etapa==0){DialogResult=DialogResult.Cancel;Close();return;}
         etapa=etapa==3?2:0;Atualizar();
@@ -60,8 +64,6 @@ namespace Traduz {
       trecho.TabIndex=0;sair.TabIndex=1;proximo.TabIndex=2;
       proximo.Click+=(s,e)=>Avançar();
       Scale(new SizeF(escala,escala));
-      foreach(var b in new[]{sair,proximo})
-        using(var p=Visual.Round(0,0,b.Width,b.Height,8*escala))b.Region=new Region(p);
       Shown+=(s,e)=>Atualizar();
       Atualizar();
     }
@@ -72,15 +74,16 @@ namespace Traduz {
     protected override void OnPaint(PaintEventArgs e){
       base.OnPaint(e);
       e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+      Visual.Mark(e.Graphics,24*escala,20*escala,30*escala);
       using(var feito=new SolidBrush(tema.mint))
       using(var restante=new SolidBrush(tema.edge)){
         for(int i=0;i<2;i++)
           using(var parte=Visual.Round((390+35*i)*escala,45*escala,31*escala,4*escala,2*escala))
             e.Graphics.FillPath(i==0||etapa>=2?feito:restante,parte);
       }
-      using(var p=Visual.Round(24*escala,137*escala,432*escala,52*escala,8*escala))
+      using(var p=Visual.Round(24*escala,144*escala,432*escala,60*escala,10*escala))
       using(var fundo=new SolidBrush(tema.hover))
-      using(var borda=new Pen(tema.edge,escala)){
+      using(var borda=new Pen(trecho.Focused?tema.focus:tema.edge,escala)){
         e.Graphics.FillPath(fundo,p);e.Graphics.DrawPath(borda,p);
       }
     }
@@ -97,16 +100,22 @@ namespace Traduz {
       string saida=recebida?"Você pode revisar a proposta hoje?":
         ingles?"Can we talk tomorrow?":"¿Podemos hablar mañana?";
       trecho.Text=traduzido&&!recebida?saida:entrada;
-      instrucao.Text=traduzido?(recebida?"A mensagem continua intacta. A tradução aparece separada.":"O trecho mudou no próprio campo. Revise antes de enviar."):
-        tecla==null?"O atalho está pausado ou ocupado. Use o botão para praticar.":"A frase já está selecionada. Pressione "+tecla+".";
-      estado.Text=traduzido&&recebida?saida:traduzido?"O Traduz não envia mensagens. Experimente agora o modo de leitura.":
-        "Esta simulação funciona no computador e não consome sua cota.";
+      bool ensaiar=!traduzido&&tecla!=null;
+      atalho.Visible=ensaiar;
+      if(ensaiar)using(var r=Visual.Round(0,0,atalho.Width,atalho.Height,8*escala))atalho.Region=new Region(r);
+      proximo.Principal=!ensaiar;
+      int inicio=ensaiar?atalho.Right+(int)(12*escala):titulo.Left-(int)Math.Round(40*escala);
+      instrucao.SetBounds(inicio,(int)Math.Round(61*escala),trecho.Right+(int)Math.Round(16*escala)-inicio,(int)Math.Round(48*escala));
+      instrucao.TextAlign=ContentAlignment.MiddleLeft;
+      instrucao.Text=traduzido?(recebida?"A tradução aparece abaixo. A mensagem recebida fica intacta.":"A tradução substituiu a seleção. Você decide quando enviar."):
+        tecla==null?"O atalho está pausado ou ocupado. Use o botão para praticar.":"Use a tecla indicada para traduzir.";
+      estado.Text=traduzido&&recebida?saida:traduzido?"Agora teste uma mensagem que alguém enviou.":"Prática local, sem usar sua cota do ChatGPT.";
       estado.ForeColor=traduzido&&recebida?tema.mint:tema.sub;
       estado.Font=traduzido&&recebida?fontes[3]:fontes[0];
       Invalidate();
       proximo.Text=etapa==3?"Concluir":etapa==1?"Testar mensagem":"Simular tradução";
       sair.Text=etapa==0?"Fechar":"Voltar";
-      trecho.AccessibleDescription=instrucao.Text;
+      trecho.AccessibleDescription=ensaiar?"Pressione "+tecla+" para traduzir.":instrucao.Text;
       proximo.AccessibleDescription=estado.Text;
       if(Visible){
         if(traduzido)proximo.Focus();

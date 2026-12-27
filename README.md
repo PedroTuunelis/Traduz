@@ -8,7 +8,7 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 
 ![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
-> **Windows x64 · 1.0.0-rc.11**
+> **Windows x64 · 1.0.0-rc.12**
 > Candidata em avaliação. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. O aplicativo é gratuito. Os pedidos elegíveis podem consumir franquia ou créditos da conta.
 
 ## Um atalho, dois usos
@@ -20,6 +20,8 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 | Várias linhas ou um campo incerto | Quando consegue validar o trecho, abre o painel para revisão. Se a seleção mudou, interrompe a operação. |
 
 O idioma depende do texto. A substituição depende do tipo de campo. O Traduz nunca aciona o envio da mensagem. Para conferir nuances, compare versões, ajuste o tom ou traduza o resultado de volta ao português. Novos pedidos de IA usam o plano conectado.
+
+Para experimentar sem usar o plano, abra **Praticar atalho** no menu. A demonstração é local. Durante um pedido, **Esc** ou **Cancelar** interrompe a espera. Clique em **Última tradução** para retornar à revisão.
 
 ## Experimentar a partir do código
 

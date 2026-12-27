@@ -69,6 +69,31 @@ namespace Traduz {
       }
     }
     static async Task Recuperacao(){
+      PrepararCampo();
+      var lento=new Selecao();
+      int leiturasLentas=0;
+      Campo.Simular=()=>{leiturasLentas++;System.Threading.Thread.Sleep(850);return Foto();};
+      await lento.CapturarAutomatico();
+      Campo.Simular=Foto;
+      await lento.ValidarParaEnvio();await lento.Exchange("Hola");
+      Exigir(leiturasLentas==1&&lento.Confirmado&&pasteCount==1,"campo lento sem repetir a seleção ou a escrita");
+      PrepararCampo();
+      var tardio=new Selecao();
+      var terminou=new TaskCompletionSource<bool>();
+      Campo.Simular=()=>{
+        var foto=Foto();
+        System.Threading.Thread.Sleep(Campo.Consulta.PrazoMs+150);
+        terminou.SetResult(true);return foto;
+      };
+      bool expirou=false;
+      try{await tardio.CapturarAutomatico();}catch(TraduzError){expirou=true;}
+      var resposta=await Task.WhenAny(terminou.Task,Task.Delay(3000));
+      Exigir(resposta==terminou.Task&&expirou&&tardio.Text==null&&!tardio.Gravando&&pasteCount==0,
+        "resposta fora do prazo não autoriza envio");
+      var encerrada=new Campo.Consulta();encerrada.Encerrar();
+      int consultasTardias=0;
+      try{encerrada.Ler(()=>++consultasTardias);}catch(TraduzError){}
+      Exigir(consultasTardias==0,"consulta encerrada não volta ao provedor");
       foreach(string etapa in new[]{"captura","envio","escrita","web"}){
         PrepararCampo();
         if(etapa=="web"){
@@ -184,6 +209,25 @@ namespace Traduz {
       Exigir(pasteCount==1 && f.Valor=="Oi Hola!" && d.Confirmado && !d.Cancel(),"altera apenas a segunda ocorrência");
     }
     static async Task Conferencia(){
+      foreach(string caso in new[]{"original","troca","provedores discordam","contexto alterado","quebra removida"}){
+        PrepararCampo("Oi amigo");
+        if(caso=="contexto alterado")f.Valor+=" !";
+        if(caso=="quebra removida")f.Valor+="\n";
+        var d=new Selecao();
+        await d.CapturarAutomatico();await d.ValidarParaEnvio();
+        ignore=caso=="original";
+        Campo.SimularDepois=()=>{
+          var l=Foto();
+          if(caso=="provedores discordam")l.ValorAlternativo="Oi amigo";
+          if(caso=="contexto alterado")l.Valor=l.Valor.Replace(" !","\u00a0!");
+          if(caso=="quebra removida")l.Valor=l.Valor.TrimEnd('\n');
+          return l;
+        };
+        await d.Exchange("Oi\u00a0amigo");
+        var esperado=caso=="troca"?Resultado.Confirmado:caso=="original"?Resultado.Inalterado:Resultado.SemLeitura;
+        Exigir(d.ResultadoFinal==esperado&&(d.Comprovante("Oi\u00a0amigo")!=null)==(caso=="troca")&&
+          pasteCount==1,"espaços e contexto · "+caso);
+      }
       foreach(string caso in new[]{"cortado","cursor","atraso","quebra do editor","erro de leitura","edição posterior",
           "ignorado","prazo após três","prazo após duas","outro campo","padrões divergentes","convergência"}){
         PrepararCampo();int lidas=0;ignore=caso=="ignorado"||caso.StartsWith("prazo");

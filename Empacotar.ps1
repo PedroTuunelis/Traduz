@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$versao = '1.0.0-rc.11'
+$versao = '1.0.0-rc.12'
 $portatil = "Traduz-$versao-teste-local-x64.zip"
 $fontes = "Traduz-$versao-fontes.zip"
 $manifesto = 'SHA256SUMS.txt'
@@ -21,14 +21,14 @@ $codigo = @(
     'Versao.cs', 'Versoes.cs', 'Visual.cs', 'Recursos.cs', 'Fluxos.cs','CopiaRecente.cs'
 )
 $testes = @(
-    'CopiaRecenteTest.cs',
+    'CopiaRecenteTest.cs','Marca.cs',
     'Amostra.cs','AtalhoTest.cs', 'Campos.cs', 'ContaTest.cs', 'ContaLocal.cs', 'Clipboard.cs', 'Fluxo.cs', 'Vitrine.cs','Protecao.cs',
     'Identidade.cs', 'Isolado.cs', 'Menu.cs', 'MotorTest.cs', 'Opcoes.cs', 'Windows.cs', 'WebLeitura.cs', 'Recursos.cs','PraticaTest.cs'
 )
 $pacotes = [ordered]@{
     $portatil = @('bin/Traduz.exe') + $documentos
     $fontes = $codigo + @($testes | ForEach-Object { "tests/$_" }) + @(
-        'Build.ps1', 'Empacotar.ps1', 'Traduz.csproj', 'Traduz.ico', 'README.md', 'Grafo.ps1',
+        'Build.ps1', 'Empacotar.ps1', 'Traduz.csproj', 'Traduz.ico', 'README.md', 'PRODUCT.md', 'Grafo.ps1',
         'publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
         '.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
         'docs/traduz.png','docs/conta.png','docs/pratica.png','CONTRIBUTING.md','SECURITY.md',

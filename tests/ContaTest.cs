@@ -184,7 +184,7 @@ namespace Traduz {
       });
     }
     static void Entrar(string conta=null) { Conta.Entrar(conta,SemCancelamento); }
-    static string Acesso() { return Conta.Token(SemCancelamento); }
+    static string Acesso() { return Conta.Token(SemCancelamento,Conta.Ativa); }
     static void Sair() { Conta.Sair(SemCancelamento); }
     static void Testar() {
       Exigir(!Conta.Conectada && Conta.Ativa==null && Conta.Listar().Count==0,"estado inicial");
@@ -198,6 +198,8 @@ namespace Traduz {
       Entrar();
       var a=Conta.Ativa;
       var antes=Acesso();
+      string identificador;
+      Exigir(Conta.Consultar(out identificador) && identificador==a,"identidade e conexão da mesma leitura");
       Exigir(Conta.Conectada && Conta.Listar()[a]==Conta.Rotulo && antes.StartsWith("sigilo-acesso-A"),"primeira conta");
       var arquivo=Path.Combine(Conta.Pasta,"contas.dat");
       var bytes=File.ReadAllBytes(arquivo);
@@ -237,6 +239,10 @@ namespace Traduz {
 
       modo="rotacao";
       agora+=3550;
+      int chamadasAntes=chamadas;
+      Erro(()=>Conta.Token(SemCancelamento,a),"mudou");
+      Exigir(chamadas==chamadasAntes && Conta.Ativa==b && renovacoes==0,
+        "não renova nem entrega o token de outra conta");
       var t1=Task.Run((Func<string>)Acesso);
       var t2=Task.Run((Func<string>)Acesso);
       Task.WaitAll(t1,t2);
@@ -245,7 +251,7 @@ namespace Traduz {
       modo="cancelar-troca";
       using (cancelarDuranteTroca=new CancellationTokenSource()) {
         try {
-          Conta.Token(cancelarDuranteTroca.Token);
+          Conta.Token(cancelarDuranteTroca.Token,b);
           throw new Exception("a tradução cancelada não deve receber o token");
         } catch (OperationCanceledException) {}
       }
@@ -265,6 +271,7 @@ namespace Traduz {
       modo="permissao";
       Erro(()=>Entrar(b),"permissão");
       Exigir(!Conta.Conectada && Conta.Ativa==b,"login sem permissão");
+      Exigir(!Conta.Consultar(out identificador) && identificador==b,"conta presente sem autorização");
       Erro(()=>Acesso(),"permissão");
       modo="consentimento";
       Entrar(b);

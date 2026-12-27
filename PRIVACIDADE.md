@@ -27,6 +27,8 @@ Os dados locais ficam em `%LOCALAPPDATA%\Tuunelis\Traduz`.
 
 ## Cópia de recuperação
 
+Se o conteúdo atual não puder ser preservado em texto simples, por exemplo por exceder o limite de 6.000 unidades UTF-16, o Traduz não aciona a cópia automática. Quando o aplicativo expõe uma prévia verificável, o Traduz pode pedir uma confirmação local antes de enviar o trecho.
+
 A leitura normal usa acessibilidade. Se o controle em foco não disponibilizar a seleção, o atalho pode simular **Ctrl + C** uma vez em controles compatíveis. O Traduz verifica a janela, o controle em foco e a origem da nova cópia. Somente o texto novo e confirmado pode seguir para o serviço de tradução. Essa rota abre o painel e nunca substitui o rascunho. Uma seleção vazia confirmada ou uma senha identificada bloqueia a tentativa.
 
 Se a página e o editor indicarem a mesma seleção, mas o foco continuar em outro grupo, o resultado de **Ctrl + C** precisa corresponder ao trecho. Quando a cópia estiver indisponível, o Traduz pode mostrar uma amostra local. Nesse caso, o envio depende de você repetir o atalho ou clicar em **Traduzir** e de uma nova verificação do trecho. Se outra cópia ou uma mudança de seleção for detectada, a operação é interrompida.

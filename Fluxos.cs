@@ -18,7 +18,7 @@ namespace Traduz {
       aprender.Click+=(o,e)=>{bandeja.Fechar();SynchronizationContext.Current.Post(_=>MostrarPratica(),null);};
       historico.Available=false;
       foreach(var m in new[]{historico,diagnostico}){
-        m.DropDown.RenderMode=ToolStripRenderMode.System;
+        m.DropDown.Renderer=menu.Renderer;
         m.DropDown.Font=menu.Font;
         var suspenso=m.DropDown as ToolStripDropDownMenu;
         if(suspenso!=null)suspenso.ShowImageMargin=false;
@@ -48,7 +48,7 @@ namespace Traduz {
       for(int i=0;i<itens.Length;i++){
         var dado=itens[i];
         // Não colocar trechos no menu, nem manter referências aos textos ao fechar.
-        var chave=dado.Criado;
+        var chave=dado.Id;
         string rotulo=(i+1)+"    "+dado.Hora+"    "+(dado.Lista.Correcao?"Correção":dado.Lista.Idioma);
         historico.DropDownItems.Add(rotulo,null,(o,e)=>{
           bandeja.Fechar();
@@ -71,7 +71,7 @@ namespace Traduz {
         await Task.Run(()=>engine.ConferirConta(fonte.Token));
         if(quit||fonte.IsCancellationRequested)return;
         if(chave.HasValue){
-          var item=Array.Find(recentes.Todos(),x=>x.Criado==chave.Value);
+          var item=Array.Find(recentes.Todos(),x=>x.Id==chave.Value);
           if(item==null){hint.Set(3,"A tradução expirou.","");return;}
           versoes=item.Lista;
         }else if(versoes!=anterior)return;

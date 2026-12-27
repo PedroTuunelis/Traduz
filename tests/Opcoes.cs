@@ -140,6 +140,13 @@ namespace Traduz {
             Exigir(f.NovoPerfil().Glossario==perfil.Glossario&&f.NovoPerfil().Formalidade&&
               f.NovoPerfil().Regiao=="México"&&f.NovoPerfil().Contexto=="Negócios","reabre termos e contexto");
             if(imagem)Previa(f,"traducao");
+            termos.Text=String.Join("\r\n",new[]{"API","Build","CLI","Dados","Evento","Fila","Grupo","Host","Item","Job","KPI","Log","Meta"});
+            termos.Select(0,3);termos.ScrollToCaret();
+            int inicio=termos.GetPositionFromCharIndex(0).Y;
+            typeof(Control).GetMethod("OnMouseWheel",BindingFlags.Instance|BindingFlags.NonPublic)
+              .Invoke(termos,new object[]{new MouseEventArgs(MouseButtons.None,0,2,2,-120)});
+            Exigir(termos.SelectedText=="API"&&(SystemInformation.MouseWheelScrollLines==0||
+              termos.GetPositionFromCharIndex(0).Y<inicio),"rolar termos preserva a seleção");
             termos.Text=new string('x',601);
             Exigir(!salvar.Enabled&&Combinar(f,Keys.Control|Keys.S)&&salvos==0,"não trunca nem grava glossário acima do limite");
             termos.Text="CLI\r\nAPI";
@@ -148,6 +155,9 @@ namespace Traduz {
             Exigir(salvar.Enabled&&Combinar(f,Keys.Control|Keys.Tab)&&!termos.Visible,"corrige glossário e abre Sistema");
             ConferirLayout(f);
             if(imagem)Previa(f,"sistema");
+            Opcao(f,"Geral").PerformClick();
+            Exigir(!f.Controls["Restaurar"].Visible,"atalho padrão não sobrepõe o gravador depois de trocar de aba");
+            Opcao(f,"Sistema").PerformClick();
             int opcoes=0;
             foreach(Control c in f.Controls)if(c is CheckBox&&c.Visible){
               ((CheckBox)c).Checked=!((CheckBox)c).Checked;
@@ -188,6 +198,12 @@ namespace Traduz {
         f.Mostrar(lista,true,false);
         ConferirLayout(f);
         var pt=(TextBox)f.Controls[1];
+          Exigir(f.ActiveControl==f.Controls[0],"o menu começa com a tradução em foco");
+          AcaoPainel(f,"Ajustes");
+          AcaoPainel(f,"Ajustes");
+          Exigir(f.ActiveControl!=null&&f.ActiveControl.Text=="Profissional"&&
+            f.SelectNextControl(f.ActiveControl,true,true,false,false)&&f.ActiveControl.Text=="Informal",
+            "abrir os ajustes pelo menu leva aos tons em ordem de leitura");
         Combinar(f,Keys.Control|Keys.R);
         Exigir(f.AccessibleDescription==lista.Aviso&&pedidos==0&&!f.Esperando,"Ctrl + R não pede uma conferência");
         AcaoPainel(f,"Conferir em português");
@@ -310,7 +326,8 @@ namespace Traduz {
               if(texto>filho.Width)throw new Exception("Texto cortado "+filho.Text);
             }
           }
-          Exigir(area.Contains(f.Bounds)&&f.Controls["Atalho"].Top==(int)Math.Round(366*zoom),
+          Exigir(area.Contains(f.Bounds)&&f.Controls["Atalho"].Top==(int)Math.Round(140*zoom)&&
+            f.Controls["Atalho"].TabIndex<f.Controls["Modelo"].TabIndex,
             "três seções na área útil, escala "+escala);
         }
       }

@@ -187,8 +187,9 @@ namespace Traduz {
          ler.Mostrar(lista,true,false);
          OK(ler.ActiveControl==caixa&&caixa.TabStop,"Última tradução permite navegar pelo teclado");
          var origem=ler.Conteudo;
+         var copiarAntes=Botao(ler,"Copiar");
          ler.Esperar("Ajustando o tom…");
-         OK(Botao(ler,"Cancelar").Enabled&&!Botao(ler,"Copiar").Enabled,"cancelamento disponível ao ajustar");
+         OK(Botao(ler,"Cancelar").Enabled&&!copiarAntes.Visible&&!copiarAntes.Enabled,"só cancelar está disponível ao ajustar");
          ler.Recolher();
          var cancelar=Botao(ler,"Cancelar");
          var retomar=Botao(ler,"Retomar");
@@ -197,7 +198,7 @@ namespace Traduz {
          OK(cancelamentos==1&&!cancelar.Enabled,"interrompe o ajuste uma vez ao recolher");
          ler.Atualizar();
          retomar.PerformClick();
-         OK(!ler.Recolhida&&ler.Conteudo==origem&&pedidos==0,"retoma sem repetir o pedido");
+         OK(!ler.Recolhida&&ler.Conteudo==origem&&pedidos==0&&Botao(ler,"Copiar").Enabled,"retoma sem repetir o pedido e permite copiar");
          ler.Esperar("Criando outra versão…");
          OK(Botao(ler,"Cancelar").Enabled,"cancelamento reativado no próximo ajuste");
          var esc=Message.Create(ler.Handle,0x100,(IntPtr)27,IntPtr.Zero);

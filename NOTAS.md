@@ -1,6 +1,15 @@
-# Traduz 1.0.0-rc.11
+# Traduz 1.0.0-rc.12
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
+
+## Mudanças da RC12
+
+- A tradução ocupa o centro do painel. Abra **Ajustes** para comparar versões ou mudar o tom. Durante um ajuste, **Cancelar** mantém a versão anterior disponível.
+- O menu mostra o atalho e o idioma de destino. As preferências começam pelo atalho e pelo tom. A prática reconhece o atalho configurado sem consumir a franquia.
+- Se o editor ignorar a escrita e mantiver o original nas leituras seguintes, o resultado abre no painel. O Traduz não repete a inserção. Campos lentos têm mais tempo para responder.
+- A cópia de recuperação fica bloqueada quando o conteúdo anterior não pode ser restaurado como texto simples. Uma troca de conta durante a leitura impede que a versão anterior seja inserida.
+- O histórico distingue resultados simultâneos e preserva as escolhas ao retomar a revisão. Falhas de seleção não forçam uma nova conexão.
+- O motor reduz as leituras do cofre e as alocações durante o processamento da resposta. A revisão automática sinaliza certas perdas de negação. Confira sempre as instruções antes de enviar.
 
 ## Mudanças da RC11
 

@@ -26,7 +26,14 @@ class Lab{
    string d="LabTraduz"+Guid.NewGuid().ToString("N");var z=IntPtr.Zero;var desk=CreateDesktop(d,z,z,0,0x1ff,z);if(desk==z)throw new Exception("Desktop");
    try{var si=new SI{cb=Marshal.SizeOf(typeof(SI)),desktop=d};PI pi;var path=Application.ExecutablePath;
     if(!CreateProcess(path,"\""+path+"\" "+d,z,z,false,0x08000000,z,Environment.CurrentDirectory,ref si,out pi))throw new Exception("Process "+Marshal.GetLastWin32Error());
-    var proc=Process.GetProcessById(pi.pid);var opened=proc.Handle;CloseHandle(pi.th);CloseHandle(pi.h);if(!proc.WaitForExit(38000)){proc.Kill();return 2;}return proc.ExitCode;
+    // O processo cria um perfil a frio e executa todos os casos em sequência.
+    // Com 4 GB, a guarda conjunta de 38 s encerrou o processo ainda em progresso.
+    // Os 90 s cobrem o laboratório inteiro. Cada leitura mantém o prazo do produto.
+    using(var proc=Process.GetProcessById(pi.pid)){
+      var opened=proc.Handle;CloseHandle(pi.th);CloseHandle(pi.h);
+      if(!proc.WaitForExit(90000)){proc.Kill();return 2;}
+      return proc.ExitCode;
+    }
    }finally{CloseDesktop(desk);}
  }
  var b=new StringBuilder(100);int size;

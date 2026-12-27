@@ -139,8 +139,12 @@ namespace Traduz {
     string CopiarAgora(Campo origem,Stopwatch tempo){
       if(!PermiteCopia())throw CopiaIndisponivel();
       using(var c=CopiaRecente.Preparar(pid)){
-        if(origem.Trecho!=null&&(c==null||!c.PodeRestaurar))return null;
-        if(c==null||!origem.ConfirmarOrigem(pid,win,focus)||!c.Pronta()||
+        if(c==null||!c.PodeRestaurar){
+          if(origem.Trecho!=null)return null;
+          if(c==null)throw CopiaIndisponivel();
+          throw new TraduzError("Guarde a cópia anterior e copie um texto curto. Tente de novo.");
+        }
+        if(!origem.ConfirmarOrigem(pid,win,focus)||!c.Pronta()||
            tempo.ElapsedMilliseconds>=650||c.Mudou||!SolicitarCopia())throw CopiaIndisponivel();
         for(int i=0;i<42&&tempo.ElapsedMilliseconds<1000;i++){
           if(!SameTarget()||Down(27))throw CopiaIndisponivel();
@@ -259,16 +263,10 @@ namespace Traduz {
         if(atual!=null&&atual.Id!=origem.Id)return Resultado.SemLeitura;
         if(atual==null||atual.Valor==null){originais=cortes=0;ultimo=null;continue;}
         // Padrões divergentes não confirmam o resultado, mesmo após uma demora.
-        if(Campo.Equivalente(atual.Valor,alvo) &&
-           (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,alvo))){
-          // Só o trecho inserido pode ter ganhado espaços inseparáveis.
-          // A conferência do recibo continua exata, inclusive no restante do campo.
-          string lido=Campo.Normal(atual.Valor);
-          if(lido.Length>=origem.Inicio+traducao.Length){
-            string trecho=lido.Substring(origem.Inicio,traducao.Length);
-            string esperado=origem.Esperado(trecho);
-            if(lido==esperado||lido==esperado+"\n")gravada=trecho;
-          }
+        string trecho=origem.TrechoGravado(atual.Valor,traducao);
+        if(trecho!=null&&(atual.ValorAlternativo==null||
+           origem.TrechoGravado(atual.ValorAlternativo,traducao)!=null)){
+          gravada=trecho;
           return Resultado.Confirmado;
         }
         originais=Campo.Equivalente(atual.Valor,origem.Valor) &&
@@ -348,7 +346,7 @@ namespace Traduz {
         throw new TraduzError("A seleção mudou. Selecione de novo.");
       if(!campo.Mesmo(atual)||!PermiteEscrita())SomenteLeitura=true;
     }
-    public async Task Exchange(string translation,Stopwatch clock=null){
+    public async Task Exchange(string translation,Stopwatch clock=null,Action antesDeInserir=null){
       Check();
       if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
       if(SomenteLeitura||!Linha(translation))
@@ -368,6 +366,8 @@ namespace Traduz {
       // A inserção usa apenas Unicode. A cópia alternativa fica restrita à leitura.
       if(!campo.Mesmo(atual)||!atual.Editavel||Text!=atual.Trecho||!PermiteEscrita())
         throw Incerto("O campo ou a seleção mudou. Confira a tradução.");
+      // A leitura do editor pode ter aguardado um provedor de acessibilidade lento.
+      if(antesDeInserir!=null)antesDeInserir();
       Inserir(translation);
       enviada=translation;
       Aplicado=true;PasteMs=clock.ElapsedMilliseconds;

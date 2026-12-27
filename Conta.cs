@@ -167,18 +167,22 @@ namespace Traduz {
     internal static string Rotulo {
       get { var conta=Resumo().Selecionada; return conta==null ? "Desconectado" : conta.Nome; }
     }
-    internal static bool Conectada {
-      get {
-        var conta=Resumo().Selecionada;
-        return conta!=null && conta.Autorizada && (conta.Validade>Agora() || !String.IsNullOrEmpty(conta.Renovacao));
-      }
+    // Cada consulta usa uma única versão do cofre, sem reter as credenciais em memória.
+    internal static bool Consultar(out string ativa) {
+      var cofre=Resumo();
+      ativa=cofre.Atual;
+      var conta=cofre.Selecionada;
+      return conta!=null && conta.Autorizada && (conta.Validade>Agora() || !String.IsNullOrEmpty(conta.Renovacao));
     }
+    internal static bool Conectada { get { string ativa; return Consultar(out ativa); } }
     internal static Campos Listar() { return Resumo().Contas.ToDictionary(c=>c.Id,c=>c.Nome); }
 
-    internal static string Token(CancellationToken token) {
+    internal static string Token(CancellationToken token,string esperada) {
       return Executar(token,cofre=>{
         var conta=cofre.Selecionada;
         if (conta==null) throw new TraduzError("Abra Conta ChatGPT no menu do Traduz para entrar e traduzir.");
+        // Outra instância pode ter trocado de conta enquanto o motor aguardava o bloqueio.
+        if (conta.Id!=esperada) throw new TraduzError("A conta mudou. Confira a conexão com o ChatGPT.");
         if (!conta.Autorizada) throw new TraduzError(SemPlano);
         if (!Renovar(cofre,conta,token)) throw new TraduzError(Reconectar);
         if (!conta.Autorizada) throw new TraduzError(SemPlano);

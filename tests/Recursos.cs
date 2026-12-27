@@ -56,7 +56,7 @@ namespace Traduz {
       var externa=new Selecao();await externa.CapturarAutomatico();
       Campo.SimularDepois=()=>new Campo{Id=f.Id,Valor="Hola\u00a0!"};
       await externa.Exchange("Hola");
-      Exigir(externa.Comprovante("Hola")==null,"normalização fora do trecho impede recibo");
+      Exigir(!externa.Confirmado&&externa.Comprovante("Hola")==null,"normalização fora do trecho impede confirmação e recibo");
     }
   }
   internal static class TesteRecursos {
@@ -71,7 +71,8 @@ namespace Traduz {
       agora=300000;Ok(dados.Buscar("pt-es","Oi")==null,"prazo não prolongado ao reutilizar");
       dados.Guardar("es",new Versoes("10","100","ES"){Aviso="Confira"});
       Ok(dados.Todos().Length==0,"não guardar divergência");
-      for(int i=0;i<10;i++){agora++;dados.Guardar("es",Criar(i.ToString()));}
+      for(int i=0;i<10;i++)dados.Guardar("es",Criar(i.ToString()));
+      Ok(dados.Todos()[0].Id!=dados.Todos()[1].Id,"resultados no mesmo instante têm identificadores distintos");
       Ok(dados.Todos().Length==6&&dados.Buscar("es","3")==null&&dados.Todos()[0].Lista.Original=="9","seis itens, mais recente primeiro");
       dados.Limpar();Ok(dados.Todos().Length==0,"limpeza imediata");
       var v=Criar("Oi");v.Aviso="uma";v.Adicionar("Informal","Buenas");

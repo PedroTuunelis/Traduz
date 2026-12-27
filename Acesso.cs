@@ -15,7 +15,7 @@ namespace Traduz {
     readonly ComboBox contas;
     readonly List<string> ids=new List<string>();
     readonly Label titulo=new Label(),corpo=new Label(),estado=new Label(),passo=new Label();
-    readonly Button continuar=new Button(),sair=new Button(),fechar=new Button(),uso=new Button();
+    readonly Button continuar,sair,fechar,uso;
     CancellationTokenSource operacao;
     bool confirmar;
     bool encerrando;
@@ -23,26 +23,28 @@ namespace Traduz {
     internal bool Alterada {get;private set;}
     internal Acesso(){
       Text="Traduz · Conta ChatGPT";
+      Visual.Moldura(this,tema);
+      continuar=new Comando(tema,true);sair=new Comando(tema,false,true);
+      fechar=new Comando(tema);uso=new Comando(tema,false,true);
       AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
       Font=new Font("Segoe UI",10f);
       BackColor=tema.bg;ForeColor=tema.fg;StartPosition=FormStartPosition.CenterScreen;
       FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
       ShowIcon=false;AutoScroll=true;
       DoubleBuffered=true;
-      ClientSize=new Size(456,410);
-      Texto(new Label{Text="Traduz"},56,21,352,26,tema.fg,12,true);
-      Texto(titulo,22,65,412,36,tema.fg,16,true);
-      Texto(corpo,24,109,408,62,tema.sub,10,false);
+      ClientSize=new Size(456,354);
+      Texto(titulo,72,22,362,38,tema.fg,15,true);
+      Texto(corpo,24,72,408,58,tema.sub,10,false);
       contas=new ListaVisual(tema){AccessibleName="Conta do ChatGPT",IntegralHeight=false,DropDownHeight=138};
-      contas.SetBounds(24,181,408,34);
+      contas.SetBounds(24,205,408,34);
       contas.SelectedIndexChanged+=(s,e)=>Botoes();
       Controls.Add(contas);
-      Texto(passo,24,181,408,31,tema.mint,10,true);
-      Texto(estado,24,221,408,69,tema.sub,9.5f,false);
-      Botao(continuar,"Continuar com ChatGPT",24,293,408,true);
-      Botao(sair,"Desconectar",24,349,126,false);
-      Botao(uso,"Gerenciar uso",155,349,146,false);
-      Botao(fechar,"Fechar",310,349,122,false);
+      Texto(passo,24,206,408,31,tema.sub,10,true);
+      Texto(estado,46,137,386,65,tema.sub,9.5f,false);
+      Botao(continuar,"Continuar com ChatGPT",24,244,408);
+      Botao(sair,"Desconectar",24,295,126);
+      Botao(uso,"Gerenciar uso",155,295,146);
+      Botao(fechar,"Fechar",310,295,122);
       uso.Click+=(s,e)=>TraduzApp.GerenciarUso();
       continuar.Click+=(s,e)=>{
         if(confirmar){Confirmar();return;}
@@ -70,34 +72,31 @@ namespace Traduz {
     protected override void OnPaint(PaintEventArgs e){
       base.OnPaint(e);
       float z=e.Graphics.DpiX/96f;
-      Visual.Mark(e.Graphics,24*z+AutoScrollPosition.X,20*z+AutoScrollPosition.Y,26*z);
+      e.Graphics.TranslateTransform(AutoScrollPosition.X,AutoScrollPosition.Y);
+      Visual.Mark(e.Graphics,24*z,23*z,34*z);
+      e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+      using(var pen=Visual.Stroke(estado.ForeColor,1.45f*z)){
+        float topo=estado.Top-AutoScrollPosition.Y+4*z;
+        e.Graphics.DrawEllipse(pen,25*z,topo,12*z,12*z);
+        e.Graphics.DrawLine(pen,31*z,topo+5.8f*z,31*z,topo+9*z);
+        e.Graphics.DrawLine(pen,31*z,topo+3.2f*z,31*z,topo+3.4f*z);
+      }
     }
     void Texto(Label l,int x,int y,int w,int h,Color cor,float tamanho,bool forte){
       l.SetBounds(x,y,w,h);l.AutoSize=false;l.UseMnemonic=false;l.ForeColor=cor;
       l.Font=new Font(forte?"Segoe UI Semibold":"Segoe UI",tamanho);
       Controls.Add(l);
     }
-    void Botao(Button b,string nome,int x,int y,int w,bool principal){
-      b.Text=nome;b.FlatStyle=FlatStyle.Flat;b.SetBounds(x,y,w,44);b.Cursor=Cursors.Hand;
-      bool hc=SystemInformation.HighContrast;
-      b.FlatAppearance.BorderSize=0;
-      b.ForeColor=principal?tema.bg:b==fechar?(hc?SystemColors.HighlightText:tema.fg):tema.blue;
-      b.BackColor=principal?tema.mint:b==fechar?tema.hover:tema.bg;
-      b.Font=new Font("Segoe UI Semibold",10f);
-      b.FlatAppearance.MouseOverBackColor=hc?SystemColors.Highlight:principal?tema.fg:b==fechar?tema.edge:tema.hover;
-      b.FlatAppearance.MouseDownBackColor=b.FlatAppearance.MouseOverBackColor;
-      b.Resize+=(s,e)=>Arredondar(b);Arredondar(b);
+    void Botao(Button b,string nome,int x,int y,int w){
+      b.Text=nome;b.SetBounds(x,y,w,44);b.Font=new Font("Segoe UI Semibold",10f);
       Controls.Add(b);
-    }
-    static void Arredondar(Button b){
-      if(b.Width<10||b.Height<10)return;
-      using(var p=Visual.Round(0,0,b.Width,b.Height,b.Height*.2f))b.Region=new Region(p);
     }
     string Selecionada {get{return contas.SelectedIndex<0?null:ids[contas.SelectedIndex];}}
     void Botoes(){
       bool atual=Selecionada!=null&&Selecionada==Conta.Ativa;
       continuar.Text=confirmar?"Entendi":atual&&Conta.Conectada?"Concluir":"Continuar com ChatGPT";
       sair.Visible=atual&&!confirmar;
+      uso.Left=atual&&!confirmar?sair.Right+Math.Max(3,ClientSize.Width/90):sair.Left;
       sair.Enabled=contas.Enabled=continuar.Enabled=operacao==null;
       fechar.Text=operacao==null?"Fechar":"Cancelar";
       // Nunca disparar autorização por Enter acidental na lista.
@@ -106,9 +105,9 @@ namespace Traduz {
     void Atualizar(string aviso){
       bool ok=Conta.Conectada;
       confirmar=ok&&!File.Exists(Marcador);
-      titulo.Text=confirmar?"Tudo pronto para traduzir":ok?"Sua conta ChatGPT":"Traduza sem sair da conversa";
-      corpo.Text=ok?"O Traduz é gratuito. Os pedidos elegíveis usam seu plano do ChatGPT ou créditos disponíveis. Veja os limites em Gerenciar uso.":
-        "Conecte uma conta elegível do ChatGPT para traduzir com um atalho. Os pedidos podem usar seu plano ou créditos disponíveis.";
+      titulo.Text=confirmar?"Tudo pronto":ok?"Sua conta ChatGPT":"Conecte o ChatGPT";
+      corpo.Text=ok?"O Traduz é gratuito. As traduções podem usar a franquia ou os créditos da sua conta ChatGPT. Consulte os limites em Gerenciar uso.":
+        "Use uma conta elegível para traduzir sem sair da conversa. Os pedidos podem consumir sua franquia ou créditos disponíveis.";
       contas.Items.Clear();ids.Clear();
       string ativa=Conta.Ativa;
       foreach(var item in Conta.Listar()){
@@ -118,10 +117,12 @@ namespace Traduz {
       contas.SelectedIndex=Math.Max(0,ids.IndexOf(ativa));
       contas.Visible=!confirmar&&ids.Count>1;
       passo.Visible=confirmar||ids.Count==1;
-      passo.Text=confirmar?"Conta conectada":"A autorização acontece no navegador.";
+      passo.Text=confirmar?"Conta conectada":"Você vai autorizar o acesso no navegador.";
+      passo.ForeColor=confirmar?tema.mint:tema.sub;
       estado.ForeColor=aviso==null?tema.sub:tema.gold;
       estado.Text=aviso??(confirmar?"Selecione uma frase e pressione o atalho indicado no menu do Traduz. Para trocar de idioma, use o ícone perto do relógio.":
-        "A OpenAI recebe o trecho e os termos do glossário encontrados nele. Use apenas conteúdo autorizado. O Windows protege a sessão.");
+        "A OpenAI recebe a seleção e os termos do glossário presentes nela. Use apenas conteúdo autorizado.");
+      Invalidate();
       Botoes();
       if(confirmar)continuar.Select();
     }
