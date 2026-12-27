@@ -104,6 +104,32 @@ namespace Traduz {
        var seta=Message.Create(grupo.Handle,0x100,(IntPtr)Keys.Left,IntPtr.Zero);
        OK(grupo.PreProcessMessage(ref seta)&&es.Checked&&mudancas==3&&menu.Visible,
           "seta escolhe o idioma sem fechar o menu");
+       Visual.DefinirLinguas(sel,new Linguas("FR","PT","NL"));
+       OK(grupo.AccessibleName=="Traduzir do francês para"&&grupo.AccessibleName==sel.AccessibleName&&
+          sel.AccessibleDescription.Contains("para o francês")&&es.Text=="Português"&&es.AccessibleName==es.Text&&
+          en.Text=="Holandês"&&en.AccessibleName==en.Text&&es.Checked&&mudancas==3,
+          "o menu e a descrição acessível acompanham o perfil sem regravar o destino");
+       seta=Message.Create(grupo.Handle,0x100,(IntPtr)Keys.Right,IntPtr.Zero);
+       OK(grupo.PreProcessMessage(ref seta)&&ingles&&en.Checked&&mudancas==4&&menu.Visible,
+          "seta direita escolhe o segundo idioma personalizado");
+       Visual.DefinirLinguas(sel,new Linguas("JA","NL","PT"));
+       OK(en.Checked&&en.Text=="Português"&&mudancas==4,"trocar o perfil mantém o segundo destino ativo");
+       seta=Message.Create(grupo.Handle,0x100,(IntPtr)Keys.Left,IntPtr.Zero);
+       OK(grupo.PreProcessMessage(ref seta)&&!ingles&&es.Checked&&mudancas==5&&menu.Visible,
+          "seta esquerda volta ao primeiro idioma personalizado");
+       foreach(float escala in new[]{1f,1.25f,1.5f,1.75f,2f}){
+         ((Visual.Tray)menu.Renderer).Ajustar(menu,escala,new Size(2560,1440),new Visual.Theme(true));
+         foreach(var opcao in new[]{es,en})foreach(string idioma in Linguas.Codigos){
+           string nome=Linguas.Nome(idioma);
+           if(TextRenderer.MeasureText(nome,opcao.Font,Size.Empty,Visual.Flags).Width>opcao.Width)
+             throw new Exception("Destino cortado em "+escala+": "+nome);
+         }
+         OK(grupo.ClientRectangle.Contains(es.Bounds)&&grupo.ClientRectangle.Contains(en.Bounds)&&
+           !es.Bounds.IntersectsWith(en.Bounds),"nomes dos 13 idiomas cabem nos dois destinos a "+escala);
+       }
+       Visual.DefinirLinguas(sel,Linguas.Padrao);
+       OK(es.Text=="Espanhol"&&en.Text=="Inglês"&&sel.AccessibleDescription.Contains("português")&&
+         mudancas==5,"restaura idiomas padrão sem alterar a posição ativa");
        titulo.Text="Traduz · Ctrl + Alt + Shift + Num 7";titulo.Tag="GPT-6.3 Astra · Extra alto";
        reconectar.Visible=true;
        estado.Text="Ctrl + Alt + Shift + Num 7 em uso por outro aplicativo";

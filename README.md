@@ -8,18 +8,20 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 
 ![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
-> **Windows x64 · 1.0.0-rc.13**
+> **Windows x64 · 1.0.0-rc.14**
 > Candidata em avaliação. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. O aplicativo é gratuito. Os pedidos elegíveis podem consumir franquia ou créditos da conta.
 
 ## Um atalho, dois usos
 
 | Selecione | O que acontece |
 | --- | --- |
-| Um rascunho em português | O Traduz usa espanhol ou inglês, conforme sua escolha. Se confirmar o campo e a seleção, substitui o trecho curto e de uma linha. |
-| Uma mensagem em outro idioma | O Traduz mostra a tradução em português brasileiro. O texto da página permanece intacto. |
+| Um rascunho no idioma principal | O Traduz usa o destino escolhido na bandeja. Se confirmar o campo e a seleção, substitui o trecho curto e de uma linha. |
+| Uma mensagem em outro idioma | O Traduz mostra a tradução no idioma principal. O texto da página permanece intacto. |
 | Várias linhas ou um campo incerto | Quando consegue validar o trecho, abre o painel para revisão. Se a seleção mudou, interrompe a operação. |
 
-O idioma depende do texto. A substituição depende do tipo de campo. O Traduz nunca aciona o envio da mensagem. Para conferir nuances, compare versões, ajuste o tom ou traduza o resultado de volta ao português. Novos pedidos de IA usam o plano conectado.
+Em **Preferências → Idiomas**, escolha um idioma principal e dois secundários entre [13 idiomas](Idiomas.cs). O padrão é português brasileiro com espanhol e inglês na bandeja. Se o texto estiver em qualquer outro idioma, o Traduz tenta identificá-lo e traduz para o principal.
+
+A substituição depende do tipo de campo. O Traduz nunca aciona o envio da mensagem. Para conferir nuances, compare versões, ajuste o tom ou traduza o resultado de volta ao idioma principal. Novos pedidos de IA usam o plano conectado.
 
 Para experimentar sem usar o plano, abra **Praticar atalho** no menu. A demonstração é local. Durante um pedido, **Esc** ou **Cancelar** interrompe a espera. Clique em **Última tradução** para retornar à revisão.
 

@@ -15,11 +15,18 @@ namespace Traduz {
     readonly float z;
     readonly Font titulo,corpo,detalhe,valor;
     readonly ComboBox modelos,niveis,regiao,contexto;
+    readonly ComboBox[] escolhas=new ComboBox[3];
+    readonly string[] codigos=Linguas.Codigos;
+    readonly Label leitura,escrita;
+    Linguas idiomas;
+    bool sincronizando;
     readonly TextBox glossario;
     readonly CheckBox automatico,discreto,historico,iniciar;
     readonly Label estadoGlossario,estadoModelo;
     readonly Panel abas;
-    readonly List<Control>[] paginas={new List<Control>(),new List<Control>(),new List<Control>()};
+    const int Geral=0,Idiomas=1,Traducao=2,Sistema=3;
+    static readonly string[] secoes={"Geral","Idiomas","Tradução","Sistema"};
+    readonly List<Control>[] paginas=new List<Control>[secoes.Length];
     int pagina;
     readonly Dictionary<string,string> porModelo=new Dictionary<string,string>();
     readonly List<string[]> opcoes=new List<string[]>();
@@ -53,7 +60,7 @@ namespace Traduz {
       this.aviso=aviso;
       Tom=Array.IndexOf(new[]{"Natural","Profissional","Informal","Direto"},tom)>=0?tom:"Natural";
       Provedor="ChatGPT";
-      abas=Grupo("Seções",56,new[]{"Geral","Tradução","Sistema"},"Geral",v=>Exibir(v=="Geral"?0:v=="Tradução"?1:2));
+      abas=Grupo("Seções",56,secoes,"Geral",v=>Exibir(Array.IndexOf(secoes,v)));
       abas.AccessibleDescription="Ctrl + Tab troca de seção.";
       int inicio=Controls.Count;
       modelos=new ListaVisual(t,z);niveis=new ListaVisual(t,z);
@@ -88,11 +95,23 @@ namespace Traduz {
       // Tab acompanha a ordem visual mesmo se a lista de modelos ainda estiver carregando.
       gravar.TabIndex=1;restaurar.TabIndex=2;tons.TabIndex=3;
       modelos.TabIndex=4;niveis.TabIndex=5;if(gerenciar!=null)gerenciar.TabIndex=6;
-      Guardar(0,inicio);
+      Guardar(Geral,inicio);
       inicio=Controls.Count;
       if(perfil==null)perfil=new Perfil();
+      var ordem=StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"),true);
+      Array.Sort(codigos,(a,b)=>ordem.Compare(Linguas.Nome(a),Linguas.Nome(b)));
+      ListaIdioma(0,"Idioma principal",22,150,436);
+      leitura=Descricao("",194,42);
+      ListaIdioma(1,"Primeiro idioma secundário",22,272,211);
+      ListaIdioma(2,"Segundo idioma secundário",247,272,211);
+      escrita=Descricao("",316,62);
+      Descricao("Se escolher um idioma já usado, os dois trocam de lugar.",400,43);
+      ExibirIdiomas(perfil.Idiomas);
+      Guardar(Idiomas,inicio);
+      inicio=Controls.Count;
       regiao=new ListaVisual(t,z);contexto=new ListaVisual(t,z);
       Lista(regiao,"Espanhol",22,139,156);Lista(contexto,"Contexto",192,139,266);
+      regiao.AccessibleDescription="Variante usada ao traduzir para o espanhol.";
       regiao.Items.AddRange(Perfil.Regioes);regiao.SelectedItem=perfil.Regiao;
       contexto.Items.AddRange(Perfil.Contextos);contexto.SelectedItem=perfil.Contexto;
       automatico=Marcar("Ajustar a formalidade ao contexto","Só para traduções no tom Natural.",180,65,perfil.Formalidade);
@@ -106,19 +125,19 @@ namespace Traduz {
       estadoGlossario=Descricao("",393,22);estadoGlossario.Name="EstadoGlossario";
       Descricao("Do glossário, só os termos da seleção chegam ao ChatGPT.",417,25);
       glossario.TextChanged+=(s,e)=>Validar();
-      Guardar(1,inicio);
+      Guardar(Traducao,inicio);
       inicio=Controls.Count;
       discreto=Marcar("Modo discreto","Oculta o aviso de sucesso e mantém os avisos de erro.",102,112,perfil.Discreto);
       historico=Marcar("Reutilizar traduções recentes","Guarda até seis traduções na memória por cinco minutos. Ao sair, o Traduz apaga a lista.",220,110,perfil.Historico);
       iniciar=Marcar("Iniciar com o Windows","Mostra o Traduz perto do relógio ao entrar no Windows.",336,112,perfil.Iniciar);
-      Guardar(2,inicio);
+      Guardar(Sistema,inicio);
       var cancelar=Botao("Cancelar",232,rodape+10,102);
       cancelar.DialogResult=DialogResult.Cancel;CancelButton=cancelar;
       salvar=Botao("Salvar",342,rodape+10,116,false,true);
       AcceptButton=salvar;
       salvar.Click+=(s,e)=>{
         string erro=salvarAtalho==null?null:salvarAtalho(AtalhoEscolhido);
-        if(!String.IsNullOrEmpty(erro)){Ir(0);ExibirAtalho(false,erro);gravar.Focus();return;}
+        if(!String.IsNullOrEmpty(erro)){Ir(Geral);ExibirAtalho(false,erro);gravar.Focus();return;}
         DialogResult=DialogResult.OK;
       };
       fechar=new Acao(this){Text="Fechar",AccessibleName="Fechar",Bounds=R(422,9,38,38),TabIndex=Controls.Count};
@@ -128,10 +147,11 @@ namespace Traduz {
       Location=new Point(area.X+(area.Width-Width)/2,area.Y+(area.Height-Height)/2);
       using(var p=Visual.Round(0,0,Width,Height,D(14)))Region=new Region(p);
       CarregarModelos(catalogo,provedor,modelo,esforco);
-      Exibir(0);
+      Exibir(Geral);
       ExibirAtalho(false);
     }
     void Guardar(int secao,int inicio){
+      paginas[secao]=new List<Control>();
       for(int i=inicio;i<Controls.Count;i++)paginas[secao].Add(Controls[i]);
     }
     void Ir(int secao){
@@ -142,7 +162,7 @@ namespace Traduz {
       SuspendLayout();
       try{
         for(int i=0;i<paginas.Length;i++)foreach(Control c in paginas[i])c.Visible=i==secao;
-        restaurar.Visible=secao==0&&restaurar.Enabled;
+        restaurar.Visible=secao==Geral&&restaurar.Enabled;
       }finally{ResumeLayout(true);}
       Invalidate();
     }
@@ -157,10 +177,41 @@ namespace Traduz {
     }
     internal Perfil NovoPerfil(){
       return new Perfil(Provedor,Modelo,Esforco,Tom,regiao.Text,contexto.Text,glossario.Text,
-        automatico.Checked,discreto.Checked,historico.Checked,iniciar.Checked);
+        automatico.Checked,discreto.Checked,historico.Checked,iniciar.Checked,idiomas);
+    }
+    void ListaIdioma(int posicao,string nome,int x,int y,int larguraLista){
+      var lista=escolhas[posicao]=new ListaVisual(t,z);
+      Lista(lista,nome,x,y,larguraLista);
+      foreach(string codigo in codigos)lista.Items.Add(Linguas.Nome(codigo));
+      // Percorrer uma lista aberta não deve reordenar os outros campos a cada seta.
+      lista.SelectedIndexChanged+=(s,e)=>{if(!lista.DroppedDown)EscolherIdioma(posicao);};
+      lista.SelectionChangeCommitted+=(s,e)=>EscolherIdioma(posicao);
+      // Ao cancelar com Esc, o ComboBox nativo mantém o último item percorrido.
+      lista.DropDownClosed+=(s,e)=>ExibirIdiomas(idiomas);
+    }
+    void EscolherIdioma(int posicao){
+      int indice=escolhas[posicao].SelectedIndex;
+      if(sincronizando||indice<0)return;
+      var novos=idiomas.Trocar(posicao,codigos[indice]);
+      if(novos!=idiomas)ExibirIdiomas(novos);
+    }
+    void ExibirIdiomas(Linguas novos){
+      sincronizando=true;
+      try{
+        idiomas=novos;
+        escolhas[0].SelectedIndex=Array.IndexOf(codigos,novos.Principal);
+        escolhas[1].SelectedIndex=Array.IndexOf(codigos,novos.Primeiro);
+        escolhas[2].SelectedIndex=Array.IndexOf(codigos,novos.Segundo);
+        string principal=Linguas.Texto(novos.Principal);
+        leitura.Text="Textos em outros idiomas são traduzidos para o "+principal+".";
+        escrita.Text="Para traduzir do "+principal+", escolha "+Linguas.Texto(novos.Primeiro)+" ou "+
+          Linguas.Texto(novos.Segundo)+" no menu do Traduz, perto do relógio.";
+        escolhas[0].AccessibleDescription=leitura.Text;
+        escolhas[1].AccessibleDescription=escolhas[2].AccessibleDescription=escrita.Text;
+      }finally{sincronizando=false;}
     }
     internal void GravarAtalho(){
-      if(pagina!=0)Ir(0);
+      if(pagina!=Geral)Ir(Geral);
       gravar.Focus();
       ExibirAtalho(true);
     }
@@ -176,7 +227,7 @@ namespace Traduz {
       gravar.AccessibleName=(gravando?"Gravar atalho, ":"Alterar atalho de tradução, ")+gravar.Text;
       bool padrao=AtalhoEscolhido.Combinacao==Tecla.Padrao.Combinacao;
       restaurar.Enabled=!padrao;
-      restaurar.Visible=pagina==0&&!padrao;
+      restaurar.Visible=pagina==Geral&&!padrao;
       gravar.Bounds=R(22,linhaAtalho,padrao?436:286,42);
       dica.ForeColor=erro!=null?t.gold:t.sub;
       dica.Text=erro??(gravando?"Use Insert ou combine uma tecla com Ctrl ou Alt. Esc cancela.":
@@ -193,7 +244,8 @@ namespace Traduz {
       if(codigo==Keys.Escape&&(m.LParam.ToInt64()&0x40000000)!=0)return true;
       if(!gravando){
         if(teclas==(Keys.Control|Keys.Tab)||teclas==(Keys.Control|Keys.Shift|Keys.Tab)){
-          Ir((pagina+((teclas&Keys.Shift)==0?1:2))%3);return true;
+          int passo=(teclas&Keys.Shift)==0?1:-1;
+          Ir((pagina+passo+paginas.Length)%paginas.Length);return true;
         }
         if(teclas==(Keys.Control|Keys.S)){salvar.PerformClick();return true;}
         return base.ProcessCmdKey(ref m,teclas);
@@ -299,9 +351,9 @@ namespace Traduz {
     Panel Grupo(string nome,int y,string[] itens,string atual,Action<string> mudar){
       bool secao=nome=="Seções";
       var grupo=new Panel{AccessibleName=nome,AccessibleRole=AccessibleRole.Grouping,
-        Bounds=secao?R(10,y,290,42):R(14,y,452,40),TabIndex=Controls.Count};
+        Bounds=secao?R(10,y,370,42):R(14,y,452,40),TabIndex=Controls.Count};
       Controls.Add(grupo);
-      int[] bordas=secao?new[]{10,75,179,278}:new[]{14,120,250,365,466};
+      int[] bordas=secao?new[]{10,75,164,268,367}:new[]{14,120,250,365,466};
       foreach(string item in itens){
         // Arredonde as bordas no mesmo sistema de coordenadas em DPI fracionário.
         int i=grupo.Controls.Count;
@@ -321,7 +373,7 @@ namespace Traduz {
     // Preserve o CheckBox nativo para Espaço, leitores de tela e a ordem de foco.
     protected override void OnMouseDown(MouseEventArgs e){
       base.OnMouseDown(e);
-      if(pagina==1&&R(22,277,436,109).Contains(e.Location))glossario.Focus();
+      if(pagina==Traducao&&R(22,277,436,109).Contains(e.Location))glossario.Focus();
     }
     // EM_LINESCROLL mantém o texto, a seleção e o histórico de desfazer.
     sealed class CaixaTermos:TextBox{
@@ -506,9 +558,10 @@ namespace Traduz {
         g.Restore(recorte);
         g.DrawLine(pen,D(22),D(rodape),D(458),D(rodape));
         g.DrawLine(pen,D(22),D(98),D(458),D(98));
-        if(pagina==2)foreach(int y in new[]{217,333})g.DrawLine(pen,D(22),D(y),D(458),D(y));
+        if(pagina==Sistema)foreach(int y in new[]{217,333})g.DrawLine(pen,D(22),D(y),D(458),D(y));
+        if(pagina==Idiomas)g.DrawLine(pen,D(22),D(381),D(458),D(381));
       }
-      if(pagina==0){
+      if(pagina==Geral){
         using(var caneta=Visual.Stroke(conectada?t.blue:t.sub,1.5f*z)){
           g.DrawEllipse(caneta,D(23),D(411),D(14),D(14));
           if(conectada)g.DrawLines(caneta,new[]{new Point(D(26),D(418)),new Point(D(29),D(421)),new Point(D(34),D(415))});
@@ -518,7 +571,10 @@ namespace Traduz {
         Visual.Label(g,"Esforço",corpo,t.fg,R(302,282,156,27),TextFormatFlags.SingleLine);
         Visual.Label(g,"Tom inicial",corpo,t.fg,R(22,215,436,24),TextFormatFlags.SingleLine);
         Visual.Label(g,"Atalho de tradução",corpo,t.fg,R(22,109,436,27),TextFormatFlags.SingleLine);
-      }else if(pagina==1){
+      }else if(pagina==Idiomas){
+        Visual.Label(g,"Idioma principal",corpo,t.fg,R(22,119,436,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,"Idiomas secundários",corpo,t.fg,R(22,241,436,27),TextFormatFlags.SingleLine);
+      }else if(pagina==Traducao){
         using(var moldura=Visual.Round(D(22),D(277),D(436),D(109),D(7)))
         using(var b=new SolidBrush(glossario.BackColor))
         using(var linha=new Pen(!glossarioValido?t.gold:glossario.Focused?t.focus:t.edge,glossario.Focused?2*z:z)){
@@ -529,8 +585,8 @@ namespace Traduz {
         Visual.Label(g,"Termos a preservar",corpo,t.fg,R(22,247,215,27),TextFormatFlags.SingleLine);
         Visual.Label(g,"Um por linha",detalhe,t.sub,R(270,247,188,27),TextFormatFlags.SingleLine|TextFormatFlags.Right);
       }
-      string dicaRodape=pagina!=0&&(Modelo==null||Esforco==null)?"Revise a seção Geral":
-        pagina!=1&&!glossarioValido?"Revise a seção Tradução":"";
+      string dicaRodape=pagina!=Geral&&(Modelo==null||Esforco==null)?"Revise a seção Geral":
+        pagina!=Traducao&&!glossarioValido?"Revise a seção Tradução":"";
       Visual.Label(g,dicaRodape,detalhe,t.gold,R(22,rodape+10,204,40),TextFormatFlags.SingleLine);
     }
     protected override void Dispose(bool disposing){

@@ -11,23 +11,23 @@ try {
     if ($LASTEXITCODE) {throw 'Falha ao compilar teste de cópia.'}
     & "$bin\CopiaRecenteTest.exe"
     if ($LASTEXITCODE) {throw 'Falha na verificação da cópia de reserva.'}
-    & "$fx\csc.exe" @refs /main:Traduz.ProtecaoTest "/out:$bin\Protecao.exe" Motor.cs Conta.cs tests\Protecao.cs
+    & "$fx\csc.exe" @refs /main:Traduz.ProtecaoTest "/out:$bin\Protecao.exe" Idiomas.cs Motor.cs Conta.cs tests\Protecao.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar a proteção das traduções.'}
     & "$bin\Protecao.exe"
     if ($LASTEXITCODE) {throw 'Falha nas verificações de sentido, dados ou prazos.'}
-    & "$fx\csc.exe" @refs /d:TEST "/out:$bin\Testes.exe" Selecao.cs Motor.cs Conta.cs Campo.cs tests\Clipboard.cs tests\Campos.cs
+    & "$fx\csc.exe" @refs /d:TEST "/out:$bin\Testes.exe" Selecao.cs Idiomas.cs Motor.cs Conta.cs Campo.cs tests\Clipboard.cs tests\Campos.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar testes.'}
     & "$bin\Testes.exe"
     if ($LASTEXITCODE) {throw 'Falha nos testes.'}
-    & "$fx\csc.exe" @refs "/out:$bin\Identidade.exe" Campo.cs Motor.cs Conta.cs tests\Identidade.cs
+    & "$fx\csc.exe" @refs "/out:$bin\Identidade.exe" Campo.cs Idiomas.cs Motor.cs Conta.cs tests\Identidade.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar testes de seleção.'}
     & "$bin\Identidade.exe"
     if ($LASTEXITCODE) {throw 'Falha na seleção.'}
-    & "$fx\csc.exe" @refs /d:MOTOR_TEST "/out:$bin\MotorTest.exe" Motor.cs tests\ContaLocal.cs tests\MotorTest.cs
+    & "$fx\csc.exe" @refs /d:MOTOR_TEST "/out:$bin\MotorTest.exe" Idiomas.cs Motor.cs tests\ContaLocal.cs tests\MotorTest.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar testes do motor.'}
     & "$bin\MotorTest.exe"
     if ($LASTEXITCODE) {throw 'Falha no motor.'}
-    & "$fx\csc.exe" @refs /d:CONTA_TEST /main:Traduz.ContaTest "/out:$bin\ContaTest.exe" Conta.cs Motor.cs tests\ContaTest.cs
+    & "$fx\csc.exe" @refs /d:CONTA_TEST /main:Traduz.ContaTest "/out:$bin\ContaTest.exe" Conta.cs Idiomas.cs Motor.cs tests\ContaTest.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar simulação de conta.'}
     & "$bin\ContaTest.exe"
     if ($LASTEXITCODE) {throw 'Falha na simulação de conta.'}
@@ -59,7 +59,7 @@ try {
     if ($LASTEXITCODE) {throw 'Falha na apresentação inicial.'}
   }
   if ($WindowsTest) {
-    & "$fx\csc.exe" @refs "/out:$bin\WindowsTest.exe" Campo.cs Motor.cs Conta.cs tests\Windows.cs
+    & "$fx\csc.exe" @refs "/out:$bin\WindowsTest.exe" Campo.cs Idiomas.cs Motor.cs Conta.cs tests\Windows.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar integração.'}
     & "$bin\WindowsTest.exe"
     if ($LASTEXITCODE) {throw 'Falha na integração.'}
@@ -70,7 +70,7 @@ try {
     & "$bin\RecursosTest.exe"
     if ($LASTEXITCODE) {throw 'Falha nos testes de recursos.'}
   }
-  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs MenuVisual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
+  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs MenuVisual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Idiomas.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
   if ($LASTEXITCODE) {throw 'Falha ao compilar o aplicativo.'}
   $alvo=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$bin\Traduz.exe")).CustomAttributes |
     Where-Object { $_.AttributeType.FullName -eq 'System.Runtime.Versioning.TargetFrameworkAttribute' }

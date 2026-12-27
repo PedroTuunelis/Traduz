@@ -118,7 +118,7 @@ namespace Traduz {
       iniciarAtivo=Inicializacao.Ativa();
       if(perfil.Valido&&perfil.Iniciar!=iniciarAtivo)
         perfil=new Perfil(perfil.Conta,perfil.Modelo,perfil.Esforco,perfil.Tom,perfil.Regiao,perfil.Contexto,
-          perfil.Glossario,perfil.Formalidade,perfil.Discreto,perfil.Historico,iniciarAtivo);
+          perfil.Glossario,perfil.Formalidade,perfil.Discreto,perfil.Historico,iniciarAtivo,perfil.Idiomas);
     }
     partial void PerfilAlterado(Perfil anterior){
       if(anterior.Conta!=perfil.Conta||anterior.Modelo!=perfil.Modelo||anterior.Esforco!=perfil.Esforco||

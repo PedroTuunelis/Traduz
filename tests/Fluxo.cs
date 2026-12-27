@@ -53,6 +53,56 @@ namespace Traduz {
       SendMessage(hint.Handle,0x201,(IntPtr)1,p);
       SendMessage(hint.Handle,0x202,IntPtr.Zero,p);
     }
+    async System.Threading.Tasks.Task TestarIdiomas(){
+      var anterior=perfil;
+      bool lado=segundo;
+      string modo=engine.TestMode;
+      string arquivo=Preferencia.Arquivo+".teste-idiomas";
+      try{
+        var personalizados=new Perfil(historico:true,idiomas:new Linguas("FR","JA","DE"));
+        Exigir(personalizados.Salvar(arquivo),"salva os três idiomas em um perfil");
+        var salvo=Perfil.Ler(arquivo);
+        Exigir(salvo.Valido&&salvo.Idiomas.Principal=="FR"&&salvo.Idiomas.Destino(false)=="JA"&&
+          salvo.Idiomas.Destino(true)=="DE","restaura o principal e os dois secundários");
+        foreach(string indevido in new[]{"FR|FR|DE","ZZ|JA|DE","FR|JA|JA","PT|JA","FR|JA|en"}){
+          System.IO.File.WriteAllText(arquivo,"v3|ChatGPT|gpt-6.2-sol|low|Natural|Neutro|Geral|00000||"+indevido);
+          Exigir(!Perfil.Ler(arquivo).Valido,"perfil com idiomas inválidos bloqueado "+indevido);
+        }
+        engine.TestMode="directions";
+        painel.Limpar();Esquecer();perfil=salvo;AtualizarPerfil();TrocarIdioma(false);
+        int escritas=Selecao.Colagens;
+        Selecao.CampoAtual("Bonjour!");Translate();await Aguardar(()=>!busy);
+        Exigir(Selecao.Valor=="こんにちは！"&&Selecao.Colagens==escritas+1&&versoes.Principal=="FR"&&
+          versoes.Idioma=="JA","rascunho no principal usa o primeiro secundário");
+        TrocarIdioma(true);
+        Exigir(Preferencia.Ler(Preferencia.Arquivo),"posição do segundo destino persistida");
+        Selecao.CampoAtual("Bonjour!");Translate();await Aguardar(()=>!busy);
+        Exigir(Selecao.Valor=="Hallo!"&&Selecao.Colagens==escritas+2&&versoes.Idioma=="DE"&&recentes.Todos().Length==2,
+          "mesmo rascunho usa o segundo secundário sem reaproveitar o primeiro");
+        Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
+        Exigir(painel.Conteudo=="Bonjour!"&&versoes.Idioma=="FR"&&Selecao.Colagens==escritas+2,
+          "mensagem em idioma alheio ao trio volta ao principal sem escrita");
+        painel.Limpar();TrocarIdioma(false);
+        int chamadas=MotorTest.Pedidos;
+        Selecao.CampoAtual("Bonjour!");
+        Campo.Simular=()=>new Campo{Id="abc",Editavel=false,Valor="Bonjour!",Trecho="Bonjour!",Inicio=0};
+        Translate();await Aguardar(()=>!busy);
+        Exigir(painel.Conteudo=="こんにちは！"&&versoes.Principal=="FR"&&MotorTest.Pedidos==chamadas,
+          "histórico conserva o par de idiomas por versão");
+        Clicar("Conferir em francês");await Aguardar(()=>!busy);
+        Exigir(versoes.Conferencias.ContainsKey(0)&&versoes.Conferencias[0]=="Bonjour!"&&
+          painel.Conteudo=="こんにちは！","conferência usa o principal do par correto");
+        painel.Limpar();
+        perfil=new Perfil(historico:true,idiomas:new Linguas("IT","JA","DE"));
+        AtualizarPerfil();PerfilAlterado(salvo);
+        Selecao.CampoAtual("Bonjour!");Translate();await Aguardar(()=>!busy);
+        Exigir(Selecao.Valor=="Ciao!"&&versoes.Idioma=="IT"&&recentes.Buscar("it-ja","Bonjour!")!=null,
+          "mudar só o principal não reutiliza uma tradução inválida");
+      }finally{
+        painel.Limpar();Esquecer();perfil=anterior;AtualizarPerfil();TrocarIdioma(lado);engine.TestMode=modo;
+        System.IO.File.Delete(arquivo);
+      }
+    }
     async System.Threading.Tasks.Task Testar(){
       await Aguardar(()=>ready.WaitOne(0));
       int chamadasPratica=MotorTest.Pedidos;
@@ -96,13 +146,13 @@ namespace Traduz {
       }
       Exigir(true,"10 acionamentos de Insert por WM_HOTKEY até o painel sem escrita");
       painel.Limpar();TrocarIdioma(true);await Aguardar(()=>ready.WaitOne(0));
-      Exigir(ingles&&Preferencia.Ler(Preferencia.Arquivo),"salva inglês");
+      Exigir(segundo&&Preferencia.Ler(Preferencia.Arquivo),"salva inglês");
       Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
       Exigir(Selecao.Colagens==2&&Selecao.Valor=="Hi!"&&engine.IdiomaResultado=="EN","português para inglês após troca");
       Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
       Exigir(painel.Conteudo=="Olá!"&&engine.IdiomaResultado=="PT"&&Selecao.Colagens==2,"espanhol continua para português");
       painel.Limpar();TrocarIdioma(false);await Aguardar(()=>ready.WaitOne(0));
-      Exigir(!ingles&&!Preferencia.Ler(Preferencia.Arquivo),"salva espanhol");
+      Exigir(!segundo&&!Preferencia.Ler(Preferencia.Arquivo),"salva espanhol");
       Selecao.Simular(false);Selecao.IgnorarEscrita=true;Translate();await Aguardar(()=>!busy);
       Exigir(Selecao.Valor=="Oi"&&Selecao.Colagens==3&&painel.Visible&&painel.Conteudo=="¡Hola!",
         "campo ignorou a escrita, oferece cópia sem repetir a inserção");
@@ -312,6 +362,7 @@ namespace Traduz {
           painel.Visible==aceitou&&(!aceitou||painel.Conteudo=="¡Hola!"),"confirmação sem escrita "+caso);
         painel.Limpar();Esquecer();
       }
+      await TestarIdiomas();
       Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
       var revisao=versoes;painel.Recolher();
       using(var editorIsolado=new Form()){

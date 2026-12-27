@@ -20,11 +20,16 @@ namespace Traduz {
       }
     }
     internal static bool Ler(string caminho){
-      try{return File.Exists(caminho)&&new FileInfo(caminho).Length<=16&&File.ReadAllText(caminho).Trim()=="EN";}
+      try{
+        if(!File.Exists(caminho)||new FileInfo(caminho).Length>16)return false;
+        string salvo=File.ReadAllText(caminho).Trim();
+        return salvo=="EN"||salvo=="2";
+      }
       catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
     }
-    internal static bool Salvar(string caminho,bool ingles){
-      return Gravar(caminho,ingles?"EN":"ES");
+    internal static bool Salvar(string caminho,bool segundo,bool padrao=true){
+      // A bandeja guarda o lado selecionado, inclusive ao trocar as duas opções.
+      return Gravar(caminho,padrao?(segundo?"EN":"ES"):(segundo?"2":"1"));
     }
     internal static bool Gravar(string caminho,string valor){
       string temp=caminho+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -111,7 +116,7 @@ namespace Traduz {
     Stopwatch operacao;
     string etapa;
     long inicioEtapa;
-    bool lendo,ingles=Preferencia.Ler(Preferencia.Arquivo);
+    bool lendo,segundo=Preferencia.Ler(Preferencia.Arquivo);
     readonly ToolStripItem lang;
     Selecao selection;
     string startupError;
@@ -119,7 +124,7 @@ namespace Traduz {
       SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
       var title=new ToolStripMenuItem("Traduz    ·    "+hot.Atual);
       title.Font=new Font(SystemFonts.MenuFont,FontStyle.Bold);
-      lang=Visual.Seletor(ingles,TrocarIdioma);
+      lang=Visual.Seletor(segundo,TrocarIdioma);
       title.Name="Titulo";status.Name="Estado";notice.Name="Aviso";
       status.Enabled=false;
       menu.ShowImageMargin=false;menu.Padding=new Padding(4);menu.Font=new Font("Segoe UI",10);
@@ -174,15 +179,15 @@ namespace Traduz {
       finally{if(preCarga==fonte)preCarga=null;fonte.Dispose();}
     }
     void TrocarIdioma(bool novo){
-      if(quit||novo==ingles)return;
-      if(!Preferencia.Salvar(Preferencia.Arquivo,novo)){
-        Visual.DefinirIdioma(lang,ingles);
+      if(quit||novo==segundo)return;
+      if(!Preferencia.Salvar(Preferencia.Arquivo,novo,perfil.Idiomas.PadraoOriginal)){
+        Visual.DefinirIdioma(lang,segundo);
         notice.Text="Não consegui salvar o idioma.";notice.Visible=true;AjustarMenu();return;
       }
-      ingles=novo;
+      segundo=novo;
       // O idioma é um argumento de cada pedido. Trocar apenas o destino
       // não invalida conta, catálogo nem o preparo em andamento.
-      Visual.DefinirIdioma(lang,ingles);
+      Visual.DefinirIdioma(lang,segundo);
       UpdateTip();
     }
     void Cancelar(){
@@ -246,7 +251,9 @@ namespace Traduz {
       usoMenu.Available=limiteUso;
       usoMenu.Text=limiteUso?"Limite atingido · Gerenciar uso":"Gerenciar uso";
       reconnectItem.Available=reconnectItem.Enabled=!online&&!warming&&!busy&&perfil.Valido&&Conta.Conectada&&!engine.ContaMudou;
-      string dica=online&&!paused&&!conflict&&!limiteUso?(ingles?"PT → EN · Outros → PT":"PT → ES · Outros → PT"):status.Text;
+      var idiomas=perfil.Idiomas;
+      string dica=online&&!paused&&!conflict&&!limiteUso?
+        idiomas.Principal+" → "+idiomas.Destino(segundo)+" · Outros → "+idiomas.Principal:status.Text;
       string tip="Traduz  ·  "+(conflict?hot.Atual+" ocupado":dica.Length>38?"Confira o menu":dica)+(hot.Registered?"  ·  "+hot.Atual:"");
       if(online&&!paused&&!conflict&&duracao!=null&&tip.Length+duracao.Length+3<64)tip+=" · "+duracao;
       tip=ContaAtual(tip);tray.Text=tip.Length<=63?tip:"Traduz  ·  "+hot.Atual;
@@ -269,14 +276,13 @@ namespace Traduz {
       warming=true;reconectarEm=0;startupError=null;ready.Reset();status.Text="Preparando o ChatGPT…";UpdateTip();
       var fonte=conexao=new CancellationTokenSource();
       var token=fonte.Token;
-      bool destino=ingles;
       try{
         var modo=perfil;
         await Task.Run(()=>{
           if(reconnect)engine.Stop();
           engine.Configurar(modo.Conta,modo.Modelo,modo.Esforco,modo.Tom);
           engine.Personalizar(modo.Regiao,modo.Contexto,modo.Glossario,modo.Formalidade);
-          engine.Prepare(token,destino);
+          engine.Prepare(token);
         });
         tentativas=0;
         if(!quit&&!busy)ready.Set();
@@ -341,8 +347,9 @@ namespace Traduz {
       if(painel.Visible&&painel.ContainsFocus)return;
       if(painel.Visible)painel.Recolher();
       hint.Clear();notice.Visible=false;hint.Leitura=false;hint.IdiomaResultado=null;
-      bool destino=ingles,local=false;
-      string chave=destino?"pt-en":"pt-es";
+      bool local=false;
+      string principal=perfil.Idiomas.Principal,destino=perfil.Idiomas.Destino(segundo);
+      string chave=(principal+"-"+destino).ToLowerInvariant();
       Selecao.TeclaAtiva=hot.Atual.Virtual;
       busy=true;ready.Reset();cancel=new CancellationTokenSource();
       var clock=operacao=Stopwatch.StartNew();etapa=null;
@@ -405,7 +412,7 @@ namespace Traduz {
           }else{
             if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
             Action conferir=()=>draft.ValidarParaEnvio().GetAwaiter().GetResult();
-            translated=await Task.Run(()=>engine.Translate(draft.Text,token,destino,conferir));
+            translated=await Task.Run(()=>engine.Translate(draft.Text,token,principal,destino,conferir));
             idioma=engine.IdiomaResultado;aviso=engine.MotivoRevisao;
           }
         }
@@ -422,7 +429,7 @@ namespace Traduz {
         if(!draft.SameTarget())throw new TraduzError("Cancelado. Texto preservado.");
         hint.IdiomaResultado=idioma;
         var resultado=local?anterior.Lista.Reutilizar():
-          new Versoes(draft.Text,translated,idioma,false,perfil.Tom){Aviso=aviso};
+          new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal){Aviso=aviso};
         // Translate valida e prepara o motor internamente. Nada a reabrir aqui.
         if(lendo||aviso!=null){
           LerResultado(resultado,chave,finished,aviso!=null);return;
@@ -439,7 +446,7 @@ namespace Traduz {
         }
         catch(TraduzError){
           if(!quit&&draft.InsercaoParcial){
-            resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom);
+            resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal);
             resultado.InsercaoParcial=true;
             resultado.Aviso="Inserção parcial. Compare os textos antes de enviar.";
             LerResultado(resultado,chave,finished);return;
@@ -450,7 +457,7 @@ namespace Traduz {
         }
         if(quit||token.IsCancellationRequested)return;
         if(draft.ResultadoFinal==Resultado.Truncado&&draft.SameTarget()){
-          resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom){InsercaoParcial=true};
+          resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal){InsercaoParcial=true};
           resultado.Aviso="O editor cortou o texto. Revise antes de enviar.";
           LerResultado(resultado,chave,finished);return;
         }
@@ -471,7 +478,7 @@ namespace Traduz {
             var ativo=perfil;
             hint.OferecerNovaTentativa(ex is TimeoutException?"Tempo esgotado":"Conexão interrompida",()=>{
               hint.Clear();
-              if(ativo!=perfil||ingles!=destino||!anterior.SameTarget()||engine.ContaMudou){
+              if(ativo!=perfil||perfil.Idiomas.Destino(segundo)!=destino||!anterior.SameTarget()||engine.ContaMudou){
                 hint.Set(3,"Selecione o trecho novamente.","");return;
               }
               Executar(anterior);

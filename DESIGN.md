@@ -66,12 +66,12 @@ Duas luzes quentes nas bordas deixam o centro da leitura uniforme. A tecla tem u
 
 ## Shapes
 
-O símbolo tem duas linhas coral inclinadas e deslocadas. A forma se repete no ícone, no cabeçalho e no aviso de tradução em andamento. As ações principais têm pontas arredondadas. Um traço curto identifica o tom selecionado e a seção atual.
+O símbolo é um balão coral com um T em forma de seta na cor ameixa. A forma se repete no ícone, no cabeçalho e no aviso de tradução em andamento. As ações principais têm pontas arredondadas. Um traço curto identifica o tom selecionado e a seção atual.
 
 ## Components
 
 - **Painel de leitura** mantém o texto e a comparação separados das ações. Mostre as alternativas somente quando existirem.
-- **Menu** distingue o idioma escolhido para escrever dos idiomas reconhecidos para leitura. As setas laterais mudam a escolha.
+- **Menu** mostra o idioma principal e as duas opções de destino. As setas laterais mudam a escolha. A aba Idiomas permite trocar duas posições sem deixar entradas duplicadas.
 - **Avisos** mantêm o cancelamento no mesmo lugar. Reserve a marca de sucesso para a confirmação da tradução.
 - **Prática** permite testar o atalho com um rascunho e uma mensagem de exemplo sem usar a conta.
 - **Recursos gráficos** são gerados localmente. `tests/Marca.cs` produz `Traduz.ico` a partir de `Visual.Mark`. `tests/Vitrine.cs` desenha `docs/traduz.png` e `docs/conta.png`. `tests/PraticaTest.cs` desenha `docs/pratica.png`. As imagens usam controles nativos e dados fictícios.

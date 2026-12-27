@@ -15,11 +15,17 @@ namespace Traduz {
       menu.Opening+=(sender,e)=>r.Fit(menu);
       menu.Disposed+=(sender,e)=>r.Release();
     }
-    internal static ToolStripItem Seletor(bool ingles,Action<bool> aoMudar){
-      return new IdiomaHost(new Idiomas(ingles,aoMudar));
+    internal static ToolStripItem Seletor(bool segundo,Action<bool> aoMudar){
+      return new IdiomaHost(new Idiomas(segundo,aoMudar));
     }
-    internal static void DefinirIdioma(ToolStripItem item,bool ingles){
-      ((IdiomaHost)item).Grupo.Definir(ingles);
+    internal static void DefinirIdioma(ToolStripItem item,bool segundo){
+      ((IdiomaHost)item).Grupo.Definir(segundo);
+    }
+    internal static void DefinirLinguas(ToolStripItem item,Linguas idiomas){
+      var grupo=((IdiomaHost)item).Grupo;
+      grupo.Configurar(idiomas);
+      item.AccessibleName=grupo.AccessibleName;
+      item.AccessibleDescription=grupo.AccessibleDescription;
     }
     sealed class IdiomaHost:ToolStripControlHost {
       internal readonly Idiomas Grupo;
@@ -47,7 +53,8 @@ namespace Traduz {
       }
     }
     sealed class Idiomas:UserControl {
-      readonly Opcao espanhol=new Opcao("Espanhol",0),ingles=new Opcao("Inglês",1);
+      readonly Opcao primeiro=new Opcao(0),segundo=new Opcao(1);
+      string principal;
       internal Func<bool,bool> Mover;
       bool ajustando,compacto,separar;
       Theme tema;
@@ -55,33 +62,43 @@ namespace Traduz {
       Font detalhe;
       int larguraMenu,inicio;
       int D(int n){return (int)Math.Round(n*z);}
-      internal Idiomas(bool en,Action<bool> mudou){
+      internal Idiomas(bool usarSegundo,Action<bool> mudou){
         AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;TabStop=true;
-        AccessibleName="Traduzir do português para";AccessibleRole=AccessibleRole.Grouping;
-        AccessibleDescription="Textos em outros idiomas são traduzidos para o português.";
-        Controls.Add(espanhol);Controls.Add(ingles);
-        Definir(en);
-        foreach(var botao in new[]{espanhol,ingles}){
+        AccessibleRole=AccessibleRole.Grouping;
+        Controls.Add(primeiro);Controls.Add(segundo);
+        Configurar(Linguas.Padrao);
+        Definir(usarSegundo);
+        foreach(var botao in new[]{primeiro,segundo}){
           botao.CheckedChanged+=(s,e)=>{
             if(ajustando||!botao.Checked)return;
-            if(mudou!=null)mudou(botao==ingles);
+            if(mudou!=null)mudou(botao==segundo);
             // Uma falha ao salvar pode já ter restaurado o outro idioma.
             if(botao.Checked)botao.Animar();
           };
         }
       }
+      internal void Configurar(Linguas idiomas){
+        principal=Linguas.Nome(idiomas.Principal);
+        string origem=Linguas.Texto(idiomas.Principal);
+        AccessibleName="Traduzir do "+origem+" para";
+        AccessibleDescription="Textos em outros idiomas são traduzidos para o "+origem+
+          ". Use as setas esquerda e direita para escolher o destino.";
+        primeiro.Text=primeiro.AccessibleName=Linguas.Nome(idiomas.Primeiro);
+        segundo.Text=segundo.AccessibleName=Linguas.Nome(idiomas.Segundo);
+        Invalidate(true);
+      }
       // Restaurar a opção anterior se a gravação falhar não deve tentar salvá-la.
-      internal void Definir(bool en){
+      internal void Definir(bool usarSegundo){
         ajustando=true;
-        try{(en?ingles:espanhol).Checked=true;}
+        try{(usarSegundo?segundo:primeiro).Checked=true;}
         finally{ajustando=false;}
       }
       internal bool Tecla(Keys k){
         if(k==Keys.Up||k==Keys.Down)return Mover!=null&&Mover(k==Keys.Down);
         if(k!=Keys.Left&&k!=Keys.Right)return false;
-        var alvo=k==Keys.Right?ingles:espanhol;
+        var alvo=k==Keys.Right?segundo:primeiro;
         alvo.Checked=true;
-        if(ContainsFocus)(ingles.Checked?ingles:espanhol).Focus();
+        if(ContainsFocus)(segundo.Checked?segundo:primeiro).Focus();
         return true;
       }
       protected override bool ProcessCmdKey(ref Message m,Keys k){
@@ -90,7 +107,7 @@ namespace Traduz {
       internal void Ajustar(Theme t,float scale,Font titulo,Font normal,Font menor,int largura,bool curto,bool regra){
         tema=t;z=scale;larguraMenu=largura;compacto=curto;separar=regra;
         BackColor=t.bg;ForeColor=t.fg;Font=normal;detalhe=menor;
-        foreach(var b in new[]{espanhol,ingles}){
+        foreach(var b in new[]{primeiro,segundo}){
           b.Tema=t;b.Escala=z;b.Font=titulo;b.BackColor=t.bg;b.ForeColor=t.fg;
         }
         Alinhar();Invalidate(true);
@@ -102,8 +119,8 @@ namespace Traduz {
         int fim=Math.Min(Width,larguraMenu-D(18)-Left);
         int gap=D(5),x=inicio+D(121);
         int largura=Math.Max(1,(fim-x-gap)/2),topo=D(compacto?4:9),h=D(compacto?32:40);
-        espanhol.Bounds=new Rectangle(x,topo,largura,h);
-        ingles.Bounds=new Rectangle(x+largura+gap,topo,largura,h);
+        primeiro.Bounds=new Rectangle(x,topo,largura,h);
+        segundo.Bounds=new Rectangle(x+largura+gap,topo,largura,h);
       }
       protected override void OnLocationChanged(EventArgs e){base.OnLocationChanged(e);Alinhar();}
       protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);Alinhar();}
@@ -113,12 +130,12 @@ namespace Traduz {
         base.OnPaint(e);
         if(tema==null)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-        int cima=espanhol.Top+espanhol.Height/2,baixo=espanhol.Bottom+D(compacto?13:15);
-        int seta=espanhol.Left-D(23),col=seta-inicio-D(4);
-        int destino=espanhol.Left+Math.Max(0,(espanhol.Width-TextRenderer.MeasureText(g,espanhol.Text,espanhol.Font,Size.Empty,Flags).Width)/2);
-        Label(g,"Português",Font,tema.fg,new Rectangle(inicio,cima-D(12),col,D(24)),TextFormatFlags.SingleLine);
+        int cima=primeiro.Top+primeiro.Height/2,baixo=primeiro.Bottom+D(compacto?13:15);
+        int seta=primeiro.Left-D(23),col=seta-inicio-D(4);
+        int destino=primeiro.Left+Math.Max(0,(primeiro.Width-TextRenderer.MeasureText(g,primeiro.Text,primeiro.Font,Size.Empty,Flags).Width)/2);
+        Label(g,principal,Font,tema.fg,new Rectangle(inicio,cima-D(12),col,D(24)),TextFormatFlags.SingleLine);
         Label(g,"Outros idiomas",detalhe,tema.sub,new Rectangle(inicio,baixo-D(12),col,D(24)),TextFormatFlags.SingleLine);
-        Label(g,"Português",detalhe,tema.sub,new Rectangle(destino,baixo-D(12),ingles.Right-destino,D(24)),TextFormatFlags.SingleLine);
+        Label(g,principal,detalhe,tema.sub,new Rectangle(destino,baixo-D(12),segundo.Right-destino,D(24)),TextFormatFlags.SingleLine);
         using(var p=Stroke(tema.sub,1.35f*z)){
           foreach(int y in new[]{cima,baixo}){
             g.DrawLine(p,seta,y,seta+D(14),y);
@@ -126,9 +143,9 @@ namespace Traduz {
           }
         }
         using(var p=new Pen(tema.edge)){
-          int x=(espanhol.Right+ingles.Left)/2;
+          int x=(primeiro.Right+segundo.Left)/2;
           g.DrawLine(p,x,cima-D(8),x,cima+D(8));
-          if(separar)g.DrawLine(p,inicio,Height-D(5),ingles.Right,Height-D(5));
+          if(separar)g.DrawLine(p,inicio,Height-D(5),segundo.Right,Height-D(5));
         }
       }
     }
@@ -138,8 +155,8 @@ namespace Traduz {
       bool sobre;
       Timer animacao;
       int inicio;
-      internal Opcao(string nome,int indice){
-        Text=AccessibleName=nome;TabIndex=indice;AutoSize=false;Appearance=Appearance.Button;
+      internal Opcao(int indice){
+        TabIndex=indice;AutoSize=false;Appearance=Appearance.Button;
         DoubleBuffered=true;UseVisualStyleBackColor=false;Cursor=Cursors.Hand;
       }
       protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);sobre=true;Invalidate();}

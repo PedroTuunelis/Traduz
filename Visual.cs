@@ -78,30 +78,34 @@ namespace Traduz {
         }
       }
     }
-    internal static void Selo(Graphics g,float x,float y,float side){
-      DesenharSelo(g,x,y,side,SystemInformation.HighContrast?SystemColors.MenuText:Ink(0xFF6852));
-    }
-    static void DesenharSelo(Graphics g,float x,float y,float side,Color cor){
-      var save=g.Save();
-      try{
-        g.TranslateTransform(x,y);g.ScaleTransform(side/36f,side/36f);g.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var b=new SolidBrush(cor)){
-          g.FillPolygon(b,new[]{new PointF(6,7.5f),new PointF(30,7.5f),new PointF(26.5f,14.5f),new PointF(2.5f,14.5f)});
-          g.FillPolygon(b,new[]{new PointF(12,18.5f),new PointF(34,18.5f),new PointF(30.5f,25.5f),new PointF(8.5f,25.5f)});
-        }
-      }finally{g.Restore(save);}
-    }
-    // A placa escura mantém as duas linhas de legenda legíveis na barra de tarefas.
+    // O arquivo ICO permanece idêntico em qualquer tema do computador que o compilar.
     internal static void Mark(Graphics g,float x,float y,float side){
+      DesenharMarca(g,x,y,side,false,0);
+    }
+    internal static void Selo(Graphics g,float x,float y,float side,float luz=0){
+      DesenharMarca(g,x,y,side,SystemInformation.HighContrast,luz);
+    }
+    // Geometria original em 32 unidades. A haste e a seta do T são uma única peça.
+    static void DesenharMarca(Graphics g,float x,float y,float side,bool altoContraste,float luz){
       var save=g.Save();
       try{
+        g.TranslateTransform(x,y);g.ScaleTransform(side/32,side/32);
         g.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var frente=Round(x+side*.02f,y+side*.02f,side*.96f,side*.96f,side*.23f))
-        using(var tinta=new LinearGradientBrush(new PointF(x,y),new PointF(x+side,y+side),Ink(0x512027),Ink(0x100E11)))
-        using(var contorno=new Pen(Ink(0x633D42),.024f*side)){
-          g.FillPath(tinta,frente);g.DrawPath(contorno,frente);
+        Color topo=altoContraste?SystemColors.MenuText:Mix(Ink(0xFF9B83),Ink(0xFFF3E0),luz);
+        Color baseCoral=altoContraste?SystemColors.MenuText:Mix(Ink(0xFF6852),Ink(0xFF9B83),luz);
+        using(var frente=new GraphicsPath())
+        using(var tinta=new SolidBrush(altoContraste?SystemColors.Menu:Ink(0x2B171C)))
+        using(var coral=new LinearGradientBrush(new Point(5,2),new Point(23,29),topo,baseCoral))
+        using(var contorno=new Pen(altoContraste?SystemColors.MenuText:Color.FromArgb(100,150,46,37),.8f)){
+          frente.AddArc(1,1,14,14,180,90);frente.AddArc(17,1,14,14,270,90);
+          frente.AddArc(17,13,14,14,0,90);frente.AddLine(18,27,10,31);
+          frente.AddBezier(10,31,8,32,8,31,8,30);frente.AddLine(8,30,8,27);
+          frente.AddArc(1,13,14,14,90,90);frente.CloseFigure();
+          g.FillPath(coral,frente);g.DrawPath(contorno,frente);
+          g.FillPolygon(tinta,new PointF[]{new PointF(6,10),new PointF(20,10),new PointF(17,7),
+            new PointF(20,4.5f),new PointF(27.5f,12),new PointF(20,19.5f),new PointF(17,17),
+            new PointF(20,14),new PointF(15,14),new PointF(15,22),new PointF(11,22),new PointF(11,14),new PointF(6,14)});
         }
-        DesenharSelo(g,x+side*.041f,y+side*.078f,side*.91f,Ink(0xFF7058));
       }finally{g.Restore(save);}
     }
     internal static void Botao(Graphics g,Rectangle r,Color fill,Color edge,float z,bool down,bool forte){
@@ -533,10 +537,8 @@ namespace Traduz {
       using(var pen=Visual.Stroke(accent,2.15f))
       using(var dot=new SolidBrush(accent)){
         if(kind==1||kind==5){
-          // As duas linhas do símbolo se movem em oposição durante a espera.
-          float d=(float)Math.Sin(ms*(Math.PI/560))*2.4f;
-          g.FillPolygon(dot,new[]{new PointF(-10+d,-8),new PointF(10+d,-8),new PointF(7+d,-2),new PointF(-13+d,-2)});
-          g.FillPolygon(dot,new[]{new PointF(-5-d,2),new PointF(14-d,2),new PointF(11-d,8),new PointF(-8-d,8)});
+          // Durante a espera, apenas o brilho muda. Com animações desativadas, ms é zero.
+          Visual.Selo(g,-14,-14,28,(float)(1-Math.Cos(ms*(Math.PI/700)))*.24f);
         }
         else if(cancelado){g.DrawLine(pen,-6,-6,6,6);g.DrawLine(pen,-6,6,6,-6);}
         else if(sucesso){
@@ -555,7 +557,7 @@ namespace Traduz {
       }
       g.Restore(save);
       int x=(int)(57*z),right=w-(int)(16*z);
-      var destino=kind==2||kind==4?(idioma=="PT"?"Português":idioma=="EN"?"Inglês":idioma=="ES"?"Espanhol":null):null;
+      var destino=(kind==2||kind==4)&&Linguas.Valido(idioma)?Linguas.Nome(idioma):null;
       var caption=kind==7?"Confirmar · "+stamp:kind==5?"Preferências":destino??(leitura?"Leitura":"Traduz");
       var single=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
       int y=(int)(12*z),line=(int)(20*z);

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace Traduz {
   // Cada conjunto é local e temporário. Nunca serializar o histórico.
   internal sealed class Versoes {
-    internal readonly string Original,Idioma;
+    internal readonly string Original,Idioma,Principal;
     internal readonly List<string> Textos=new List<string>(),Rotulos=new List<string>();
     internal int Atual;
     internal string Selecionada{get{return Textos[Atual];}}
@@ -24,14 +24,14 @@ namespace Traduz {
     internal readonly Dictionary<int,string> Conferencias=new Dictionary<int,string>();
     int alternativas;
     internal readonly string TomInicial;
-    internal Versoes(string original,string inicial,string idioma,bool semTroca=false,string tom="Natural"){
-      Original=original;Idioma=idioma;OriginalMantido=semTroca;
+    internal Versoes(string original,string inicial,string idioma,bool semTroca=false,string tom="Natural",string principal="PT"){
+      Original=original;Idioma=idioma;OriginalMantido=semTroca;Principal=principal;
       TomInicial=tom;
       Rotulos.Add("Inicial");Textos.Add(inicial);
     }
     // A tentativa nova não altera o tom nem o aviso de uma revisão ainda aberta.
     internal Versoes Reutilizar(){
-      var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial);
+      var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial,Principal);
       for(int i=1;i<Textos.Count;i++){nova.Textos.Add(Textos[i]);nova.Rotulos.Add(Rotulos[i]);}
       nova.alternativas=alternativas;nova.OriginalCorrigido=OriginalCorrigido;
       foreach(var item in alertas)nova.alertas.Add(item.Key,item.Value);
@@ -104,7 +104,7 @@ namespace Traduz {
       if(corrigir){
         if(lista.OriginalCorrigido!=null){painel.MostrarCorrecao(lista.OriginalCorrigido);return;}
       }else if(reversa){
-        if(lista.Idioma!="ES"&&lista.Idioma!="EN")return;
+        if(lista.Idioma==lista.Principal||!Linguas.Valido(lista.Idioma)||!Linguas.Valido(lista.Principal))return;
         if(lista.Conferencias.TryGetValue(indice,out revisao)){painel.MostrarReversa(revisao);return;}
       }else if(lista.Escolher(estilo)){painel.Atualizar();return;}
       busy=true;ready.Reset();
@@ -112,7 +112,7 @@ namespace Traduz {
       var token=fonte.Token;
       string erro=null;
       try{
-        painel.Esperar(corrigir?"Corrigindo o original…":reversa?"Conferindo em português…":estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
+        painel.Esperar(corrigir?"Corrigindo o original…":reversa?"Conferindo em "+Linguas.Texto(lista.Principal)+"…":estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
         UpdateTip();
         if(warming){
           var conexaoAtual=preparo;
@@ -126,8 +126,8 @@ namespace Traduz {
         string[] anteriores=lista.Textos.GetRange(1,lista.Textos.Count-1).ToArray();
         string trecho=lista.Textos[indice];
         if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
-        string texto=await Task.Run(()=>corrigir?engine.Especial(lista.Original,"corrigir",token):reversa?engine.Especial(trecho,"reversa",token):
-          engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token));
+        string texto=await Task.Run(()=>corrigir?engine.Especial(lista.Original,"corrigir",token):reversa?engine.Conferir(trecho,lista.Principal,token,lista.Idioma):
+          engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token,lista.Idioma==lista.Principal?null:lista.Principal));
         if(!quit&&!token.IsCancellationRequested&&lista==versoes&&painel.Visible){
           if(corrigir){
             revisao=texto;

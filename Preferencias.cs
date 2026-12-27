@@ -15,11 +15,13 @@ namespace Traduz {
     internal static readonly string[] Contextos={"Geral","Tecnologia e produto","Atendimento","Negócios"};
     internal const int LimiteGlossario=600;
     internal readonly string Conta,Modelo,Esforco,Tom,Regiao,Contexto,Glossario;
+    internal readonly Linguas Idiomas;
     internal readonly bool Formalidade,Discreto,Historico,Iniciar;
     static readonly Encoding utf8=new UTF8Encoding(false,true);
     internal Perfil(string conta="ChatGPT",string modelo="gpt-6.2-sol",string esforco="low",string tom="Natural",
                     string regiao="Neutro",string contexto="Geral",string glossario="",bool formalidade=false,
-                    bool discreto=false,bool historico=false,bool iniciar=false){
+                    bool discreto=false,bool historico=false,bool iniciar=false,Linguas idiomas=null){
+      Idiomas=idiomas??Linguas.Padrao;
       Conta=conta;Modelo=modelo;Esforco=esforco;Tom=tom;
       Regiao=regiao;Contexto=contexto;Glossario=Normalizar(glossario);
       Formalidade=formalidade;Discreto=discreto;Historico=historico;Iniciar=iniciar;
@@ -49,17 +51,18 @@ namespace Traduz {
             if(s.Length==4&&f.Length<512){
               var p=new Perfil(s[0],s[1],s[2],s[3]);
               if(p.Valido)return p;
-            }else if(s.Length==9&&s[0]=="v2"&&Regex.IsMatch(s[7],@"\A[01]{5}\z")){
+            }else if((s.Length==9&&s[0]=="v2"||s.Length==12&&s[0]=="v3")&&Regex.IsMatch(s[7],@"\A[01]{5}\z")){
               string b=s[7];
+              var idiomas=s.Length==9?Linguas.Padrao:new Linguas(s[9],s[10],s[11]);
               var p=new Perfil(s[1],s[2],s[3],s[4],s[5],s[6],utf8.GetString(Convert.FromBase64String(s[8])),
-                b[0]=='1',b[1]=='1',b[3]=='1',b[4]=='1');
+                b[0]=='1',b[1]=='1',b[3]=='1',b[4]=='1',idiomas);
               if(p.Valido)return p;
             }
           }
         }
       }catch(FileNotFoundException){return new Perfil();}
       catch(DirectoryNotFoundException){return new Perfil();}
-      catch(FormatException){}catch(DecoderFallbackException){}
+      catch(FormatException){}catch(ArgumentException){}
       catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
       return new Perfil("","","");
     }
@@ -69,8 +72,11 @@ namespace Traduz {
       // O terceiro bit da versão 2 foi aposentado. Não deslocar histórico e início.
       foreach(bool ativo in new[]{Formalidade,Discreto,false,Historico,Iniciar})flags+=ativo?"1":"0";
       // Base64 delimita as linhas e o caractere | do glossário. O arquivo local não é cifrado.
-      return Preferencia.Gravar(arquivo,String.Join("|","v2",Conta,Modelo,Esforco,Tom,Regiao,Contexto,flags,
-        Convert.ToBase64String(utf8.GetBytes(Glossario))));
+      // O conjunto padrão continua legível nas versões anteriores.
+      string dados=String.Join("|",Idiomas.PadraoOriginal?"v2":"v3",Conta,Modelo,Esforco,Tom,Regiao,Contexto,flags,
+        Convert.ToBase64String(utf8.GetBytes(Glossario)));
+      if(!Idiomas.PadraoOriginal)dados+="|"+Idiomas.Principal+"|"+Idiomas.Primeiro+"|"+Idiomas.Segundo;
+      return Preferencia.Gravar(arquivo,dados);
     }
     internal string Resumo(){
       if(!Valido)return "Revisar perfil";
@@ -99,12 +105,14 @@ namespace Traduz {
       AtualizarPerfil();
     }
     void AtualizarPerfil(){
+      Visual.DefinirLinguas(lang,perfil.Idiomas);
+      Visual.DefinirIdioma(lang,segundo);
       menu.Items[0].Tag=perfil.Resumo();
       menu.Items[0].Text="Traduz    ·    "+hot.Atual;
       menu.Items[0].AccessibleName="Alterar atalho global. Atual "+hot.Atual;
       Selecao.TeclaAtiva=hot.Atual.Virtual;
       preferencias.Tag=perfil.Valido?perfil.Tom:"Revisar perfil";
-      preferencias.AccessibleName=perfil.Valido?"Preferências. Tom inicial "+perfil.Tom+". Conta, modelo e esforço.":"Preferências. Escolha conta, modelo e esforço.";
+      preferencias.AccessibleName=perfil.Valido?"Preferências. Tom inicial "+perfil.Tom+". Idiomas, conta, modelo e esforço.":"Preferências. Escolha conta, modelo e esforço.";
       reconnectItem.Text="Reconectar ao "+perfil.Conta;
     }
     async Task CarregarCatalogo(Opcoes janela,Perfil atual,CancellationToken token){

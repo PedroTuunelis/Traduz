@@ -7,10 +7,14 @@ O Traduz funciona na bandeja do Windows x64, perto do relógio. Requer .NET Fram
 1. Extraia todos os arquivos do ZIP para uma pasta permanente. Abra **Traduz.exe**. O pacote identificado como **teste-local** é uma compilação de avaliação sem assinatura. Se o Windows ou a empresa bloquear o aplicativo, consulte a TI.
 2. Clique em **Continuar com ChatGPT** e autorize no navegador. Revise a conta e o plano. Você pode consumir franquia ou créditos. Consulte **Gerenciar uso**.
 3. Experimente a simulação inicial ou abra **Praticar atalho** no menu perto do relógio. Ela usa frases prontas e não consome cota. **Voltar** permite repetir e **Esc** sai a qualquer momento.
-4. Escolha espanhol ou inglês no menu. Para trocar a combinação, clique no atalho no topo do menu, pressione a nova combinação e salve. Se outra cópia já estiver aberta, use o ícone dessa cópia.
+4. Escolha um destino no menu. As opções iniciais são espanhol e inglês. Para trocar o atalho, clique na tecla no topo do menu, pressione a nova combinação e salve. Se outra cópia já estiver aberta, use o ícone dessa cópia.
 5. Selecione uma frase fictícia como “Dá para mudar a reunião para sexta?” e aperte **Insert** ou seu atalho personalizado. Solte a tecla e mantenha a seleção até o resultado. Revise antes de enviar.
 
-O texto em português vai para o idioma escolhido. Os demais idiomas vão para português brasileiro. Uma palavra isolada ou uma frase multilíngue pode ser ambígua.
+Em **Preferências → Idiomas**, escolha o idioma principal, os dois idiomas secundários e clique em **Salvar**. Se escolher um idioma que já está em outra posição, o Traduz troca os dois de lugar. A bandeja permite alternar entre os dois destinos sem abrir as preferências.
+
+Textos no idioma principal vão para o secundário ativo. Textos em qualquer outro idioma vão para o principal. Por exemplo, com francês como principal e japonês selecionado, uma frase em francês vai para japonês e uma mensagem em alemão vai para francês. A detecção de palavras isoladas ou de frases multilíngues pode ser ambígua.
+
+As 13 opções são português brasileiro, espanhol, inglês, francês, alemão, italiano, chinês simplificado, japonês, coreano, russo, árabe, hindi e holandês.
 
 - **Rascunho** · Em campo editável confirmado, o app tenta substituir apenas a seleção, uma única vez. A entrada automática é limitada a uma linha de até 512 unidades UTF-16, tanto no original quanto no resultado. Certos caracteres ocupam duas unidades.
 - **Leitura** · Mensagens recebidas, trechos com várias linhas e destinos incertos vão para o painel, desde que a seleção esteja confirmada. O máximo da entrada normal é 6.000 unidades UTF-16. Se o aplicativo não expõe o trecho à acessibilidade do Windows, o Traduz interrompe a operação.
@@ -27,7 +31,7 @@ Se aparecer uma amostra com **Confirmar**, confira o trecho selecionado. Repita 
 
 Enquanto o Traduz estiver ativo com Insert, a tecla sozinha deixa de alternar a sobrescrita em editores. Para liberar a tecla, pause o Traduz ou escolha outra combinação. **Ctrl + Insert** e **Shift + Insert** continuam disponíveis.
 
-Use **Cancelar** ou **Esc** antes que a escrita comece. Para desfazer uma substituição, use a função Desfazer do editor. Para conferir o sentido de uma tradução em espanhol ou inglês, escolha **Conferir em português** no painel.
+Use **Cancelar** ou **Esc** antes que a escrita comece. Para desfazer uma substituição, use a função Desfazer do editor. Para revisar uma tradução que saiu do idioma principal, escolha **Conferir** no painel. O comando mostra o idioma de retorno da versão aberta.
 
 ## Personalização e saída
 

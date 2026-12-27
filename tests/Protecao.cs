@@ -3,8 +3,8 @@ using System;
 namespace Traduz {
   internal static class ProtecaoTest {
     static int casos,erros;
-    static void Verificar(Motor m,bool revisar,string origem,string destino){
-      string aviso=m.VerificarDados(origem,destino);
+    static void Verificar(Motor m,bool revisar,string origem,string destino,string idioma=null,string outroIdioma=null){
+      string aviso=m.VerificarDados(origem,destino,idioma,outroIdioma);
       casos++;
       if((aviso!=null)==revisar && (aviso==null || (aviso.Length>0 && aviso.Length<=50)))return;
       erros++;
@@ -79,6 +79,45 @@ namespace Traduz {
           new[]{"Oi. Tudo bem?","Hi. All good?"},new[]{"Vá a exemplo.pt/never.","Go to exemplo.pt/never!"},
           new[]{"Não visite site.pt/not.","Don't visit site.pt/not."}
         })Verificar(m,false,p[0],p[1]);
+        // Fora do vocabulário conhecido, não interpretar uma palavra traduzida
+        // como dado ausente. Aplique a mesma verificação na ida e na conferência.
+        foreach(var p in new[]{
+          new[]{"FR","Não envie amanhã.","N’envoyez pas demain."},
+          new[]{"DE","Em 2 horas.","In 2 Stunden."},
+          new[]{"IT","Às 16:00 de sexta.","Venerdì alle 16:00."},
+          new[]{"ZH","Não altere o pedido PR-802.","请勿更改订单PR-802。"},
+          new[]{"JA","Aguarde 3 dias.","3日間お待ちください。"},
+          new[]{"KO","Aguarde 2 dias.","2일 기다려 주세요."},
+          new[]{"RU","Em dois dias.","Через два дня."},
+          new[]{"AR","Até amanhã.","حتى الغد."},
+          new[]{"HI","Não envie hoje.","आज मत भेजें।"},
+          new[]{"NL","Em 2 dias úteis.","Over 2 werkdagen."},
+          new[]{"JA","O peso é 5 kg.","重さは5 kgです。"},
+          new[]{"ZH","Veja https://site.pt/a.","请看 https://site.pt/a。"},
+          new[]{"DE","Na sexta, fale com @Ana.","Sprechen Sie am Freitag mit @Ana."}
+        }){
+          Verificar(m,false,p[1],p[2],p[0],"PT");
+          Verificar(m,false,p[2],p[1],"PT",p[0]);
+        }
+        foreach(var p in new[]{
+          new[]{"FR","Reunião na quinta.","Réunion vendredi."},
+          new[]{"DE","Veja https://site.pt/a.","Siehe https://site.pt/b."},
+          new[]{"IT","Abra {{ID}}.","Apri {{CODICE}}."},
+          new[]{"ZH","Não altere PR-802.","请勿更改订单PX-802。"},
+          new[]{"JA","Aguarde 3 dias.","2日間お待ちください。"},
+          new[]{"KO","Pague R$ 20.","$ 20 결제하세요."},
+          new[]{"RU","Código `x=2`","Код `y=2`"},
+          new[]{"AR","Escreva para @Ana.","اكتب إلى @Anas."},
+          new[]{"HI","3,5 kg","3,5 mg"},
+          new[]{"NL","Quantidade 2 euros.","Bedrag 2 pesos."}
+        })Verificar(m,true,p[1],p[2],p[0],"PT");
+        Verificar(m,true,"Não envie.","Send.","EN","PT");
+        Verificar(m,true,"2 horas","2","ES","PT");
+        Verificar(m,true,"Mañana","Yesterday","EN","ES");
+        m.Personalizar("Neutro","Geral","Orion\n東京",false);
+        Verificar(m,false,"Abra Orion.","Orionを開いてください。","JA","PT");
+        Verificar(m,true,"Orionを開いてください。","Abra o aplicativo.","PT","JA");
+        Verificar(m,true,"東京に行きます。","Vou a Tóquio.","PT","JA");
         foreach(int n in new[]{512,6000,24000}){
           var trecho=new System.Text.StringBuilder();
           while(trecho.Length<n)trecho.Append("Mensagem de teste. ");

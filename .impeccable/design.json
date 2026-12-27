@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-27T07:12:17.562Z",
+  "generatedAt": "2026-12-27T08:28:21.965Z",
   "title": "Design System: Traduz · Contracampo",
   "extensions": {
     "colorMeta": {
@@ -70,7 +70,7 @@
     "northStar": "Traduz · Contracampo",
     "overview": "A frase traduzida é o primeiro ponto de leitura. A pessoa pode copiar, conferir o sentido ou abrir Ajustes para comparar versões. Uma tradução curta cabe ao lado da conversa.",
     "keyCharacteristics": [
-      "O símbolo tem duas linhas coral inclinadas e deslocadas.",
+      "O símbolo é um balão coral com um T em forma de seta na cor ameixa.",
       "Os comandos ficam sobre papel ou vinho conforme o tema do Windows."
     ],
     "dos": [
@@ -85,6 +85,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "529bfe4fee86b4c92ec6198f11f2f4fb0f519f828029a648f5b3a3b7717b3107"
+    "digest": "49cab425ed68eac38bf02d533485554e41cf54f1e3ac4ceae2a8ed4bc093c150"
   }
 }

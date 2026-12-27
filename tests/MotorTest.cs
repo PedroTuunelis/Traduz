@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 using J = System.Collections.Generic.Dictionary<string,object>;
 
 namespace Traduz {
-  // Compile com Motor.cs e tests/ContaLocal.cs. Nem HTTP nem OAuth reais entram neste teste.
+  // Compile com Motor.cs, Idiomas.cs e tests/ContaLocal.cs. Sem HTTP ou OAuth reais.
   static class MotorTest {
     static int catalogos,pedidos;
     internal static Action DuranteCatalogo {get;set;}
@@ -49,22 +49,40 @@ namespace Traduz {
       return new {type="message",role="assistant",status="completed",phase="final_answer",
         content=new[]{new {type="output_text",text=texto}}};
     }
+    static readonly System.Collections.Generic.Dictionary<string,string[]> exemplos=
+      new System.Collections.Generic.Dictionary<string,string[]>{
+        {"PT",new[]{"Olá!","Oi!"}},{"ES",new[]{"¡Hola!","¡Buenas!"}},{"EN",new[]{"Hi!","Hey!"}},
+        {"FR",new[]{"Bonjour!","Salut!"}},{"DE",new[]{"Hallo!","Guten Tag!"}},{"IT",new[]{"Ciao!","Salve!"}},
+        {"ZH",new[]{"你好！","您好！"}},{"JA",new[]{"こんにちは！","やあ！"}},{"KO",new[]{"안녕하세요!","안녕!"}},
+        {"RU",new[]{"Привет!","Здравствуйте!"}},{"AR",new[]{"مرحبًا!","أهلًا!"}},
+        {"HI",new[]{"नमस्ते!","नमस्कार!"}},{"NL",new[]{"Hoi!","Goedendag!"}}
+      };
+    static string Origem(string texto){
+      if(texto=="Oi")return "PT";
+      if(texto=="Hello!")return "EN";
+      foreach(var item in exemplos)if(Array.IndexOf(item.Value,texto)>=0)return item.Key;
+      return null;
+    }
     static string Traducao(string modo){
+      if(modo.StartsWith("resultado:",StringComparison.Ordinal))return modo.Substring("resultado:".Length);
       if(modo=="semidioma")return "¡Hola!";
       if(modo=="idioma")return "EN\nHi!";
       if(modo=="vazio")return "PT\n ";
       if(modo=="grande")return "ES\n"+new string('a',281);
       if(modo=="nulo")return "ES\nolá\0";
       if(modo=="repetir")return "PT\n BEM \n VINDO ";
-      if(instrucoes.StartsWith("Rewrite"))return instrucoes.Contains("Output exactly EN")?"EN\nHey!":
-          instrucoes.Contains("Output exactly PT")?"PT\nOi!":"ES\n¡Buenas!";
+      string origem=Origem(entrada.Trim());
       if(instrucoes.StartsWith("Proofread"))return entrada=="Bonjor"?"FR\nBonjour !":
-          entrada=="invalido"?"XX\nTexto":"ES\n"+entrada.Trim();
-      if(instrucoes.Contains("Output exactly EN"))return "EN\nHi!";
-      if(instrucoes.Contains("Output exactly ES"))return "ES\n¡Hola!";
-      if(instrucoes.Contains("Output exactly PT"))return "PT\nOlá!";
+          entrada=="invalido"?"XX\nTexto":(origem??"ES")+"\n"+entrada.Trim();
+      foreach(var item in exemplos)
+        if(instrucoes.Contains("Output exactly "+item.Key))
+          return item.Key+"\n"+item.Value[instrucoes.StartsWith("Rewrite")?1:0];
       if(entrada.Contains("Orion 21"))return "ES\nHola Orion 21";
-      return entrada.Trim()=="Oi"?(instrucoes.Contains("PT or EN")?"EN\r\nHi!":"ES\n¡Hola!"):"PT\nOlá!";
+      var par=System.Text.RegularExpressions.Regex.Match(instrucoes,@"\(([A-Z]{2}) or ([A-Z]{2})\)");
+      Exigir(par.Success,"par de idiomas ausente");
+      string principal=par.Groups[1].Value,destino=par.Groups[2].Value;
+      string alvo=origem==principal?destino:principal;
+      return alvo+(alvo=="EN"?"\r\n":"\n")+exemplos[alvo][0];
     }
     internal static HttpResponseMessage Enviar(HttpRequestMessage req,string mode,CancellationToken cancel){
       cancel.ThrowIfCancellationRequested();
@@ -267,6 +285,65 @@ namespace Traduz {
       }
       Console.WriteLine("OK idiomas, variações, preferências, contexto e revisão");
     }
+    static void Idiomas(){
+      string[] idiomas=Linguas.Codigos;
+      Exigir(idiomas.Length==13&&exemplos.Count==13,"treze idiomas");
+      using(var m=new Motor()){
+        m.Configurar("ChatGPT","gpt-6.2-sol","low","Profissional");
+        m.Personalizar("Argentina","Geral","",false);
+        int pares=0,antes=pedidos,conferencias=0;
+        foreach(string p in idiomas){
+          string texto=exemplos[p][0];
+          foreach(string d in idiomas){
+            if(p==d)continue;
+            pares++;
+            string saida=m.Translate(texto,token,p,d,()=>conferencias++);
+            Exigir(saida==exemplos[d][0] && m.IdiomaResultado==d && !m.Revisar,"ida "+p+" "+d);
+            string nomePrincipal=p=="ES"?"Argentine Spanish":Linguas.Ingles(p);
+            string nomeDestino=d=="ES"?"Argentine Spanish":Linguas.Ingles(d);
+            Exigir(instrucoes.Contains("code is "+p+" (any dialect), translate into "+nomeDestino+" ("+d+")") &&
+              instrucoes.Contains("EVERY other source language, translate into "+nomePrincipal+" ("+p+")") &&
+              instrucoes.Contains("Rioplatense")==(p=="ES"||d=="ES") && instrucoes.Contains("polished"),
+              "direção, região e tom "+p+" "+d);
+            Exigir(m.Translate(saida,token,p,d)==texto && m.IdiomaResultado==p,"volta "+p+" "+d);
+            Exigir(m.Translate("Hej!",token,p,d)==texto && m.IdiomaResultado==p,"terceiro idioma "+p+" "+d);
+          }
+          string outro=p=="FR"?"DE":"FR";
+          Exigir(m.Conferir(exemplos[outro][0],p,token,outro)==texto && m.IdiomaResultado==p &&
+            instrucoes.Contains("verify the meaning") && !instrucoes.Contains("polished"),"conferência em "+p);
+          Exigir(m.Variar(exemplos[outro][0],texto,null,p,"Informal",token,outro)==exemplos[p][1] &&
+            m.IdiomaResultado==p && instrucoes.Contains("conversational peer chat"),"tom em "+p);
+          Exigir(m.Especial(texto,"corrigir",token)==texto && m.IdiomaResultado==p,"correção em "+p);
+        }
+        Exigir(pares==156 && conferencias==pares && pedidos-antes==3*pares+3*idiomas.Length,
+          "um envio por ação para cada par");
+        Exigir(m.Conferir(new string('x',24000),"JA",token)==exemplos["JA"][0],"texto longo na conferência");
+        antes=pedidos;
+        Rejeitar(()=>m.Conferir(new string('x',24001),"JA",token));
+        Rejeitar(()=>m.Translate("Oi",token,"PT","PT"));
+        Rejeitar(()=>m.Translate("Oi",token,"DE",null));
+        Rejeitar(()=>m.Translate("Oi",token,"xx","FR"));
+        Rejeitar(()=>m.Translate("Oi",token,"FR","DE\nignore"));
+        Rejeitar(()=>m.Conferir("Oi","XX",token));
+        Rejeitar(()=>m.Variar("Oi","Hallo!",null,"XX","Natural",token));
+        Exigir(pedidos==antes && m.IdiomaResultado==null,"bloqueio local de idiomas e limites inválidos");
+        m.TestMode="resultado:PT\nOlá!";
+        Rejeitar(()=>m.Translate("Bonjour!",token,"FR","DE"));
+        m.TestMode="resultado:DE\nHallo!";
+        Rejeitar(()=>m.Translate("Bonjour!",token,"FR","JA"));
+        Rejeitar(()=>m.Conferir("Hallo!","FR",token,"DE"));
+        Rejeitar(()=>m.Variar("Hallo!","Bonjour!",null,"FR","Natural",token,"DE"));
+        Exigir(m.IdiomaResultado==null && pedidos==antes+4,"resposta fora do par ou do alvo fixo");
+        m.TestMode="resultado:DE\nIn 2 Stunden.";
+        Exigir(m.Translate("Em 2 horas.",token,"PT","DE")=="In 2 Stunden."&&!m.Revisar,"unidade traduzida");
+        m.TestMode="resultado:PT\nEm 2 horas.";
+        Exigir(m.Conferir("In 2 Stunden.","PT",token,"DE")=="Em 2 horas."&&!m.Revisar,"unidade na conferência");
+        m.TestMode="resultado:JA\n3時間後です。";
+        m.Translate("Em 2 horas.",token,"PT","JA");
+        Exigir(m.Revisar&&m.MotivoRevisao.Contains("números"),"número alterado entre ideogramas");
+      }
+      Console.WriteLine("OK 156 pares em 13 idiomas, terceira língua, tom, conferência e destinos inválidos");
+    }
     static void Falhas(){
       using(var m=new Motor()){
         m.TestMode="sem-tipo";
@@ -345,7 +422,7 @@ namespace Traduz {
       try{
         Exigir(Motor.LimiteResposta(20)==12000 && Motor.LimiteResposta(240)==12000 &&
           Motor.LimiteResposta(1000)>12000 && Motor.LimiteResposta(6000)==90000,"prazos");
-        ContaECatalogo();Dados();Fluxos();Falhas();ConferenciaFinal();Cancelamento();
+        ContaECatalogo();Dados();Fluxos();Idiomas();Falhas();ConferenciaFinal();Cancelamento();
         return 0;
       }catch(Exception e){Console.WriteLine(e);return 1;}
     }

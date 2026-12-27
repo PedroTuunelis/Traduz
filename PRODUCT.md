@@ -2,11 +2,11 @@
 
 ## Uso
 
-Pessoas que escrevem em português e conversam com equipes internacionais no Windows. A tarefa mais frequente é traduzir uma frase curta sem sair da conversa. Mensagens recebidas ficam intactas. A pessoa sempre decide quando enviar.
+Pessoas que conversam com equipes internacionais no Windows. A tarefa mais frequente é traduzir uma frase curta sem sair da conversa. Mensagens recebidas ficam intactas. A pessoa sempre decide quando enviar.
 
 ## Comportamento
 
-Selecione um trecho e pressione Insert. O português vai para o idioma escolhido, espanhol ou inglês. Os demais idiomas vão para português brasileiro. Um rascunho só pode ser substituído uma vez e apenas com seleção, origem e conteúdo confirmados. Quando há dúvida sobre a edição, prefira leitura no painel. Nunca adivinhe o conteúdo. Cancelamento e falhas devem preservar o trabalho.
+Selecione um trecho e pressione Insert. Textos no idioma principal vão para o destino ativo na bandeja. Os demais idiomas vão para o principal. O padrão é português brasileiro com espanhol e inglês como destinos. Um rascunho só pode ser substituído uma vez e apenas com seleção, origem e conteúdo confirmados. Quando há dúvida sobre a edição, prefira leitura no painel. Nunca adivinhe o conteúdo. Cancelamento e falhas devem preservar o trabalho.
 
 ## Plataforma
 

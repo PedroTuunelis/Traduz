@@ -60,7 +60,7 @@ Add-Etapa Chromium Fontes {
   Push-Location -LiteralPath $lab
   try{
     $refs=@('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Net.Http.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',"/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll","/r:$fx\WPF\WindowsBase.dll",'/r:Microsoft.Web.WebView2.WinForms.dll','/r:Microsoft.Web.WebView2.Core.dll')
-    & "$fx\csc.exe" @refs /out:WebLeitura.exe "$src\tests\WebLeitura.cs" "$src\Campo.cs" "$src\Motor.cs" "$src\Conta.cs"
+    & "$fx\csc.exe" @refs /out:WebLeitura.exe "$src\tests\WebLeitura.cs" "$src\Campo.cs" "$src\Idiomas.cs" "$src\Motor.cs" "$src\Conta.cs"
     if($LASTEXITCODE){throw 'Compilação do teste Chromium'}
     & .\WebLeitura.exe
     $codigo=$LASTEXITCODE

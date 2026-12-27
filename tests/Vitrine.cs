@@ -340,6 +340,60 @@ namespace Traduz {
         Console.WriteLine("OK Leitura: realces, cópia simples, rolagem e recuperação em tela baixa");
       }
     }
+    static void ConferirIdiomas(){
+      var codigos=Linguas.Codigos;
+      var area=new Rectangle(-1024,0,1024,520);
+      using(var tela=new Leitura()){
+        var frase=(RichTextBox)tela.Controls[0];
+        var volta=(TextBox)tela.Controls[1];
+        int pedidos=0;
+        tela.Reversa+=()=>pedidos++;
+        for(int i=0;i<codigos.Length;i++){
+          string principal=codigos[i],destino=codigos[(i+1)%codigos.Length];
+          string original=Pratica.Exemplo(principal,false),traducao=Pratica.Exemplo(destino,false);
+          var dados=new Versoes(original,traducao,destino,false,"Natural",principal).Reutilizar();
+          // A versão pode ter sido criada com outro principal antes de reabrir.
+          tela.PrepararLista(dados,area,i%2==0?1f:1.5f,false);
+          if(!tela.Visible)tela.Show();
+          Conferir(tela);
+          Exigir(area.Contains(tela.Bounds)&&frase.Text==traducao&&
+            frase.AccessibleName.StartsWith("Em "+Linguas.Texto(destino)+" · ")&&
+            frase.RightToLeft==(destino=="AR"?RightToLeft.Yes:RightToLeft.No),
+            "A frase não segue o idioma de saída "+destino);
+          string nome=Linguas.Texto(principal);
+          var conferir=Botao(tela,"Conferir em "+nome);
+          Exigir(conferir.Text==conferir.AccessibleName&&conferir.AccessibleDescription.Contains("para o "+nome+".")&&
+            TextRenderer.MeasureText(conferir.Text,conferir.Font).Width<=conferir.ClientSize.Width,
+            "Conferência sem identificação ou cortada em "+principal);
+          conferir.PerformClick();
+          Exigir(pedidos==i+1,"Conferência ignorada ou repetida em "+principal);
+          tela.MostrarReversa(original);Conferir(tela);
+          Exigir(volta.Visible&&volta.Text==original&&volta.AccessibleName=="Conferência em "+nome&&
+            volta.RightToLeft==(principal=="AR"?RightToLeft.Yes:RightToLeft.No),
+            "Conferência em idioma ou direção incorretos para "+principal);
+          Botao(tela,"Copiar").PerformClick();
+          Exigir(Clipboard.Copia==traducao,"A conferência interferiu na cópia em "+destino);
+          Botao(tela,"Ocultar conferência").PerformClick();
+          Exigir(!volta.Visible&&pedidos==i+1,"Ocultar não deve pedir nova conferência.");
+          tela.PrepararLista(new Versoes(traducao,original,principal,false,"Natural",principal),area,1,false);
+          tela.MostrarReversa(traducao);
+          Exigir(!volta.Visible,"Conferência redundante em "+principal);
+          foreach(Control c in tela.Controls)
+            Exigir(!c.Visible||!c.Text.StartsWith("Conferir em "),"Ação redundante em "+principal);
+        }
+        var parcial=new Versoes("Teams: نلتقي غدًا؟","Can we meet tomorrow?","EN",false,"Natural","AR"){InsercaoParcial=true};
+        tela.PrepararLista(parcial,area,1,false);
+        Exigir(volta.Visible&&volta.RightToLeft==RightToLeft.Yes&&volta.Text==parcial.Original,
+          "Preservar a direção do original em árabe mesmo com um nome em inglês no início.");
+        tela.PrepararLista(new Versoes("明日お話しできますか？","Podemos conversar amanhã?","PT"),area,1,true);
+        tela.MostrarCorrecao("明日お話しできますか？");
+        Exigir(volta.RightToLeft==RightToLeft.No&&Escrita.Original(volta.Text)=="JA",
+          "Uma correção em japonês pode começar com ideogramas.");
+        Exigir(Leitura.Titulo(null)=="Tradução"&&Leitura.Titulo("XX")=="Tradução","Título genérico ausente.");
+        tela.Limpar();
+      }
+      Console.WriteLine("OK Leitura: direção, conferência e cópia em "+codigos.Length+" idiomas");
+    }
     public static int Main(string[] args){
       if(args.Length>1){Console.Error.WriteLine("Vitrine.exe [diretório]");return 2;}
       return Isolado.Run(()=>{
@@ -348,6 +402,7 @@ namespace Traduz {
         TestarConta(pasta);
         TestarPainel(pasta);
         Comparar();
+        ConferirIdiomas();
       });
     }
   }

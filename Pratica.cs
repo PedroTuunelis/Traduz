@@ -13,20 +13,20 @@ namespace Traduz {
     readonly Comando proximo;
     readonly Button sair;
     readonly Label atalho;
-    readonly bool ingles;
-    readonly string tecla;
+    readonly string tecla,principal,destino;
     readonly float escala;
-    readonly Font corpo,tituloFonte,legenda,frase,botao,traducao;
+    readonly Font corpo,tituloFonte,legenda,frase,outra,botao,traducao;
     const int largura=510,altura=356,tela=165;
     int etapa;
     int D(int n){return (int)Math.Round(n*escala);}
     Rectangle R(int x,int y,int w,int h){return Rectangle.FromLTRB(D(x),D(y),D(x+w),D(y+h));}
     internal int Etapa{get{return etapa;}}
     internal string Texto{get{return trecho.Text;}}
-    internal Pratica(string tecla,bool ingles)
-      :this(tecla,ingles,Screen.FromPoint(Cursor.Position).WorkingArea,Visual.Zoom(Cursor.Position)){}
-    internal Pratica(string tecla,bool ingles,Rectangle area,float zoom){
-      this.ingles=ingles;this.tecla=tecla;
+    internal Pratica(string tecla,bool segundo,Linguas idiomas=null)
+      :this(tecla,segundo,Screen.FromPoint(Cursor.Position).WorkingArea,Visual.Zoom(Cursor.Position),idiomas){}
+    internal Pratica(string tecla,bool segundo,Rectangle area,float zoom,Linguas idiomas=null){
+      idiomas=idiomas??Linguas.Padrao;
+      principal=idiomas.Principal;destino=idiomas.Destino(segundo);this.tecla=tecla;
       Text="Traduz · Praticar atalho";StartPosition=FormStartPosition.CenterScreen;
       DoubleBuffered=true;Visual.Moldura(this,tema);
       proximo=new Comando(tema,true);sair=new Comando(tema,false,true);
@@ -36,8 +36,9 @@ namespace Traduz {
       escala=Math.Min(zoom,Math.Min((area.Width-32)/(float)largura,(area.Height-65)/(float)altura));
       ClientSize=new Size(D(largura),D(altura));BackColor=tema.bg;ForeColor=tema.fg;KeyPreview=true;
       corpo=Visual.Face(15*escala,false);tituloFonte=Visual.Titulo(20*escala);
-      legenda=Visual.Face(14*escala,true);frase=Visual.Editorial(25*escala);
-      botao=Visual.Face(14.5f*escala,true);traducao=Visual.Editorial(22*escala);
+      legenda=Visual.Face(14*escala,true);frase=Escrita.Fonte(principal,25*escala);
+      outra=Escrita.Fonte(destino,25*escala);
+      botao=Visual.Face(14.5f*escala,true);traducao=Escrita.Fonte(principal,22*escala);
       Font=corpo;
       Rotulo(titulo,R(64,12,316,39),tituloFonte,tema.ink,ContentAlignment.MiddleLeft);
       Rotulo(passo,R(386,12,100,32),legenda,tema.muted,ContentAlignment.MiddleRight);
@@ -50,7 +51,7 @@ namespace Traduz {
       trecho.Multiline=true;trecho.ReadOnly=true;trecho.BorderStyle=BorderStyle.None;
       trecho.TextAlign=HorizontalAlignment.Center;trecho.WordWrap=false;
       trecho.BackColor=tema.screen;trecho.ForeColor=tema.ink;trecho.Font=frase;
-      trecho.AccessibleName="Frase fictícia de demonstração";trecho.Bounds=R(24,92,462,37);
+      trecho.AccessibleName="Frase fictícia de demonstração";trecho.Bounds=R(24,92,462,40);
       Controls.Add(trecho);
       trecho.GotFocus+=(s,e)=>Invalidate();trecho.LostFocus+=(s,e)=>Invalidate();
       proximo.Font=sair.Font=botao;
@@ -96,7 +97,10 @@ namespace Traduz {
         using(var g=imprimir?Graphics.FromHdc(m.WParam):CreateGraphics()){
           var inicio=GetPositionFromCharIndex(0);
           var flags=Visual.Flags|TextFormatFlags.SingleLine;
+          if(RightToLeft==RightToLeft.Yes)flags|=TextFormatFlags.RightToLeft;
           var tamanho=TextRenderer.MeasureText(g,Text,Font,Size.Empty,flags);
+          // Em árabe o índice zero fica na ponta direita da seleção.
+          if(RightToLeft==RightToLeft.Yes)inicio.X=(ClientSize.Width-tamanho.Width)/2;
           var r=new Rectangle(inicio,tamanho);
           using(var b=new SolidBrush(t.screen))g.FillRectangle(b,ClientRectangle);
           using(var b=new SolidBrush(Visual.Mix(t.highlight,t.signal,.26f)))
@@ -124,17 +128,35 @@ namespace Traduz {
     }
     protected override void Dispose(bool disposing){
       base.Dispose(disposing);
-      if(disposing)foreach(var f in new[]{corpo,tituloFonte,legenda,frase,botao,traducao})if(f!=null)f.Dispose();
+      if(disposing)foreach(var f in new[]{corpo,tituloFonte,legenda,frase,outra,botao,traducao})if(f!=null)f.Dispose();
+    }
+    internal static string Exemplo(string idioma,bool mensagem){
+      switch(idioma){
+        case "PT":return mensagem?"Você pode revisar a proposta hoje?":"Podemos conversar amanhã?";
+        case "ES":return mensagem?"¿Puedes revisar la propuesta hoy?":"¿Podemos hablar mañana?";
+        case "EN":return mensagem?"Can you review the proposal today?":"Can we talk tomorrow?";
+        case "FR":return mensagem?"Tu relis la proposition aujourd’hui ?":"On peut se parler demain ?";
+        case "DE":return mensagem?"Prüfst du heute den Vorschlag?":"Können wir morgen reden?";
+        case "IT":return mensagem?"Puoi rivedere la proposta oggi?":"Possiamo parlare domani?";
+        case "ZH":return mensagem?"你今天能审核一下提案吗？":"我们明天能聊聊吗？";
+        case "JA":return mensagem?"今日、提案を確認できますか？":"明日お話しできますか？";
+        case "KO":return mensagem?"오늘 제안서를 검토해 주실 수 있나요?":"내일 이야기할 수 있을까요?";
+        case "RU":return mensagem?"Посмотришь предложение сегодня?":"Можем поговорить завтра?";
+        case "AR":return mensagem?"هل يمكنك مراجعة المقترح اليوم؟":"هل يمكننا التحدث غدًا؟";
+        case "HI":return mensagem?"क्या आप आज प्रस्ताव देख सकते हैं?":"क्या हम कल बात कर सकते हैं?";
+        case "NL":return mensagem?"Bekijk je het voorstel vandaag?":"Kunnen we morgen praten?";
+        default:throw new ArgumentException("Idioma sem exemplo.","idioma");
+      }
     }
     void Atualizar(){
       bool recebida=etapa>=2,traduzido=etapa%2==1;
       titulo.Text=recebida?"Leia uma mensagem":"Traduza um rascunho";
       passo.Text=recebida?"2 de 2":"1 de 2";
-      tipo.Text=recebida?"Mensagem em espanhol":traduzido?(ingles?"Rascunho em inglês":"Rascunho em espanhol"):"Rascunho em português";
-      string entrada=recebida?"¿Puedes revisar la propuesta hoy?":"Podemos conversar amanhã?";
-      string saida=recebida?"Você pode revisar a proposta hoje?":
-        ingles?"Can we talk tomorrow?":"¿Podemos hablar mañana?";
-      trecho.Text=traduzido&&!recebida?saida:entrada;
+      string idioma=etapa==0?principal:destino;
+      tipo.Text=(recebida?"Mensagem em ":"Rascunho em ")+Linguas.Texto(idioma);
+      trecho.RightToLeft=Escrita.Direcao(idioma);
+      trecho.Font=etapa==0?frase:outra;
+      trecho.Text=Exemplo(idioma,recebida);
       bool ensaiar=!traduzido&&tecla!=null;
       atalho.Visible=ensaiar;
       proximo.Principal=!ensaiar;
@@ -143,7 +165,9 @@ namespace Traduz {
       instrucao.TextAlign=etapa==3?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;
       instrucao.Text=traduzido?(recebida?"A mensagem original fica intacta. Você lê a tradução à parte.":"A tradução substituiu a seleção. Você decide quando enviar."):
         tecla==null?"O atalho está pausado ou ocupado. Use o botão para praticar.":"Pressione o atalho para traduzir a seleção.";
-      estado.Text=etapa==3?saida:traduzido?"Agora experimente ler uma mensagem recebida.":"Este exercício é local e não usa sua cota do ChatGPT.";
+      estado.RightToLeft=etapa==3?Escrita.Direcao(principal):RightToLeft.No;
+      estado.Text=etapa==3?Exemplo(principal,true):traduzido?"Agora experimente ler uma mensagem recebida.":"Este exercício é local e não usa sua cota do ChatGPT.";
+      estado.AccessibleDescription=etapa==3?"Tradução em "+Linguas.Texto(principal):null;
       estado.ForeColor=etapa==3?tema.fg:tema.sub;
       estado.Font=etapa==3?traducao:corpo;
       estado.TextAlign=etapa==3?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;
@@ -181,7 +205,7 @@ namespace Traduz {
       if(quit||configurando||busy)return;
       configurando=true;hint.Clear();painel.Recolher();UpdateTip();
       try{
-        using(pratica=new Pratica(hot.Registered?hot.Atual.ToString():null,ingles)){
+        using(pratica=new Pratica(hot.Registered?hot.Atual.ToString():null,segundo,perfil.Idiomas)){
           pratica.ShowDialog();
           Preferencia.Gravar(Preferencia.Arquivo+".pratica","1");
         }

@@ -1,6 +1,14 @@
-# Traduz 1.0.0-rc.13
+# Traduz 1.0.0-rc.14
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
+
+## Mudanças da RC14
+
+- O balão com o T em forma de seta voltou nas cores do Contracampo. O ícone e os cabeçalhos usam o mesmo desenho da RC12.
+- Em **Preferências → Idiomas**, escolha um idioma principal e dois secundários. O padrão continua português brasileiro com espanhol e inglês na bandeja.
+- A lista ganhou francês, alemão, italiano, chinês simplificado, japonês, coreano, russo, árabe, hindi e holandês. O exercício local acompanha as três escolhas.
+- O histórico distingue o idioma principal e o destino de cada pedido. A conferência de uma tradução anterior conserva o idioma principal daquela versão.
+- A detecção depende do modelo. Os avisos sobre datas, negações e unidades têm cobertura maior para português, inglês e espanhol. Revise dados importantes antes de enviar.
 
 ## Mudanças da RC13
 
