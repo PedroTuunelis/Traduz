@@ -16,18 +16,35 @@ namespace Traduz {
      throw new Exception("Botão ausente ou cortado: "+nome);
    }
    static bool SimbolosDistintos(){
-     using(var confirmado=new Bitmap(382,72))
-     using(var neutro=new Bitmap(382,72)){
-       var tema=new Visual.Theme(false);
-       using(var g=Graphics.FromImage(confirmado))Aviso.Draw(g,confirmado.Size,1,tema,4,"Traduzido","1,25 s",0);
-       using(var g=Graphics.FromImage(neutro))Aviso.Draw(g,neutro.Size,1,tema,4,"Versões","1,25 s",0);
-       for(int y=29;y<=43;y++)for(int x=23;x<=37;x++){
-         bool sucesso=confirmado.GetPixel(x,y).ToArgb()==tema.mint.ToArgb();
-         bool versoes=neutro.GetPixel(x,y).ToArgb()==tema.blue.ToArgb();
-         if(sucesso!=versoes)return true;
+     // A forma precisa comunicar o resultado mesmo sem diferenciar as cores.
+     // Conta também os pixels visíveis para que um ícone em branco não passe.
+     foreach(bool claro in new[]{true,false})foreach(float z in new[]{1f,1.25f,1.5f,2f}){
+       var tema=new Visual.Theme(claro);
+       var size=Aviso.Measure(z,"Traduzido",true,(int)(425*z));
+       using(var confirmado=new Bitmap(size.Width,size.Height))
+       using(var neutro=new Bitmap(size.Width,size.Height))
+       using(var igual=new Bitmap(size.Width,size.Height)){
+         using(var g=Graphics.FromImage(confirmado))Aviso.Draw(g,size,z,tema,4,"Traduzido","1,25 s",0);
+         using(var g=Graphics.FromImage(neutro))Aviso.Draw(g,size,z,tema,4,"Versões","1,25 s",0);
+         using(var g=Graphics.FromImage(igual))Aviso.Draw(g,size,z,tema,4,"Sem alteração","1,25 s",0);
+         int check=0,lista=0,sem=0,divergem=0,diferem=0;
+         for(int y=(int)(25*z);y<=47*z;y++)for(int x=(int)(19*z);x<=41*z;x++){
+           bool sucesso=Visivel(confirmado,x,y,tema.screen);
+           bool versoes=Visivel(neutro,x,y,tema.screen);
+           bool manteve=Visivel(igual,x,y,tema.screen);
+           if(sucesso)check++;
+           if(versoes)lista++;
+           if(manteve)sem++;
+           if(sucesso!=versoes)divergem++;
+           if(sucesso!=manteve)diferem++;
+         }
+         if(Math.Min(Math.Min(check,lista),Math.Min(sem,Math.Min(divergem,diferem)))<12*z*z)return false;
        }
-       return false;
      }
+     return true;
+   }
+   static bool Visivel(Bitmap tela,int x,int y,Color fundo){
+     return Math.Abs(tela.GetPixel(x,y).GetBrightness()-fundo.GetBrightness())>.28f;
    }
    sealed class Lista:MenuTraduz{
      public void Escape(){var msg=Message.Create(Handle,0x100,(IntPtr)27,IntPtr.Zero);ProcessCmdKey(ref msg,Keys.Escape);}

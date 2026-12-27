@@ -8,16 +8,19 @@ namespace Traduz {
   // Uma demonstração em memória. Não lê outros aplicativos, histórico ou conta.
   internal sealed class Pratica : Form {
     readonly Visual.Theme tema=Visual.Theme.Current();
-    readonly TextBox trecho=new TextBox();
+    readonly TextBox trecho;
     readonly Label titulo=new Label(),instrucao=new Label(),estado=new Label(),tipo=new Label(),passo=new Label();
     readonly Comando proximo;
     readonly Button sair;
-    readonly Label atalho=new Label();
+    readonly Label atalho;
     readonly bool ingles;
     readonly string tecla;
     readonly float escala;
-    readonly Font[] fontes;
+    readonly Font corpo,tituloFonte,legenda,frase,botao,traducao;
+    const int largura=510,altura=356,tela=165;
     int etapa;
+    int D(int n){return (int)Math.Round(n*escala);}
+    Rectangle R(int x,int y,int w,int h){return Rectangle.FromLTRB(D(x),D(y),D(x+w),D(y+h));}
     internal int Etapa{get{return etapa;}}
     internal string Texto{get{return trecho.Text;}}
     internal Pratica(string tecla,bool ingles)
@@ -26,46 +29,81 @@ namespace Traduz {
       this.ingles=ingles;this.tecla=tecla;
       Text="Traduz · Praticar atalho";StartPosition=FormStartPosition.CenterScreen;
       DoubleBuffered=true;Visual.Moldura(this,tema);
-      proximo=new Comando(tema,true);sair=new Comando(tema);
+      proximo=new Comando(tema,true);sair=new Comando(tema,false,true);
+      trecho=new Amostra(tema);
       FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=ShowIcon=false;
       AutoScaleMode=AutoScaleMode.None;
-      escala=Math.Min(zoom,Math.Min((area.Width-32)/480f,(area.Height-65)/352f));
-      ClientSize=new Size(480,352);BackColor=tema.bg;ForeColor=tema.fg;KeyPreview=true;
-      fontes=new[]{Visual.Face(15*escala,false),Visual.Face(22*escala,true),Visual.Face(13*escala,true),
-        Visual.Face(17*escala,false),Visual.Face(15*escala,true)};
-      Font=fontes[0];titulo.Font=fontes[1];titulo.ForeColor=tema.fg;
-      tipo.Font=passo.Font=fontes[2];tipo.ForeColor=tema.mint;
-      passo.ForeColor=tema.sub;passo.TextAlign=ContentAlignment.MiddleRight;
-      estado.ForeColor=instrucao.ForeColor=tema.sub;
-      Action<Control,int,int,int,int> por=(c,x,y,w,h)=>{
-        c.SetBounds(x,y,w,h);
-        if(c is Label)((Label)c).UseMnemonic=false;
-        Controls.Add(c);
-      };
-      por(titulo,64,19,300,35);por(passo,372,21,84,23);
-      por(instrucao,24,66,432,44);
-      atalho.Font=fontes[4];atalho.ForeColor=tema.mint;atalho.BackColor=tema.tint;
-      atalho.TextAlign=ContentAlignment.MiddleCenter;
-      atalho.Text=tecla??"";atalho.AccessibleName="Atalho para traduzir";
-      int teclaLargura=Math.Min(242,(int)Math.Ceiling(TextRenderer.MeasureText(atalho.Text,atalho.Font).Width/escala)+22);
-      por(atalho,24,65,teclaLargura,36);
-      por(tipo,24,118,430,24);
+      escala=Math.Min(zoom,Math.Min((area.Width-32)/(float)largura,(area.Height-65)/(float)altura));
+      ClientSize=new Size(D(largura),D(altura));BackColor=tema.bg;ForeColor=tema.fg;KeyPreview=true;
+      corpo=Visual.Face(15*escala,false);tituloFonte=Visual.Titulo(20*escala);
+      legenda=Visual.Face(14*escala,true);frase=Visual.Editorial(25*escala);
+      botao=Visual.Face(14.5f*escala,true);traducao=Visual.Editorial(22*escala);
+      Font=corpo;
+      Rotulo(titulo,R(64,12,316,39),tituloFonte,tema.ink,ContentAlignment.MiddleLeft);
+      Rotulo(passo,R(386,12,100,32),legenda,tema.muted,ContentAlignment.MiddleRight);
+      Rotulo(tipo,R(24,60,462,24),legenda,tema.muted,ContentAlignment.MiddleCenter);
+      Rotulo(instrucao,R(24,180,462,50),corpo,tema.fg,ContentAlignment.MiddleLeft);
+      Rotulo(estado,R(24,232,462,46),corpo,tema.sub,ContentAlignment.MiddleLeft);
+      atalho=new Teclado(this){Text=tecla??"",AccessibleName="Atalho para traduzir",AccessibleDescription=tecla};
+      int w=tecla==null?0:Combinacao.Largura(tecla,legenda,escala);
+      Rotulo(atalho,new Rectangle(D(24),D(181),Math.Min(D(256),w+D(2)),D(44)),legenda,tema.fg,ContentAlignment.MiddleLeft);
       trecho.Multiline=true;trecho.ReadOnly=true;trecho.BorderStyle=BorderStyle.None;
-      trecho.BackColor=tema.hover;trecho.ForeColor=SystemInformation.HighContrast?SystemColors.HighlightText:tema.fg;trecho.Font=fontes[3];
-      trecho.AccessibleName="Frase fictícia de demonstração";
-      por(trecho,40,161,400,28);por(estado,24,221,432,52);
+      trecho.TextAlign=HorizontalAlignment.Center;trecho.WordWrap=false;
+      trecho.BackColor=tema.screen;trecho.ForeColor=tema.ink;trecho.Font=frase;
+      trecho.AccessibleName="Frase fictícia de demonstração";trecho.Bounds=R(24,92,462,37);
+      Controls.Add(trecho);
       trecho.GotFocus+=(s,e)=>Invalidate();trecho.LostFocus+=(s,e)=>Invalidate();
-      proximo.Font=sair.Font=fontes[4];
-      por(sair,24,284,136,44);por(proximo,172,284,284,44);
+      proximo.Font=sair.Font=botao;
+      sair.Bounds=R(24,292,100,44);proximo.Bounds=R(274,292,212,44);
+      Controls.Add(sair);Controls.Add(proximo);
       sair.Click+=(s,e)=>{
         if(etapa==0){DialogResult=DialogResult.Cancel;Close();return;}
         etapa=etapa==3?2:0;Atualizar();
       };
       trecho.TabIndex=0;sair.TabIndex=1;proximo.TabIndex=2;
       proximo.Click+=(s,e)=>Avançar();
-      Scale(new SizeF(escala,escala));
       Shown+=(s,e)=>Atualizar();
       Atualizar();
+    }
+    void Rotulo(Label l,Rectangle r,Font f,Color cor,ContentAlignment alinhar){
+      l.Font=f;l.UseMnemonic=false;l.ForeColor=cor;l.TextAlign=alinhar;l.Bounds=r;
+      if(r.Y<D(tela))l.BackColor=Color.Transparent;
+      Controls.Add(l);
+    }
+    // O rótulo conserva a combinação inteira para leitores de tela.
+    sealed class Teclado:Label{
+      readonly Pratica pai;
+      internal Teclado(Pratica p){pai=p;DoubleBuffered=true;}
+      protected override void OnPaint(PaintEventArgs e){
+        Combinacao.Desenhar(e.Graphics,ClientRectangle,pai.tema,Font,Text,pai.escala,false);
+      }
+    }
+    // A seleção de exemplo usa a luz da tela de leitura. Seleções parciais,
+    // edição pelo teclado e alto contraste continuam com a pintura do Windows.
+    sealed class Amostra:TextBox{
+      readonly Visual.Theme t;
+      internal Amostra(Visual.Theme tema){t=tema;}
+      [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+      static extern uint GetObjectType(IntPtr handle);
+      protected override void WndProc(ref Message m){
+        base.WndProc(ref m);
+        if(t==null||!IsHandleCreated||SystemInformation.HighContrast)return;
+        if(m.Msg==0xb1||m.Msg==0x202||m.Msg==0x101||m.Msg==0x7||m.Msg==0x8){Invalidate();return;}
+        if(m.Msg!=0xf&&m.Msg!=0x317&&m.Msg!=0x318)return;
+        if(!Focused||TextLength==0||SelectionLength!=TextLength)return;
+        bool imprimir=m.Msg!=0xf;
+        if(imprimir&&GetObjectType(m.WParam)!=10&&GetObjectType(m.WParam)!=3)return;
+        using(var g=imprimir?Graphics.FromHdc(m.WParam):CreateGraphics()){
+          var inicio=GetPositionFromCharIndex(0);
+          var flags=Visual.Flags|TextFormatFlags.SingleLine;
+          var tamanho=TextRenderer.MeasureText(g,Text,Font,Size.Empty,flags);
+          var r=new Rectangle(inicio,tamanho);
+          using(var b=new SolidBrush(t.screen))g.FillRectangle(b,ClientRectangle);
+          using(var b=new SolidBrush(Visual.Mix(t.highlight,t.signal,.26f)))
+            g.FillRectangle(b,Rectangle.Inflate(r,3,0));
+          TextRenderer.DrawText(g,Text,Font,r,t.ink,flags);
+        }
+      }
     }
     protected override bool ProcessDialogKey(Keys keyData){
       if(keyData==Keys.Escape){DialogResult=DialogResult.Cancel;Close();return true;}
@@ -73,45 +111,43 @@ namespace Traduz {
     }
     protected override void OnPaint(PaintEventArgs e){
       base.OnPaint(e);
-      e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-      Visual.Mark(e.Graphics,24*escala,20*escala,30*escala);
-      using(var feito=new SolidBrush(tema.mint))
-      using(var restante=new SolidBrush(tema.edge)){
-        for(int i=0;i<2;i++)
-          using(var parte=Visual.Round((390+35*i)*escala,45*escala,31*escala,4*escala,2*escala))
-            e.Graphics.FillPath(i==0||etapa>=2?feito:restante,parte);
+      var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+      Visual.Cena(g,R(0,0,largura,tela),tema,escala);
+      Visual.Selo(g,D(22),D(16),D(31));
+      using(var feito=new SolidBrush(tema.signal))
+      using(var restante=new SolidBrush(tema.line)){
+        for(int i=0;i<2;i++)g.FillRectangle(i==0||etapa>=2?feito:restante,R(422+34*i,45,30,3));
       }
-      using(var p=Visual.Round(24*escala,144*escala,432*escala,60*escala,10*escala))
-      using(var fundo=new SolidBrush(tema.hover))
-      using(var borda=new Pen(trecho.Focused?tema.focus:tema.edge,escala)){
-        e.Graphics.FillPath(fundo,p);e.Graphics.DrawPath(borda,p);
-      }
+      using(var linha=new Pen(tema.edge,escala))g.DrawLine(linha,D(24),D(279),D(486),D(279));
+      if(trecho.Focused&&trecho.SelectionLength==0)
+        Visual.Foco(g,R(18,84,474,52),tema.signal,escala);
     }
     protected override void Dispose(bool disposing){
       base.Dispose(disposing);
-      if(disposing&&fontes!=null)foreach(var f in fontes)f.Dispose();
+      if(disposing)foreach(var f in new[]{corpo,tituloFonte,legenda,frase,botao,traducao})if(f!=null)f.Dispose();
     }
     void Atualizar(){
       bool recebida=etapa>=2,traduzido=etapa%2==1;
       titulo.Text=recebida?"Leia uma mensagem":"Traduza um rascunho";
       passo.Text=recebida?"2 de 2":"1 de 2";
-      tipo.Text=recebida?"Mensagem em espanhol":traduzido?(ingles?"Inglês":"Espanhol"):"Rascunho em português";
+      tipo.Text=recebida?"Mensagem em espanhol":traduzido?(ingles?"Rascunho em inglês":"Rascunho em espanhol"):"Rascunho em português";
       string entrada=recebida?"¿Puedes revisar la propuesta hoy?":"Podemos conversar amanhã?";
       string saida=recebida?"Você pode revisar a proposta hoje?":
         ingles?"Can we talk tomorrow?":"¿Podemos hablar mañana?";
       trecho.Text=traduzido&&!recebida?saida:entrada;
       bool ensaiar=!traduzido&&tecla!=null;
       atalho.Visible=ensaiar;
-      if(ensaiar)using(var r=Visual.Round(0,0,atalho.Width,atalho.Height,8*escala))atalho.Region=new Region(r);
       proximo.Principal=!ensaiar;
-      int inicio=ensaiar?atalho.Right+(int)(12*escala):titulo.Left-(int)Math.Round(40*escala);
-      instrucao.SetBounds(inicio,(int)Math.Round(61*escala),trecho.Right+(int)Math.Round(16*escala)-inicio,(int)Math.Round(48*escala));
-      instrucao.TextAlign=ContentAlignment.MiddleLeft;
-      instrucao.Text=traduzido?(recebida?"A tradução aparece abaixo. A mensagem recebida fica intacta.":"A tradução substituiu a seleção. Você decide quando enviar."):
-        tecla==null?"O atalho está pausado ou ocupado. Use o botão para praticar.":"Use a tecla indicada para traduzir.";
-      estado.Text=traduzido&&recebida?saida:traduzido?"Agora teste uma mensagem que alguém enviou.":"Prática local, sem usar sua cota do ChatGPT.";
-      estado.ForeColor=traduzido&&recebida?tema.mint:tema.sub;
-      estado.Font=traduzido&&recebida?fontes[3]:fontes[0];
+      int inicio=ensaiar?atalho.Right+D(14):D(24);
+      instrucao.Bounds=etapa==3?R(24,228,462,45):new Rectangle(inicio,D(178),D(486)-inicio,D(50));
+      instrucao.TextAlign=etapa==3?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;
+      instrucao.Text=traduzido?(recebida?"A mensagem original fica intacta. Você lê a tradução à parte.":"A tradução substituiu a seleção. Você decide quando enviar."):
+        tecla==null?"O atalho está pausado ou ocupado. Use o botão para praticar.":"Pressione o atalho para traduzir a seleção.";
+      estado.Text=etapa==3?saida:traduzido?"Agora experimente ler uma mensagem recebida.":"Este exercício é local e não usa sua cota do ChatGPT.";
+      estado.ForeColor=etapa==3?tema.fg:tema.sub;
+      estado.Font=etapa==3?traducao:corpo;
+      estado.TextAlign=etapa==3?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;
+      estado.Bounds=etapa==3?R(24,178,462,46):R(24,229,462,44);
       Invalidate();
       proximo.Text=etapa==3?"Concluir":etapa==1?"Testar mensagem":"Simular tradução";
       sair.Text=etapa==0?"Fechar":"Voltar";

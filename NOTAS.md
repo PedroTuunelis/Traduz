@@ -1,6 +1,14 @@
-# Traduz 1.0.0-rc.12
+# Traduz 1.0.0-rc.13
 
 Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
+
+## Mudanças da RC13
+
+- A identidade Contracampo destaca a tradução em marfim sobre ameixa. Frases curtas ficam centralizadas. Trechos longos se alinham à esquerda. A área de comandos acompanha o tema do Windows.
+- Em **Ajustes**, o traço coral identifica o tom em uso. As mudanças aparecem sobre um fundo discreto e a versão de referência fica junto do trecho traduzido.
+- No menu, use as setas para cima e para baixo para navegar e as laterais para escolher o idioma. Atalhos compridos têm espaço próprio quando a largura disponível diminui.
+- A prática, a conta, os avisos e as preferências usam os mesmos elementos de leitura e de ação. Os avisos distinguem confirmação, progresso, cancelamento e falha. A animação respeita as preferências do Windows.
+- O Traduz mantém o atalho único, as escolhas salvas e as regras de confirmação do campo da RC12.
 
 ## Mudanças da RC12
 

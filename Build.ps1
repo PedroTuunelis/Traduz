@@ -70,7 +70,7 @@ try {
     & "$bin\RecursosTest.exe"
     if ($LASTEXITCODE) {throw 'Falha nos testes de recursos.'}
   }
-  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
+  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs MenuVisual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
   if ($LASTEXITCODE) {throw 'Falha ao compilar o aplicativo.'}
   $alvo=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$bin\Traduz.exe")).CustomAttributes |
     Where-Object { $_.AttributeType.FullName -eq 'System.Runtime.Versioning.TargetFrameworkAttribute' }

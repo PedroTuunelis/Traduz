@@ -153,10 +153,10 @@ namespace Traduz {
     }
     static void Atalho(Graphics g,int x,int y,string teclas,string legenda){
       foreach(string tecla in teclas.Split('+')){
-        int w=tecla.Trim().Length==1?54:78;
+        int w=tecla.Trim().Length==1?54:102;
         using(var p=Visual.Round(x,y,w,54,10))
         using(var fundo=new SolidBrush(Color.FromArgb(17,255,255,255)))
-        using(var linha=new Pen(Color.FromArgb(95,196,222,243),2))
+        using(var linha=new Pen(Color.FromArgb(132,252,218,194),2))
         using(var f=Visual.Face(26,true)){
           g.FillPath(fundo,p);g.DrawPath(linha,p);
           Visual.Label(g,tecla.Trim(),f,Color.White,new Rectangle(x,y,w,54),
@@ -164,36 +164,34 @@ namespace Traduz {
         }
         x+=w+9;
       }
-      Escrever(g,legenda,x+9,y+6,29,Visual.Ink(0xDBE9F5),false);
+      Escrever(g,legenda,x+9,y+6,29,Visual.Ink(0xF7E9D9),false);
     }
     static void Cartaz(Bitmap painel,string original,string pasta){
-      using(var b=new Bitmap(1784,868,PixelFormat.Format24bppRgb))
+      using(var b=new Bitmap(painel.Width+820,Math.Max(926,painel.Height+140),PixelFormat.Format24bppRgb))
       using(var g=Graphics.FromImage(b)){
         g.SmoothingMode=SmoothingMode.AntiAlias;
         using(var fundo=new LinearGradientBrush(new Point(0,b.Height),new Point(b.Width,0),
-          Visual.Ink(0x10192B),Visual.Ink(0x164E5C)))g.FillRectangle(fundo,0,0,b.Width,b.Height);
-        for(int i=0;i<23;i++)
-          using(var linha=new Pen(Color.FromArgb(30,109,230,210),1.5f))
-            g.DrawBezier(linha,440+i*20,960,1090+i*13,577,1510-i*18,655,1840,-205+i*38);
-
-        Visual.Mark(g,90,120,102);
-        Escrever(g,"Traduz",210,108,78,Color.White,true);
-        Escrever(g,"Português  →  Espanhol",96,306,32,Visual.Ink(0x7BECCD),true);
-        int y=382;
+          Visual.Ink(0x190F14),Visual.Ink(0x51262B)))g.FillRectangle(fundo,0,0,b.Width,b.Height);
+        int deslocamento=(b.Height-926)/2;
+        Visual.Selo(g,82,106+deslocamento,104);
+        using(var marca=Visual.Editorial(81))
+          TextRenderer.DrawText(g,"Traduz",marca,new Point(207,105+deslocamento),Visual.Ink(0xFFF3E0),Visual.Flags|TextFormatFlags.SingleLine);
+        Escrever(g,"Português  →  Espanhol",96,318+deslocamento,32,Visual.Ink(0xFF9B83),true);
+        int y=390+deslocamento;
         foreach(var trecho in original.Split('\n')){
-          using(var realce=new SolidBrush(Visual.Ink(0x1A5364)))
-          using(var fonte=Visual.Face(46,true)){
+          using(var realce=new SolidBrush(Visual.Ink(0x643833)))
+          using(var fonte=Visual.Editorial(48)){
             int largura=TextRenderer.MeasureText(g,trecho,fonte,Size.Empty,Visual.Flags|TextFormatFlags.SingleLine).Width;
             g.FillRectangle(realce,87,y,largura+22,69);
-            TextRenderer.DrawText(g,trecho,fonte,new Point(97,y),Color.White,Visual.Flags|TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g,trecho,fonte,new Point(97,y+4),Visual.Ink(0xFFF3E0),Visual.Flags|TextFormatFlags.SingleLine);
           }
           y+=68;
         }
-        Atalho(g,96,660,Tecla.Padrao.ToString(),"Traduzir");
-        int x=752,topo=(b.Height-painel.Height)/2;
+        Atalho(g,96,697+deslocamento,Tecla.Padrao.ToString(),"Traduzir");
+        int x=744,topo=(b.Height-painel.Height)/2;
         for(int i=42;i>0;i--){
           using(var p=Visual.Round(x-i,topo+12-i,painel.Width+i*2,painel.Height+i*2,28+i))
-          using(var sombra=new SolidBrush(Color.FromArgb(2,0,9,26)))g.FillPath(sombra,p);
+          using(var sombra=new SolidBrush(Color.FromArgb(2,12,4,10)))g.FillPath(sombra,p);
         }
         using(var recorte=Visual.Round(x,topo,painel.Width,painel.Height,28)){
           g.SetClip(recorte);

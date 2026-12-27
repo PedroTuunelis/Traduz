@@ -72,7 +72,7 @@ namespace Traduz {
             using(var imagem=new Bitmap(2*w+3*margem,h+2*margem,PixelFormat.Format24bppRgb)){
               using(var g=Graphics.FromImage(imagem))
               using(var fundo=new LinearGradientBrush(new Point(0,imagem.Height),new Point(imagem.Width,0),
-                Visual.Ink(0x10192B),Visual.Ink(0x164E5C)))g.FillRectangle(fundo,0,0,imagem.Width,imagem.Height);
+                Visual.Ink(0x190F14),Visual.Ink(0x51262B)))g.FillRectangle(fundo,0,0,imagem.Width,imagem.Height);
               Imprimir(tela,imagem,margem,margem);
               trecho.Select(1,2);Botao(tela,"Simular tradução").PerformClick();
               Exigir(tela.Etapa==0&&trecho.SelectedText==tela.Texto&&Informa(tela,"inteira"),

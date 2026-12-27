@@ -4,11 +4,11 @@
 
 Tradutor para Windows que distingue o rascunho que você está escrevendo da mensagem que recebeu. Feito por **Tuunelis** em C# e WinForms.
 
-[Guia rápido](GUIA.md) · [Privacidade](PRIVACIDADE.md) · [Como contribuir](CONTRIBUTING.md) · [Versão e testes](NOTAS.md) · [MIT](LICENSE.txt)
+[Guia rápido](GUIA.md) · [Privacidade](PRIVACIDADE.md) · [Como contribuir](CONTRIBUTING.md) · [Design](DESIGN.md) · [Versão e testes](NOTAS.md) · [MIT](LICENSE.txt)
 
 ![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
-> **Windows x64 · 1.0.0-rc.12**
+> **Windows x64 · 1.0.0-rc.13**
 > Candidata em avaliação. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. O aplicativo é gratuito. Os pedidos elegíveis podem consumir franquia ou créditos da conta.
 
 ## Um atalho, dois usos
