@@ -386,7 +386,8 @@ namespace Traduz {
       var clock=operacao=Stopwatch.StartNew();etapa=null;
       var token=cancel.Token;
       bool restart=false;
-      long captura=0,envio=0,fim=0;
+      long captura=0,envio=0;
+      long? fim=null; // Uma resposta em memória pode chegar no primeiro milissegundo.
       try{
         var draft=repetir??new Selecao();selection=draft;guard.Start();
         var regra=extras.Procurar(draft.Processo);
@@ -463,7 +464,8 @@ namespace Traduz {
         lendo=draft.SomenteLeitura;
         hint.Leitura=lendo;
         if(!local)limiteUso=false;
-        long finished=fim=clock.ElapsedMilliseconds;
+        long finished=clock.ElapsedMilliseconds;
+        fim=finished;
         if(!draft.SameTarget())throw new TraduzError("Cancelado. Texto preservado.");
         hint.IdiomaResultado=idioma;
         var resultado=local?anterior.Lista.Reutilizar():
@@ -524,7 +526,7 @@ namespace Traduz {
         Report(clock.ElapsedMilliseconds,draft.ResultadoFinal);
         OferecerVolta(draft,resultado);
       }catch(Exception ex){
-        fim=0;
+        fim=null;
         if(!quit&&!token.IsCancellationRequested){
           medidas.Falhas++;
           if(engine.ContaMudou)Esquecer();
@@ -543,7 +545,7 @@ namespace Traduz {
       }
       finally{
         if(token.IsCancellationRequested)medidas.Canceladas++;
-        else if(fim>0)medidas.Medir(captura,envio,fim,clock.ElapsedMilliseconds,local,engine.CatalogoMs,engine.FirstTextMs);
+        else if(fim.HasValue)medidas.Medir(captura,envio,fim.Value,clock.ElapsedMilliseconds,local,engine.CatalogoMs,engine.FirstTextMs);
         Selecao.TeclaAtiva=hot.Atual.Virtual;
         if(!quit)painel.LimparProgresso();
         usandoSegundo=false;busy=false;selection=null;etapa=null;operacao=null;

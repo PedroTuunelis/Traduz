@@ -73,8 +73,15 @@ namespace Traduz {
        aviso.OferecerDesfazer(()=>desfeitos++);
        var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
        typeof(Aviso).GetField("duracao",flags).SetValue(aviso,0);
-       Apertar(aviso,acao,acao);Pump();
-       OK(desfeitos==0&&!aviso.Visible&&aviso.BotaoDesfazer.IsEmpty,"ação vencida bloqueada antes do próximo pulso");
+       Apertar(aviso,acao,acao);
+       OK(desfeitos==0,"ação vencida bloqueada antes do próximo pulso");
+       // A fila do Windows pode demorar a entregar o primeiro WM_TIMER no CI.
+       var espera=Stopwatch.StartNew();
+       while(aviso.Visible&&espera.ElapsedMilliseconds<2000){
+         Application.DoEvents();
+         if(aviso.Visible)Thread.Sleep(4);
+       }
+       OK(desfeitos==0&&!aviso.Visible&&aviso.BotaoDesfazer.IsEmpty,"aviso vencido some sem desfazer");
        aviso.Set(4,"Traduzido","3 s");aviso.OferecerDesfazer(()=>desfeitos++);
        acao=aviso.BotaoDesfazer;
        Apertar(aviso,acao,acao);Apertar(aviso,acao,acao);
