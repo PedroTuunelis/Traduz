@@ -3,6 +3,76 @@ using System.Threading.Tasks;
 
 namespace Traduz {
   internal sealed partial class Selecao {
+    static async Task DesfazerEmUmClique(){
+      foreach(string caso in new[]{"restaurar","duplo clique","ID","HWND","foco","título","outra ocorrência","cursor",
+          "seleção","contexto","tradução","outra leitura","sem UIA","senha","somente leitura","limite","cancelado",
+          "Esc","modificador","web","RichEdit","sem gancho","posição inicial","título truncado","evento extra","digitou e apagou",
+          "foco voltou","cursor voltou","destruiu","cancelou na leitura","mudou na leitura","seleção recusada",
+          "digitou ao selecionar","foco ao selecionar","cancelou ao selecionar","limite ao selecionar","conteúdo ao selecionar","troca recusada"}){
+        PrepararCampo("Olá 👋");
+        f.Inicio=3;f.Valor="Hi Olá 👋!";f.Controle=active;
+        Campo.Edicao.Preparar(f);
+        if(caso=="web")classe="Chrome_RenderWidgetHostHWND";
+        if(caso=="RichEdit")classe="RichEdit50W";
+        if(caso=="sem gancho")Campo.Edicao.negarGancho=true;
+        if(caso=="posição inicial")Campo.Edicao.de=0;
+        if(caso=="título truncado")titulo=new string('x',1023);
+        if(caso=="evento extra")duranteEntrada=()=>Campo.Edicao.Evento();
+        var s=new Selecao();await s.CapturarAutomatico();await s.ValidarParaEnvio();await s.Exchange("Hi");
+        var r=s.Comprovante("Hi");
+        bool semAcao=caso=="web"||caso=="RichEdit"||caso=="sem gancho"||caso=="posição inicial"||
+          caso=="título truncado"||caso=="evento extra";
+        if(r==null||s.Processo!=315||r.PodeDesfazer==semAcao||f.Valor!="Hi Hi!")throw new Exception("recibo · "+caso);
+        using(var c=new System.Threading.CancellationTokenSource()){
+          try{
+            if(caso=="ID")f.Id="B";
+            if(caso=="HWND")f.Controle=new IntPtr(78);
+            if(caso=="foco")hasFocus=false;
+            if(caso=="título")titulo="outra conversa";
+            if(caso=="outra ocorrência")Campo.Edicao.de=Campo.Edicao.ate=2;
+            if(caso=="cursor")Campo.Edicao.de=Campo.Edicao.ate=4;
+            if(caso=="seleção")Campo.Edicao.de=3;
+            if(caso=="contexto")f.Valor="Hi Hi?";
+            if(caso=="tradução")f.Valor="Hi Ho!";
+            if(caso=="outra leitura")Campo.SimularDepois=()=>{var atual=Foto();atual.ValorAlternativo="Hi Ho!";return atual;};
+            if(caso=="sem UIA")Campo.SimularDepois=()=>null;
+            if(caso=="senha")estilo|=0x20;
+            if(caso=="somente leitura")estilo|=0x800;
+            if(caso=="limite")Campo.LimiteSimulado=7;
+            if(caso=="cancelado")c.Cancel();
+            if(caso=="Esc")esc=true;
+            if(caso=="modificador")segurando=true;
+            if(caso=="digitou e apagou"){Campo.Edicao.Evento();Campo.Edicao.Evento();}
+            if(caso=="foco voltou")Campo.Edicao.Evento(0x8005);
+            if(caso=="cursor voltou")Campo.Edicao.Evento(0x800B,-8);
+            if(caso=="destruiu")Campo.Edicao.Evento(0x8001,0);
+            if(caso=="cancelou na leitura")Campo.SimularDepois=()=>{c.Cancel();return Foto();};
+            if(caso=="mudou na leitura")Campo.SimularDepois=()=>{var antes=Foto();f.Valor="Hi Hi!?";return antes;};
+            if(caso=="seleção recusada")Campo.Edicao.negarSelecao=true;
+            if(caso=="digitou ao selecionar")Campo.Edicao.aoSelecionar=()=>Campo.Edicao.ultima++;
+            if(caso=="foco ao selecionar")Campo.Edicao.aoSelecionar=()=>hasFocus=false;
+            if(caso=="cancelou ao selecionar")Campo.Edicao.aoSelecionar=c.Cancel;
+            if(caso=="limite ao selecionar")Campo.Edicao.aoSelecionar=()=>Campo.LimiteSimulado=6;
+            if(caso=="conteúdo ao selecionar")Campo.Edicao.aoSelecionar=()=>f.Valor="Hi Hi!?";
+            if(caso=="troca recusada")Campo.Edicao.negarTroca=true;
+            string intacto=f.Valor;
+            bool aceita=caso=="restaurar"||caso=="duplo clique";
+            Task<bool> simultaneo=null;
+            if(caso=="duplo clique")Campo.SimularDepois=()=>{simultaneo=r.Desfazer(c.Token);return Foto();};
+            var primeiro=r.Desfazer(c.Token);
+            bool repetiu=await s.Comprovante("Hi").Desfazer(c.Token);
+            bool ok=await primeiro;
+            if(caso=="duplo clique"&&(simultaneo==null||await simultaneo))throw new Exception("clique simultâneo");
+            if((caso=="cancelou ao selecionar"||caso=="troca recusada")&&(Campo.Edicao.de!=5||Campo.Edicao.ate!=5))
+              throw new Exception("cursor após recusa");
+            if(caso=="conteúdo ao selecionar"||caso=="mudou na leitura")intacto="Hi Hi!?";
+            Exigir(ok==aceita&&!r.PodeDesfazer&&!repetiu&&pasteCount==1&&r.Original=="Olá 👋"&&
+              Campo.Edicao.substituicoes==(aceita||caso=="troca recusada"?1:0)&&f.Valor==(aceita?"Hi Olá 👋!":intacto),
+              "desfazer com um clique · "+caso);
+          }finally{Campo.LimiteSimulado=Int32.MaxValue;segurando=false;}
+        }
+      }
+    }
     static async Task Captura(){
       PrepararCampo("Oi, tudo bem? Como foi seu final de semana?");
       f.Id="1/leitura/doc/mensagem";

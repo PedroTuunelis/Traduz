@@ -5,6 +5,22 @@ function Get-Soma([byte[]]$Dados) {
     finally { $sha.Dispose() }
 }
 
+# Somente para a opcao explicita sem assinatura no PowerShell 7.
+# Nunca tratar uma assinatura invalida como ausencia de assinatura.
+function Assert-SemAssinatura([string]$Caminho) {
+    $entrada = [IO.File]::OpenRead($Caminho)
+    try {
+        $pe = [Reflection.PortableExecutable.PEReader]::new($entrada)
+        try {
+            $tabela = $pe.PEHeaders.PEHeader.CertificateTableDirectory
+            if (!$pe.HasMetadata -or $pe.PEHeaders.CoffHeader.Machine -ne 'Amd64' -or
+                $tabela.Size -or $tabela.RelativeVirtualAddress) {
+                throw 'Exigido Traduz .NET x64 sem assinatura incorporada. Use o fluxo assinado para arquivos com certificado.'
+            }
+        } finally { $pe.Dispose() }
+    } finally { $entrada.Dispose() }
+}
+
 # Get-AuthenticodeSignature nao permite exigir cache local. Consulte o
 # assinante e o carimbo da mesma cadeia que o Windows acabou de validar.
 function Assert-Editor([string]$Caminho) {

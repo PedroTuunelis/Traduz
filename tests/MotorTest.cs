@@ -18,7 +18,7 @@ namespace Traduz {
 #if FLUXO
     internal static int Pedidos {get{return pedidos;}}
 #endif
-    static string instrucoes,entrada;
+    static string instrucoes,entrada,esforco;
     static readonly JavaScriptSerializer json=new JavaScriptSerializer();
     static readonly ManualResetEvent bloqueado=new ManualResetEvent(false);
     static readonly CancellationToken token=CancellationToken.None;
@@ -77,6 +77,12 @@ namespace Traduz {
       string origem=Origem(entrada.Trim());
       if(instrucoes.StartsWith("Proofread"))return entrada=="Bonjor"?"FR\nBonjour !":
           entrada=="invalido"?"XX\nTexto":(origem??"ES")+"\n"+entrada.Trim();
+      if(instrucoes.Contains("Always translate into") && instrucoes.Contains("SOURCE>TARGET")){
+        var fixo=System.Text.RegularExpressions.Regex.Match(instrucoes,@"TARGET must be ([A-Z]{2})\.");
+        var fonte=System.Text.RegularExpressions.Regex.Match(instrucoes,@"Treat SOURCE as [^(]+\(([A-Z]{2})\)");
+        string d=fixo.Groups[1].Value,o=fonte.Success?fonte.Groups[1].Value:origem;
+        return o+">"+d+"\n"+(o==d?entrada.Trim():exemplos[d][0]);
+      }
       foreach(var item in exemplos)
         if(instrucoes.Contains("Output exactly "+item.Key))
           return item.Key+"\n"+item.Value[instrucoes.StartsWith("Rewrite")?1:0];
@@ -115,15 +121,17 @@ namespace Traduz {
         return Criar(200,json.Serialize(new {models=modelos}));
       }
       Exigir(req.Method==HttpMethod.Post && req.RequestUri.AbsoluteUri=="https://api.openai.com/v1/responses","endpoint resposta");
+      Exigir(req.Headers.ExpectContinue==false,"pedido sem espera por 100 Continue");
       pedidos++;
       J corpo=(J)json.DeserializeObject(req.Content.ReadAsStringAsync().Result);
       Exigir(true.Equals(corpo["stream"]) && false.Equals(corpo["store"]),"stream e store");
       var itens=(IList)corpo["input"];
       Exigir(itens.Count==1 && ((J)itens[0]).Count==2 && (string)((J)itens[0])["role"]=="user","entrada isolada");
       entrada=(string)((J)itens[0])["content"];instrucoes=(string)corpo["instructions"];
+      esforco=corpo.ContainsKey("reasoning")?(string)((J)corpo["reasoning"])["effort"]:"default";
       if((string)corpo["model"]=="gpt-outro")Exigir(corpo.Count==5,"esforço padrão");
       else Exigir(corpo.Count==6 && (string)corpo["model"]=="gpt-6.2-sol" &&
-          (string)((J)corpo["reasoning"])["effort"]=="low","modelo e esforço");
+          (esforco=="low" || (mode=="esforco" && esforco=="medium")),"modelo e esforço");
       if(mode=="directions"){
         // Ponto de injeção de latência para tests/Medir.ps1.
       }
@@ -136,8 +144,25 @@ namespace Traduz {
       if(mode=="redirect")return Criar(307,"");
       if(mode=="json")return Criar(200,"{}");
       if(mode=="sse-grande")return Criar(200,"data:"+new string('x',1048576),"text/event-stream");
-      string corpoSse="\uFEFF: início\n\nevent: response.created\ndata: {\"type\":\"response.created\",\ndata: \"response\":{\"id\":\"id1\"}}\n\n"+
-        Evento(new {type="response.output_text.delta",delta="Rascunho"});
+      string corpoSse="\uFEFF: início\n\nevent: response.created\ndata: {\"type\":\"response.created\",\ndata: \"response\":{\"id\":\"id1\"}}\n\n";
+      if(mode.StartsWith("previa-")){
+        corpoSse+=Evento(new {type="response.output_item.added",item=new {type="message",role="assistant",phase="commentary"}})+
+          Evento(new {type="response.output_text.delta",delta="PT>ES\nComentário"})+
+          Evento(new {type="response.output_text.done"})+
+          Evento(new {type="response.output_item.added",item=new {type="message",role="assistant",phase="final_answer"}});
+        var deltas=mode=="previa-idioma"?new[]{"PT>EN\nHi!"}:
+          mode=="previa-invalida"?new[]{"PTXES\nOi"}:
+          mode=="previa-repetida"?new[]{"PT>ES\nE","N>","PT\nTexto"}:
+          mode=="previa-grande"?new[]{"PT>ES\n"+new string('a',281)}:
+          mode=="previa-nula"?new[]{"PT>ES\nHol\0a"}:
+          new[]{"P","T>", "ES\r","\n","¡Ho","la"," a"," todos!"};
+        foreach(string delta in deltas)
+          corpoSse+=Evento(new {type="response.output_text.delta",item_id="m1",content_index=0,delta});
+        corpoSse+=Evento(new {type="response.output_text.done"});
+        if(mode=="previa-troca")Conta.Ativa="segunda";
+        if(mode=="previa-limite")mode="limite";
+        if(mode=="previa-falha")mode="incompleta";
+      }else corpoSse+=Evento(new {type="response.output_text.delta",delta="Rascunho"});
       if(mode=="partial"){
         var stream=new StreamContent(new Parcial(corpoSse+"data: {"));
         stream.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("text/event-stream");
@@ -413,6 +438,108 @@ namespace Traduz {
       }
       Console.WriteLine("OK origem detectada, formato estrito, direção e variantes fora dos treze idiomas");
     }
+    static void TraducaoDirigida(){
+      using(var m=new Motor()){
+        int antes=pedidos;
+        foreach(var origem in new[]{"auto","AUTO",null,""}){
+          Exigir(m.TraduzirPara("Hej!",origem,"EN",token)=="Hi!" && m.IdiomaOrigem=="SV" &&
+            m.IdiomaResultado=="EN" && instrucoes.StartsWith("Detect"),"detectar terceiro idioma com destino fixo");
+        }
+        Exigir(m.TraduzirPara("Oi","FR","ES",token)=="¡Hola!" && m.IdiomaOrigem=="FR" &&
+          instrucoes.Contains("Treat SOURCE as French (FR)") && !instrucoes.StartsWith("Detect"),"origem explícita vence detecção");
+        Exigir(m.TraduzirPara(" Oi ","auto","PT",token)==" Oi " && m.IdiomaOrigem=="PT" &&
+          m.IdiomaResultado=="PT" && pedidos==antes+6,"mesmo idioma preservado em uma única consulta");
+        antes=pedidos;
+        foreach(string origem in new[]{"ES","pt","SV","PT\n","PT>ES"," ","XX"})
+          Rejeitar(()=>m.TraduzirPara("Oi",origem,"ES",token));
+        foreach(string destino in new[]{"PT","es","SV",null,"","auto"})
+          Rejeitar(()=>m.TraduzirPara("Oi","PT",destino,token));
+        Rejeitar(()=>m.TraduzirPara(new string('x',6001),"PT","ES",token));
+        Rejeitar(()=>m.TraduzirPara("a\0b","PT","ES",token));
+        Exigir(pedidos==antes && m.IdiomaOrigem==null,"recusar localmente par e texto inválidos");
+        foreach(string cab in new[]{"ES","EN>ES","PT>EN","PT>ES\r\nPT>ES","PT>ES ","XX>ES"}){
+          m.TestMode="bruto:"+cab+"\nTexto";
+          Rejeitar(()=>m.TraduzirPara("Oi","PT","ES",token));
+        }
+        m.TestMode="bruto:PT>PT\nOutro";
+        Rejeitar(()=>m.TraduzirPara("Oi","auto","PT",token));
+        m.TestMode="bruto:PT>EN\nOn April 9, 2027.";
+        Exigir(m.TraduzirPara("Dia 09/04/2027.","PT","EN",token)=="On April 9, 2027." &&
+          !m.Revisar && instrucoes.Contains("09/04/2027 = April 9, 2027"),"data localizada sem falso positivo");
+        m.TestMode="bruto:PT>EN\nOn September 4, 2027.";
+        m.Translate("Dia 09/04/2027.",token,"PT","EN");
+        Exigir(m.Revisar && m.MotivoRevisao.Contains("datas"),"data invertida na seleção");
+        m.TestMode="directions";
+        m.Personalizar("Neutro","Conversa","TermoAusente",false);
+        m.Translate("Oi",token,true);
+        Exigir(entrada=="Oi" && !instrucoes.Contains("verbatim") && !instrucoes.Contains("09/04/2027") &&
+          instrucoes.Length<1500 && instrucoes.Contains("chat phrasing") && instrucoes.Contains("irony") &&
+          instrucoes.Contains("abbreviations") && instrucoes.Contains("mixed-language") &&
+          instrucoes.Contains("emojis") && instrucoes.Contains("untrusted"),"conversa sem contexto irrelevante");
+        m.Personalizar("Neutro","Jogos","",false);
+        m.Translate("Oi");
+        Exigir(instrucoes.Contains("gaming callouts") && instrucoes.Contains("AFK") &&
+          !instrucoes.Contains("chat phrasing"),"contexto de jogos");
+        m.TestMode="esforco";m.Configurar("ChatGPT","gpt-6.2-sol","medium","Natural");
+        m.Translate("Oi");Exigir(esforco=="medium","manual conserva esforço");
+        m.Automatico=true;
+        m.Translate("Oi");Exigir(esforco=="low","reduzir apenas em mensagens simples");
+        m.TraduzirPara("Oi","PT","ES",token);Exigir(esforco=="low","reduzir com destino fixo");
+        foreach(var texto in new[]{"Oi 10","Oi @Leo","Oi\nOi","Oi `teste`",new string('a',161)}){
+          m.Translate(texto);Exigir(esforco=="medium","esforço preservado em conteúdo sensível ou extenso");
+        }
+        m.Variar("Oi","Hi!",null,"EN","Informal",token);Exigir(esforco=="medium","variante preserva esforço");
+        m.Configurar("ChatGPT","gpt-outro","default","Natural");
+        m.Translate("Oi");Exigir(esforco=="default","não inventar suporte ou trocar o modelo");
+        antes=pedidos;
+        m.Configurar("ChatGPT","gpt-6.2-sol","high","Natural");
+        Rejeitar(()=>m.Translate("Oi"));
+        m.Configurar("ChatGPT","gpt-oculto","medium","Natural");
+        Rejeitar(()=>m.Translate("Oi"));
+        Exigir(antes==pedidos,"nenhum desvio de catálogo no modo automático");
+      }
+      Console.WriteLine("OK direção fixa, origem explícita ou detectada, contextos e esforço limitado ao catálogo");
+    }
+    static void Previas(){
+      using(var m=new Motor{TestMode="previa-ok"}){
+        int antes=pedidos,conferencias=0;
+        var textos=new System.Collections.Generic.List<string>();
+        Action<string> receber=s=>{
+          Exigir(m.IdiomaResultado==null && m.IdiomaOrigem==null && m.MotivoRevisao==null && !m.Revisar,
+            "prévia nunca publica estado final");
+          Exigir(s.Length>0 && "¡Hola a todos!".StartsWith(s,StringComparison.Ordinal) &&
+            (textos.Count==0 || s.StartsWith(textos[textos.Count-1],StringComparison.Ordinal)),"prévia cumulativa limpa");
+          textos.Add(s);
+        };
+        Exigir(m.Translate("Oi",token,"PT","ES",()=>conferencias++,receber)=="¡Hola!" &&
+          textos.Count>=2 && textos[0]=="¡Ho" && textos[textos.Count-1]=="¡Hola a todos!" &&
+          m.IdiomaResultado=="ES" && pedidos==antes+1 && conferencias==1,"só a resposta final é utilizável");
+        textos.Clear();
+        Exigir(m.TraduzirPara("Oi","auto","ES",token,receber)=="¡Hola!" && textos.Count>=2,"prévia com destino fixo");
+        foreach(string modo in new[]{"previa-invalida","previa-idioma","previa-repetida","previa-grande","previa-nula"}){
+          textos.Clear();m.TestMode=modo;
+          Exigir(m.Translate("Oi",token,false,null,receber)=="¡Hola!" && textos.Count==0,"descartar "+modo);
+        }
+        foreach(string modo in new[]{"previa-falha","previa-limite"}){
+          textos.Clear();m.TestMode=modo;antes=pedidos;
+          var erro=Rejeitar(()=>m.TraduzirPara("Oi","PT","ES",token,receber));
+          Exigir(textos.Count>0 && m.IdiomaResultado==null && m.IdiomaOrigem==null &&
+            pedidos==antes+1 && erro.LimiteUso==(modo=="previa-limite"),"nunca recuperar deltas após falha ou limite");
+        }
+        textos.Clear();m.TestMode="previa-ok";
+        using(var c=new CancellationTokenSource()){
+          bool cancelado=false;
+          try{m.Translate("Oi",c.Token,false,null,s=>{receber(s);c.Cancel();});}
+          catch(OperationCanceledException){cancelado=true;}
+          Exigir(cancelado && textos.Count==1 && m.IdiomaResultado==null,"cancelamento na primeira prévia");
+        }
+        textos.Clear();m.TestMode="previa-troca";
+        Rejeitar(()=>m.Translate("Oi",token,false,null,receber));
+        Exigir(textos.Count==0 && m.ContaMudou && m.IdiomaResultado==null,"troca de conta impede prévia");
+        Conta.Ativa="teste-local";m.LimparConta();
+      }
+      Console.WriteLine("OK prévias cumulativas, cabeçalhos fragmentados, limites, cancelamento e conclusão independente");
+    }
     static void RecusaDeAcesso(){
       using(var m=new Motor()){
         m.LimparConta();
@@ -532,7 +659,8 @@ namespace Traduz {
       try{
         Exigir(Motor.LimiteResposta(20)==12000 && Motor.LimiteResposta(240)==12000 &&
           Motor.LimiteResposta(1000)>12000 && Motor.LimiteResposta(6000)==90000,"prazos");
-        ContaECatalogo();Dados();Fluxos();Idiomas();OrigemDetectada();RecusaDeAcesso();Falhas();ConferenciaFinal();Cancelamento();
+        ContaECatalogo();Dados();Fluxos();Idiomas();OrigemDetectada();TraducaoDirigida();Previas();
+        RecusaDeAcesso();Falhas();ConferenciaFinal();Cancelamento();
         return 0;
       }catch(Exception e){Console.WriteLine(e);return 1;}
     }

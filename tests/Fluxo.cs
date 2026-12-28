@@ -190,7 +190,8 @@ namespace Traduz {
           versoes.Idioma=="DE"&&Selecao.Valor=="Bonjour!"&&Selecao.Colagens==escritas,
           "Insert continua traduzindo do principal para o destino escolhido após a troca");
         painel.Limpar();menu.Show(new System.Drawing.Point(40,40));
-        Exigir(historico.DropDownItems.Count==4&&historico.DropDownItems[3].Text==UI.T("Limpar histórico")&&
+        Exigir(historico.DropDownItems.Count==5&&historico.DropDownItems[3].Text==UI.T("Buscar no histórico")&&
+          historico.DropDownItems[4].Text==UI.T("Limpar histórico")&&
           !historico.DropDownItems[1].Text.Contains("Preferências")&&!historico.DropDownItems[1].Text.Contains("Salvar"),
           "histórico mantém as duas entradas sem mostrar o texto no menu");
         historico.ShowDropDown();historico.DropDownItems[1].PerformClick();
@@ -392,7 +393,7 @@ namespace Traduz {
       versoes.Adicionar("Informal","Oi, amigo!");
       painel.Limpar();await Aguardar(()=>!warming);
       menu.Show(new System.Drawing.Point(40,40));
-      Exigir(historico.Available&&historico.Enabled&&historico.DropDownItems.Count==4&&
+      Exigir(historico.Available&&historico.Enabled&&historico.DropDownItems.Count==5&&
         !historico.DropDownItems[0].Text.Contains("Hola")&&diagnostico.HasDropDownItems,"menu sem textos privados");
       historico.ShowDropDown();
       historico.DropDownItems[0].PerformClick();
@@ -506,6 +507,7 @@ namespace Traduz {
         await TestarSaida(editor);
       }
       await TestarIdiomas();
+      await TestarExtras();
       await TestarRevisao();
     }
     async System.Threading.Tasks.Task TestarCopias(TextBox editor){
@@ -593,6 +595,63 @@ namespace Traduz {
         Exigir(MotorTest.Pedidos==pedidosAntes+(aceitou?1:0)&&Selecao.Colagens==escritas&&
           painel.Visible==aceitou&&(!aceitou||painel.Conteudo=="¡Hola!"),"confirmação sem escrita "+caso);
         painel.Limpar();Esquecer();
+      }
+    }
+    async System.Threading.Tasks.Task TestarExtras(){
+      var anterior=perfil;var ajustes=extras;var modo=engine.TestMode;bool lado=segundo;
+      var arquivo=Extras.Caminho;
+      try{
+        painel.Limpar();Esquecer();hint.Clear();
+        SimularPerfil(new Perfil(historico:true,idiomaInterface:"PT"));TrocarIdioma(false);
+        engine.TestMode="directions";
+        Exigir(Selecao.MesmoTitulo(" Nota","* Nota",true)&&!Selecao.MesmoTitulo(" Nota","* Nota",false)&&
+          !Selecao.MesmoTitulo(" Nota","* Outra",true),"marcador de alteração só após troca direta no mesmo editor");
+        Selecao.Simular(false);
+        var alvo=new Selecao();await alvo.CapturarAutomatico();
+        Campo.Simular=()=>new Campo{Id="abc",Trecho="Oi",Valor="Oi",Inicio=0,SolicitaCopia=true};
+        bool bloqueou=false;
+        try{await alvo.ValidarParaEnvio();}catch(TraduzError){bloqueou=true;}
+        Exigir(bloqueou&&!alvo.Gravando,"seleção preservada por um grupo após perder o foco não autoriza envio");
+        Tecla destino,copia;string erro;
+        Tecla.Tentar(Keys.Control|Keys.Shift|Keys.F8,out destino,out erro);
+        Tecla.Tentar(Keys.Control|Keys.Shift|Keys.F9,out copia,out erro);
+        var novo=new Extras{Segunda=destino,Copia=copia,Revisar=true};
+        Exigir(SalvarExtras(novo)==null&&copiaHot.Registered&&segundoHot.Registered,"dois atalhos extras ativados explicitamente");
+        var conflito=novo.Clonar();conflito.Segunda=copia;
+        Exigir(SalvarExtras(conflito)!=null&&extras==novo&&segundoHot.Registered&&copiaHot.Registered,
+          "conflito entre extras preserva atalhos em uso");
+        var bloqueado=novo.Clonar();bloqueado.Copia=hot.Atual;
+        Exigir(SalvarExtras(bloqueado)!=null&&extras==novo&&hot.Registered,"atalho principal protegido");
+        var ativo=copiaHot.RegisterHotKey;
+        copiaHot.RegisterHotKey=(h,id,mod,key)=>false;
+        Exigir(SalvarExtras(novo.Clonar())!=null&&!copiaHot.Registered&&!segundoHot.Registered&&hot.Registered,
+          "conflito do Windows não deixa combinação parcial ativa");
+        copiaHot.RegisterHotKey=ativo;AtivarExtras();
+        toggle.PerformClick();Exigir(!hot.Registered&&!copiaHot.Registered&&!segundoHot.Registered,"pausa libera os três atalhos");
+        toggle.PerformClick();Exigir(hot.Registered&&copiaHot.Registered&&segundoHot.Registered,"retomada recupera os três atalhos");
+        int escritas=Selecao.Colagens;
+        Selecao.Simular(false);Executar(null,true);await Aguardar(()=>hint.AguardaConfirmacao);
+        Exigir(Selecao.Valor=="Oi"&&Selecao.Colagens==escritas&&hint.AccessibleDescription.Contains("Hi!"),"segundo destino só mostra prévia");
+        Translate();Exigir(hint.AguardaConfirmacao,"atalho principal não confirma atalho secundário");
+        Cancelar();await Aguardar(()=>!busy);
+        Exigir(Selecao.Valor=="Oi"&&Selecao.Colagens==escritas,"cancelar a revisão mantém original");
+        Selecao.Simular(false);Translate();await Aguardar(()=>hint.AguardaConfirmacao);
+        Selecao.CampoAtual("Outro texto");Translate();await Aguardar(()=>!busy);
+        Exigir(Selecao.Valor=="Outro texto"&&Selecao.Colagens==escritas,"edição durante a revisão impede substituição");
+        Selecao.Simular(false);Translate();await Aguardar(()=>hint.AguardaConfirmacao);Translate();await Aguardar(()=>!busy);
+        Exigir(Selecao.Valor=="¡Hola!"&&Selecao.Colagens==escritas+1&&!segundo,"revisão autorizada substitui uma vez sem mudar destino ativo");
+        Reabrir(null,false);await Aguardar(()=>!busy&&painel.Visible);
+        Retraduzir("PT","EN");await Aguardar(()=>!busy);
+        Exigir(versoes.Idioma=="EN"&&painel.Conteudo=="Hi!"&&Selecao.Colagens==escritas+1&&
+          recentes.Buscar("pt-es","Oi").Lista.Idioma=="ES","destino manual no painel não escreve nem contamina a rota automática");
+        int pedidos=MotorTest.Pedidos;
+        Retraduzir("EN","EN");await Aguardar(()=>!busy);
+        Exigir(MotorTest.Pedidos==pedidos,"direção manual inválida não consulta o motor");
+      }finally{
+        PausarExtras();extras=ajustes;AtivarExtras();
+        System.IO.File.Delete(arquivo);
+        painel.Limpar();Esquecer();hint.Clear();SimularPerfil(anterior);TrocarIdioma(lado);
+        engine.TestMode=modo;Selecao.Simular(false);
       }
     }
     async System.Threading.Tasks.Task TestarRevisao(){

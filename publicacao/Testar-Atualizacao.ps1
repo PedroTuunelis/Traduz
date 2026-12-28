@@ -45,6 +45,43 @@ try {
     catch { if ($_.Exception.Message -notmatch 'Authenticode offline falhou \(0x800B0100\)') { throw } }
     $inicial = Get-Inventario $instalacao
     Assert-Recusa { & $scriptAtualizar @dados -Aplicar } 'Authenticode offline falhou \(0x800B0100\)'
+    $semCertificado = $dados.Clone()
+    $semCertificado.Remove('CertificadoSHA256')
+    Assert-Recusa { & $scriptAtualizar @semCertificado } 'certificado'
+    Assert-Recusa { & $scriptAtualizar @dados -AceitarSemAssinatura } 'Não combine'
+    $semCertificado.AceitarSemAssinatura = $true
+    $semCertificado.WarningAction = 'SilentlyContinue'
+    Assert-Recusa { & $scriptAtualizar @semCertificado } 'superior'
+    $semCertificado.SHA256Zip = '0'*64
+    Assert-Recusa { & $scriptAtualizar @semCertificado -Aplicar } 'SHA-256'
+    $semCertificado.SHA256Zip = $dados.SHA256Zip
+
+    # Um EXE de laboratório anterior permite testar o plano real sem abrir o programa.
+    $antiga = Join-Path $temporario 'antiga'
+    [void][IO.Directory]::CreateDirectory($antiga)
+    try {
+        foreach ($nome in $nomes[1..5]) { [IO.File]::Copy("$instalacao\$nome","$antiga\$nome") }
+        [IO.File]::WriteAllText("$temporario\anterior.cs", @'
+using System.Reflection;
+[assembly: AssemblyCompany("Tuunelis")]
+[assembly: AssemblyProduct("Traduz")]
+[assembly: AssemblyFileVersion("1.0.0.1")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
+class Anterior { static void Main() {} }
+'@)
+        & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 "/out:$antiga\Traduz.exe" "$temporario\anterior.cs"
+        if ($LASTEXITCODE) { throw 'Erro ao compilar a simulação local.' }
+        $antesPlano = Get-Inventario $antiga
+        $semCertificado.Pasta = $antiga
+        $plano = & $scriptAtualizar @semCertificado
+        if ($plano.Acao -cne 'Plano' -or $plano.AssinaturaVerificada -or $plano.Backup -or
+            $plano.BuildAnterior -cne '1.0.0.1' -or $plano.SHA256Novo -ne $inicial['Traduz.exe'] -or
+            $plano.SHA256Zip -ne $dados.SHA256Zip) { throw 'Plano sem assinatura incorreto.' }
+        Assert-Inventario $antiga $antesPlano
+    } finally {
+        foreach ($nome in $nomes) { [IO.File]::Delete("$antiga\$nome") }
+        [IO.Directory]::Delete($antiga)
+    }
     $dados.SHA256Zip = '0'*64
     Assert-Recusa { & $scriptAtualizar @dados } 'SHA-256'
     foreach ($caso in 'extra','duplicata','caminho','link','ausente') {
@@ -69,6 +106,13 @@ try {
     Assert-Avanco '1.0.0-rc.10' '1.0.0'
     Assert-Avanco '1.0.0-rc.14' '1.0.0'
     Assert-Recusa { Assert-Avanco '1.0.0' '1.0.0' } 'superior'
+    Assert-Recusa { Assert-Avanco '1.0.0' '1.0.0' '1.0.0.16' '1.0.0.17' } 'superior'
+    & {
+        $AceitarSemAssinatura = $true
+        Assert-Avanco '1.0.0' '1.0.0' '1.0.0.16' '1.0.0.17'
+        Assert-Recusa { Assert-Avanco '1.0.0' '1.0.0' '1.0.0.17' '1.0.0.16' } 'superior'
+        Assert-Recusa { Assert-Avanco '1.0.0' '1.0.0-rc.14' '1.0.0.16' '1.0.0.17' } 'superior'
+    }
     if ([IO.File]::Exists((Join-Path $temporario 'fora.md')) -or
         @(Get-ChildItem -LiteralPath $temporario -Directory).Count -ne 1) { throw 'Extração indevida ou temporários restantes.' }
     Assert-Inventario $instalacao $inicial

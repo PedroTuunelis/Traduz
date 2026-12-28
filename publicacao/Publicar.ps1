@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Plano','Conferir','Assinar','Publicar')][string]$Acao = 'Plano',
+    [ValidateSet('Plano','Conferir','Assinar','Publicar','PrepararSemAssinatura','PublicarSemAssinatura')][string]$Acao = 'Plano',
     [string]$Execucao, [string]$Repositorio, [string]$Tag, [string]$Commit,
     [string]$SHA256Validado, [string]$CertificadoSHA256,
     [string]$SignTool, [string]$Thumbprint, [string]$Carimbo,
@@ -11,10 +11,17 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $raiz = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Versao.ps1')
+. (Join-Path $PSScriptRoot 'Editor.ps1')
 $versao = Get-VersaoFonte ([IO.File]::ReadAllText("$raiz\Versao.cs"))
 $candidata = $versao.Contains('-rc.')
-$titulo = "Traduz $versao"
-$nomeZip = "Traduz-$versao-win-x64-portatil.zip"
+$semAssinatura = $Acao -in 'PrepararSemAssinatura','PublicarSemAssinatura'
+$publicar = $Acao -in 'Publicar','PublicarSemAssinatura'
+$titulo = if ($semAssinatura) { "Traduz $versao (UNSIGNED / SEM ASSINATURA)" } else { "Traduz $versao" }
+$nomeSemAssinatura = "Traduz-$versao-win-x64-portatil-sem-assinatura.zip"
+$nomeZip = if ($semAssinatura) { $nomeSemAssinatura } else { "Traduz-$versao-win-x64-portatil.zip" }
+$nomeFontes = "Traduz-$versao-fontes.zip"
+$nomeTeste = "Traduz-$versao-teste-local-x64.zip"
+$manifesto = 'SHA256SUMS.txt'
 
 function Assert-Relatorio($Relatorio, $Plano) {
     $nomes = 'Fontes','Nucleo','Interface','Distribuicao','Chromium','Sequencia','Entrega','Validacao','Pacote','Integridade'
@@ -35,7 +42,9 @@ function Assert-Conteudo([string]$Arquivo, [string[]]$Esperados) {
         $vistos = @{}
         foreach ($item in $zip.Entries) {
             $nome = $item.FullName
-            if ($nome -cnotin $Esperados -or $vistos.ContainsKey($nome) -or $nome -match '(^/|:|\\|\.\.)') {
+            $tipo = ($item.ExternalAttributes -shr 16) -band 0xf000
+            if ($nome -cnotin $Esperados -or $vistos.ContainsKey($nome) -or $nome -match '(^/|:|\\|\.\.)' -or
+                ($item.ExternalAttributes -band 0x410) -or $tipo -notin 0,0x8000) {
                 throw "Entrada inesperada no ZIP em $nome."
             }
             $vistos[$nome] = $true
@@ -67,9 +76,10 @@ function Assert-Build {
     $pacote = "$pasta\pacote"
     $linhas = @(Get-Content -LiteralPath "$pacote\SHA256SUMS.txt")
     $arquivos = @{
-        "Traduz-$versao-teste-local-x64.zip" = @('Traduz.exe','GUIA.md','LICENSE.txt','NOTAS.md','SUPORTE.md','PRIVACIDADE.md')
-        "Traduz-$versao-fontes.zip" = $fontes
+        $nomeTeste = @('Traduz.exe','GUIA.md','LICENSE.txt','NOTAS.md','SUPORTE.md','PRIVACIDADE.md')
+        $nomeFontes = $fontes
     }
+    $somas = @{}
     if ($linhas.Count -ne 2) { throw 'Manifesto incompleto.' }
     foreach ($linha in $linhas) {
         if ($linha -cnotmatch '\A([a-fA-F0-9]{64})  (Traduz-[a-z0-9.-]+\.zip)\z') { throw 'Manifesto invalido.' }
@@ -79,10 +89,46 @@ function Assert-Build {
             throw "Manifesto divergente em $nome."
         }
         Assert-Conteudo "$pacote\$nome" $arquivos[$nome]
+        $somas[$nome] = $soma.ToUpperInvariant()
         $arquivos.Remove($nome)
     }
     if ((Get-FileHash -LiteralPath $dados.Validado).Hash -ne $SHA256Validado) { throw 'Build sem aprovacao.' }
     & "$PSScriptRoot\Conferir.ps1" | Out-Null
+    return $somas
+}
+
+function Get-ManifestoSemAssinatura([hashtable]$Somas) {
+    $linhas = @(
+        "$($Somas[$nomeTeste].ToLowerInvariant())  $nomeZip"
+        "$($Somas[$nomeFontes].ToLowerInvariant())  $nomeFontes"
+    )
+    return ,([Text.Encoding]::ASCII.GetBytes(($linhas -join "`r`n") + "`r`n"))
+}
+
+function New-EntregaSemAssinatura([hashtable]$Somas) {
+    if (Test-Path -LiteralPath $entrega) { throw 'Entrega existente. Confira a tentativa anterior.' }
+    [void](New-Item -Path $entrega -ItemType Directory)
+    [IO.File]::Copy("$pasta\pacote\$nomeTeste", "$entrega\$nomeZip", $false)
+    [IO.File]::Copy("$pasta\pacote\$nomeFontes", "$entrega\$nomeFontes", $false)
+    $saida = [IO.File]::Open("$entrega\$manifesto", [IO.FileMode]::CreateNew)
+    try {
+        $bytes = Get-ManifestoSemAssinatura $Somas
+        $saida.Write($bytes,0,$bytes.Length)
+    } finally { $saida.Dispose() }
+}
+
+function Assert-EntregaSemAssinatura([hashtable]$Somas) {
+    $esperados = [ordered]@{
+        $nomeZip = $Somas[$nomeTeste]
+        $nomeFontes = $Somas[$nomeFontes]
+        $manifesto = Get-Soma (Get-ManifestoSemAssinatura $Somas)
+    }
+    foreach ($nome in $esperados.Keys) {
+        if ((Get-FileHash -LiteralPath "$entrega\$nome").Hash -cne $esperados[$nome]) {
+            throw "Entrega divergente em $nome."
+        }
+    }
+    return $esperados
 }
 
 function New-Assinatura {
@@ -138,6 +184,26 @@ function Get-Lancamentos {
 function Get-NotasLancamento {
     $base = "https://github.com/$Repositorio/blob/$Tag"
     @(
+        if ($semAssinatura) {
+            "**UNSIGNED / SEM ASSINATURA DIGITAL**"
+            ""
+            "No Authenticode signature. A matching hash checks the file, not the publisher. Verify SHA-256 through a trusted independent channel before extraction. If unsure, stop. Do not bypass Windows warnings."
+            ""
+            "Sem assinatura Authenticode. O hash confere o arquivo, mas não identifica o editor. Confirme o SHA-256 por uma via independente e confiável antes de extrair. Na dúvida, pare. Respeite os avisos do Windows."
+            ""
+            "Windows x64 · .NET Framework 4.8. Extract all six files from **$nomeZip**. Online translation requires an eligible ChatGPT account and can use quota or credits."
+            ""
+            "Source / Fontes · **$nomeFontes** · SHA-256"
+            ""
+            "    $($anexos[$nomeFontes])"
+            ""
+            "SHA256SUMS.txt · SHA-256"
+            ""
+            "    $($anexos[$manifesto])"
+            ""
+            "[Verify and update / Conferir e atualizar]($base/publicacao/ATUALIZACAO.md)"
+            ""
+        }
         "Tradutor portátil para Windows x64. Selecione uma frase e pressione **Insert** para traduzir."
         ""
         "Baixe **$nomeZip**, extraia os seis arquivos e abra **Traduz.exe**. Os arquivos de código-fonte são destinados à compilação."
@@ -146,24 +212,32 @@ function Get-NotasLancamento {
         ""
         "[Guia rápido]($base/GUIA.md) · [O que mudou]($base/NOTAS.md) · [Privacidade]($base/PRIVACIDADE.md) · [Suporte]($base/SUPORTE.md)"
         ""
-        "SHA-256 do ZIP portátil"
+        if ($semAssinatura) { "Portable ZIP / ZIP portátil · SHA-256" } else { "SHA-256 do ZIP portátil" }
         ""
         "    $somaZip"
     ) -join "`n"
 }
 
 function Assert-Lancamento($Registro, [bool]$Rascunho) {
+    $esperados = if ($semAssinatura) { $anexos } else { @{ $nomeZip = $somaZip } }
     if ($Registro.tag_name -cne $Tag -or $Registro.draft -ne $Rascunho -or $Registro.prerelease -ne $candidata -or
         $Registro.name -cne $titulo -or ($Registro.body -replace '\r\n',"`n") -cne (Get-NotasLancamento) -or
-        $Registro.assets.Count -ne 1 -or $Registro.assets[0].name -cne $nomeZip -or
-        $Registro.assets[0].state -cne 'uploaded' -or $Registro.assets[0].digest -ne "sha256:$somaZip") {
+        $Registro.assets.Count -ne $esperados.Count) {
         throw 'Estado remoto ou ZIP divergente. Confira a versao no GitHub.'
+    }
+    foreach ($nome in $esperados.Keys) {
+        $arquivo = @($Registro.assets | Where-Object name -CEQ $nome)
+        if ($arquivo.Count -ne 1 -or $arquivo[0].state -cne 'uploaded' -or
+            $arquivo[0].digest -ne "sha256:$($esperados[$nome])") {
+            throw "ZIP divergente ou anexo incorreto em $nome."
+        }
     }
 }
 
 function Send-Lancamento {
     # O ZIP e as notas ainda precisam ser conferidos no rascunho antes do PATCH.
-    $opcoes = @('release','create',$Tag,$dados.Zip,'--repo',"github.com/$Repositorio",'--verify-tag','--target',$Commit,
+    $arquivos = if ($semAssinatura) { foreach ($nome in $anexos.Keys) { Join-Path $entrega $nome } } else { $dados.Zip }
+    $opcoes = @('release','create',$Tag) + @($arquivos) + @('--repo',"github.com/$Repositorio",'--verify-tag','--target',$Commit,
                 '--draft','--title',$titulo,'--notes',(Get-NotasLancamento))
     if ($candidata) { $opcoes += '--prerelease' }
     Invoke-GitHub @opcoes | Out-Null
@@ -197,18 +271,53 @@ function Publish-Versao {
     Send-Lancamento
 }
 
-if ($Acao -eq 'Plano') {
-    return [pscustomobject]@{ Acao='Plano'; Versao=$versao; Tag="v$versao"; Anexo=$nomeZip; PreLancamento=$candidata; Publica=$false }
+function Invoke-EntregaSemAssinatura([hashtable]$Somas) {
+    Assert-SemAssinatura $dados.Validado
+    if (!$publicar) { New-EntregaSemAssinatura $Somas }
+    $travas = @()
+    try {
+        foreach ($nome in $nomeZip,$nomeFontes,$manifesto) {
+            $item = Get-Item -LiteralPath "$entrega\$nome"
+            if ($item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Link recusado.' }
+            $travas += [IO.File]::OpenRead($item.FullName)
+        }
+        $anexos = Assert-EntregaSemAssinatura $Somas
+        $somaZip = $anexos[$nomeZip]
+        $linha = $prefixo + $anexos[$manifesto]
+        if (!$publicar) {
+            return [pscustomobject]@{
+                Titulo=$titulo; Pasta=$entrega; Anexos=$anexos; Notas=Get-NotasLancamento; ParaRevisao=$linha
+            }
+        }
+        if ($Aprovacao -cne $linha) { throw 'SHA-256 do manifesto diferente da aprovacao.' }
+        if (Test-Path -LiteralPath "$entrega\tentativa.txt") { throw 'Tentativa anterior. Confira o GitHub.' }
+        Publish-Versao
+    } finally { foreach ($trava in $travas) { $trava.Dispose() } }
 }
-if ($Acao -eq 'Publicar' -and !$Aprovacao) { throw 'Falta aprovacao explicita da publicacao.' }
+
+if ($Acao -eq 'Plano') {
+    return [pscustomobject]@{
+        Acao='Plano'; Versao=$versao; Tag="v$versao"; Anexo=$nomeZip
+        SemAssinatura=@($nomeSemAssinatura,$nomeFontes,$manifesto); PreLancamento=$candidata; Publica=$false
+    }
+}
+if ($publicar -and !$Aprovacao) { throw 'Falta aprovacao explicita da publicacao.' }
+if (!$publicar -and $Aprovacao) { throw 'Aprovacao exclusiva da etapa de publicacao.' }
 if ($Repositorio -notmatch '\A[a-z0-9][a-z0-9-]{0,38}/[a-z0-9_-][a-z0-9_.-]{0,99}\z' -or
     $Repositorio.EndsWith('.git') -or $Tag -cne "v$versao" -or $Commit -cnotmatch '\A[0-9a-f]{40}\z') {
     throw 'Confira repositorio, tag e commit explicitos.'
 }
 if ($SHA256Validado -notmatch '\A[a-f0-9]{64}\z') { throw 'Exigido SHA-256 do build.' }
-if ($Acao -ne 'Conferir' -and $CertificadoSHA256 -notmatch '\A[a-f0-9]{64}\z') { throw 'Exigido SHA-256 do certificado.' }
-$prefixo = "PUBLICAR github.com/$Repositorio $versao $Tag $Commit "
-if ($Acao -eq 'Publicar' -and $Aprovacao -cnotmatch ('\A' + [regex]::Escape($prefixo) + '[0-9A-F]{64}\z')) {
+if ($semAssinatura) {
+    if ($PSVersionTable.PSVersion -lt [version]'7.2') { throw 'Use PowerShell 7.2 ou superior.' }
+    if ($CertificadoSHA256 -or $SignTool -or $Thumbprint -or $Carimbo) { throw 'Nao combine os fluxos de assinatura.' }
+    $prefixo = "PUBLICAR SEM ASSINATURA github.com/$Repositorio $versao $Tag $Commit "
+    Write-Warning 'UNSIGNED / SEM ASSINATURA DIGITAL. SHA-256 nao autentica o editor.'
+} else {
+    if ($Acao -ne 'Conferir' -and $CertificadoSHA256 -notmatch '\A[a-f0-9]{64}\z') { throw 'Exigido SHA-256 do certificado.' }
+    $prefixo = "PUBLICAR github.com/$Repositorio $versao $Tag $Commit "
+}
+if ($publicar -and $Aprovacao -cnotmatch ('\A' + [regex]::Escape($prefixo) + '[0-9A-F]{64}\z')) {
     throw 'Aprovacao divergente.'
 }
 if (!$Execucao) { throw 'Indique a pasta da execucao completa.' }
@@ -216,7 +325,7 @@ $pasta = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath
 if ($pasta -notmatch '\A[A-Z]:\\[^:#]+\z' -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($pasta)).DriveType -ne 'Fixed') {
     throw 'Exigido disco local fixo e caminho sem #.'
 }
-$entrega = Join-Path $pasta 'assinado'
+$entrega = if ($semAssinatura) { Join-Path $pasta 'sem-assinatura' } else { Join-Path $pasta 'assinado' }
 for ($dir = $entrega; $dir; $dir = [IO.Path]::GetDirectoryName($dir)) {
     if ((Test-Path -LiteralPath $dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) {
         throw 'Pasta redirecionada.'
@@ -227,8 +336,12 @@ $dados = @{
     Assinado="$entrega\Traduz.exe"; Zip="$entrega\$nomeZip"
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-Assert-Build
+$somas = Assert-Build
 if ($Acao -eq 'Conferir') { return 'OK grafo, commit, arquivos, manifesto e build local' }
+if ($semAssinatura) {
+    Invoke-EntregaSemAssinatura $somas
+    return
+}
 if ($Acao -eq 'Assinar') { New-Assinatura }
 $trava = [IO.File]::OpenRead($dados.Zip)
 try {

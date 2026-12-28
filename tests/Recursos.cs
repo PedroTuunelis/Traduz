@@ -62,13 +62,60 @@ namespace Traduz {
   internal static class TesteRecursos {
     static void Ok(bool teste,string nome){if(!teste)throw new Exception(nome);Console.WriteLine("OK "+nome);}
     static Versoes Criar(string texto){return new Versoes(texto,"Hola","ES");}
+    static void TestarPerfis(){
+      string arquivo=Extras.Caminho;
+      Ok(!System.IO.File.Exists(arquivo),"pasta de opções isolada");
+      var op=Extras.Ler(arquivo);
+      Ok(!op.Invalido&&!op.Revisar&&!op.Automatico&&op.Copia==null&&op.Segunda==null&&op.Regras.Count==0,"opções avançadas desligadas no primeiro uso");
+      var regra=new Regra("Discord.exe","EN","Informal","Jogos");
+      op.Regras.Add(regra.Programa,regra);op.Automatico=op.Revisar=true;
+      string erro;
+      Tecla.Tentar(Keys.Control|Keys.Shift|Keys.F9,out op.Segunda,out erro);
+      Tecla.Tentar(Keys.Control|Keys.Shift|Keys.T,out op.Copia,out erro);
+      try{
+        Ok(op.Salvar(arquivo),"grava perfis por aplicativo");
+        var lido=Extras.Ler(arquivo);var regraLida=lido.Procurar("DISCORD.EXE");
+        Ok(!lido.Invalido&&lido.Automatico&&lido.Revisar&&Extras.Iguais(op.Segunda,lido.Segunda)&&Extras.Iguais(op.Copia,lido.Copia)&&
+          regraLida.Tom=="Informal"&&regraLida.Contexto=="Jogos"&&regraLida.Destino=="EN","perfil e atalhos persistidos");
+        Ok(lido.Procurar("discord2.exe")==null&&lido.Procurar("Firefox.exe")==null,"perfil não vaza para nomes parecidos");
+        using(var processo=System.Diagnostics.Process.GetCurrentProcess()){
+          string nome=processo.ProcessName+".exe";
+          var tecnica=new Regra(nome,"FR","Direto","Tecnologia e produto");lido.Regras.Add(nome,tecnica);
+          Ok(lido.Procurar(processo.Id)==tecnica,"regra reconhece o processo local real");
+        }
+        foreach(var exe in new[]{"https://site.com",@"C:\Apps\Discord.exe","A.exe|B","*.exe","Word","Teams.exe\nx.exe"})
+          Ok(!new Regra(exe,"EN","Informal","Jogos").Valida,"rejeitar caminho, curinga ou nome inválido");
+        var original=System.IO.File.ReadAllText(arquivo);
+        foreach(var erroFormato in new[]{original+"\nDiscord.exe|EN|Direto|Conversa",original.Replace("Jogos","inexistente"),"v1|0|0|65|0","v2|1|1|0|0",""}){
+          System.IO.File.WriteAllText(arquivo,erroFormato);lido=Extras.Ler(arquivo);
+          Ok(lido.Invalido&&lido.Revisar&&lido.Regras.Count==0&&lido.Copia==null,"configuração inválida não ativa atalhos ou regras parciais");
+        }
+      }finally{System.IO.File.Delete(arquivo);}
+      var codigo=UI.Codigo;
+      try{
+        foreach(var idioma in new[]{"PT","DE","JA","AR"}){
+          UI.Definir(idioma);
+          using(var tela=new Ajustes(op,new Perfil(),x=>null))
+          using(var sobre=Ferramentas.Sobre())
+          using(var copia=Ferramentas.Copia("Festa amanhã 🎉\nAt 9 am.")){
+            foreach(Form janela in new Form[]{tela,sobre,copia}){
+              janela.Show();Application.DoEvents();
+              Ok(janela.Visible&&janela.CancelButton!=null&&janela.Controls.Count>=2,"janela de opções em "+idioma);
+              janela.Hide();
+            }
+          }
+        }
+      }finally{UI.Definir(codigo);}
+    }
     static void Testar(){
+      TestarPerfis();
       long agora=0;var dados=new Recentes(()=>agora);
       dados.Guardar("pt-es",Criar("Oi"));
       Ok(dados.Buscar("pt-en","Oi")==null&&dados.Buscar("pt-es","oi")==null&&dados.Buscar("es","Oi")==null,"cache exato por destino, caixa e comando");
+      Ok(dados.Filtrar(" oI ").Length==1&&dados.Filtrar("OLA").Length==1&&dados.Filtrar("outro").Length==0,"busca no original e na tradução sem distinguir caixa");
       agora=299999;dados.Guardar("pt-es",Criar("Oi"));
       Ok(dados.Todos().Length==1,"repetição sem duplicar");
-      agora=300000;Ok(dados.Buscar("pt-es","Oi")==null,"prazo não prolongado ao reutilizar");
+      agora=300000;Ok(dados.Filtrar("Oi").Length==0&&dados.Buscar("pt-es","Oi")==null,"prazo não prolongado ao reutilizar");
       dados.Guardar("es",new Versoes("10","100","ES"){Aviso="Confira"});
       Ok(dados.Todos().Length==0,"não guardar divergência");
       dados.Guardar("pt-es",Criar("Oi"));dados.Guardar("pt-es",Criar("Outra"));dados.Guardar("pt-en",Criar("Oi"));

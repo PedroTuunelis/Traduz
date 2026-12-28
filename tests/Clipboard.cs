@@ -4,6 +4,46 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace Traduz {
+  internal sealed partial class Campo {
+    internal sealed partial class Edicao {
+      internal static Campo simulado;
+      internal static int de,ate,substituicoes;
+      internal static bool negarGancho,negarSelecao,negarTroca;
+      internal static Action aoSelecionar;
+      internal static uint ultima;
+      internal static void Evento(uint evento=0x800E,int objeto=-4){
+        if(vigente!=null)vigente.Mudanca(evento,vigente.controle,objeto);
+      }
+      internal static void Preparar(Campo c){
+        if(vigente!=null)vigente.Dispose();
+        simulado=c;de=c.Inicio;ate=de+c.Trecho.Length;
+        substituicoes=0;ultima=1;aoSelecionar=null;
+        negarGancho=negarSelecao=negarTroca=false;
+      }
+      bool Instalar(){return !negarGancho;}
+      void Remover(){}
+      bool Editavel(){
+        return processo==315&&thread==22&&janela==new IntPtr(77)&&simulado!=null&&
+          simulado.Editavel&&simulado.Controle==controle&&Traduz.Selecao.EditavelSimulado();
+      }
+      static bool UltimaEntrada(out uint tempo){tempo=ultima;return true;}
+      bool Selecao(int a,int b){return de==a&&ate==b;}
+      bool Conteudo(string esperado){return simulado.Valor==esperado;}
+      bool Selecionar(int a,int b){
+        if(!negarSelecao){de=a;ate=b;}
+        if(aoSelecionar!=null)aoSelecionar();
+        return true;
+      }
+      bool Substituir(string original){
+        substituicoes++;
+        if(!negarTroca){
+          simulado.Valor=simulado.Valor.Remove(de,ate-de).Insert(de,original);
+          de=ate=de+original.Length;
+        }
+        return true;
+      }
+    }
+  }
   // Nenhuma chamada à área de transferência ou ao teclado do Windows nos testes.
   internal sealed partial class Selecao {
     static readonly IntPtr active=new IntPtr(77);
@@ -53,7 +93,12 @@ namespace Traduz {
       if(duranteEntrada!=null)duranteEntrada();
       uint aceitos=Math.Min(n,EventosAceitos??n);
       EventosAceitos=null;
-      if(!ignore&&aceitos>0)f.Valor=f.Esperado(sb.ToString(0,(int)((aceitos+1)/2)));
+      if(!ignore&&aceitos>0){
+        int tamanho=(int)((aceitos+1)/2);
+        f.Valor=f.Esperado(sb.ToString(0,tamanho));
+        Campo.Edicao.de=Campo.Edicao.ate=f.Inicio+tamanho;
+        for(int i=0;i<tamanho;i++)Campo.Edicao.Evento();
+      }
       pasteCount++;return aceitos;
     }
     static bool segurando;
@@ -64,18 +109,20 @@ namespace Traduz {
     static int GetWindowText(IntPtr w,StringBuilder b,int len){b.Append(titulo);return titulo.Length;}
     static int GetClassName(IntPtr w,StringBuilder b,int len){b.Append(classe);return classe.Length;}
     static IntPtr Style(IntPtr w,int n){return new IntPtr(estilo);}
+    internal static bool EditavelSimulado(){return classe=="Edit"&&estilo==0x40000000;}
     static void Exigir(bool ok,string nome){
       if(!ok)throw new Exception(nome);
       Console.WriteLine("OK "+nome);
     }
     static Campo Foto(){
       return new Campo{Id=f.Id,Editavel=f.Editavel,Inicio=f.Inicio,Valor=f.Valor,Trecho=f.Trecho,Vazio=f.Vazio,
-        IntervaloSimulado=f.IntervaloSimulado};
+        IntervaloSimulado=f.IntervaloSimulado,Controle=f.Controle};
     }
     static void PrepararCampo(string texto="Oi"){
       hasFocus=true;esc=ignore=false;estilo=0x40000000;classe="Edit";titulo="documento";
       pasteCount=0;duranteEntrada=null;EventosAceitos=null;
       f=new Campo{Id="A",Editavel=true,Inicio=0,Valor=texto,Trecho=texto};
+      Campo.Edicao.Preparar(f);
       Campo.Simular=Foto;Campo.SimularDepois=null;
     }
     static async Task Copias(){
@@ -187,7 +234,7 @@ namespace Traduz {
     static async Task Run(){
       await CopiaAlternativa();
       await Copias();await Limites();await Captura();await Recuperacao();await Revalidar();await Escrita();
-      await EntradaIncompleta();await Conferencia();
+      await EntradaIncompleta();await Conferencia();await DesfazerEmUmClique();
     }
     public static void Main(){Run().GetAwaiter().GetResult();}
   }

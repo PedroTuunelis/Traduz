@@ -1,60 +1,109 @@
-# ZIP portátil do Traduz para Windows x64
+# Traduz 1.0.0 · Windows x64
 
-Este procedimento é para o responsável pela distribuição. O usuário final recebe somente `Traduz.exe`, `GUIA.md`, `PRIVACIDADE.md`, `LICENSE.txt`, `SUPORTE.md` e `NOTAS.md` na raiz do ZIP. Não há instalador, script ou canal automático de atualização nesse pacote.
+[Português](#distribuição-do-traduz) · [Verify a download or update / Conferir um download ou atualizar](ATUALIZACAO.md)
 
-## Fluxo do responsável pela distribuição
+## Release checklist
 
-Use PowerShell 7.2 ou posterior com o grafo desta versão. O modo local `Conferir` aceita a ausência de `CertificadoSHA256` para que os arquivos possam ser revisados antes de ter o certificado. Assinatura e publicação exigem esse valor.
+**Unsigned build 1.0.0.17 has no Authenticode publisher identity.** A trusted SHA-256 reference can confirm the bytes. Never bypass Windows protection or treat a hash delivered with an unfamiliar ZIP as proof of origin. The signed path still requires a code signing certificate and timestamp. The two paths are mutually exclusive.
 
-`Publicar.ps1` separa a conferência offline, a assinatura e a publicação. Executá-lo sem parâmetros só mostra o plano. Nenhum push, agendamento ou teste dispara uma publicação. A única carga enviada como anexo é o ZIP portátil com o executável assinado. O GitHub também oferece arquivos de código do commit da tag.
+Run the commands below in PowerShell 7.2+ on Windows x64. Use a reviewed, clean Git checkout on a fixed local drive. Review the MIT license, the five portable documents, the intended repository and the exact commit first. Set `$sdk` to the [WebView2 SDK directory](../CONTRIBUTING.md) and `$run` to a new local directory outside the checkout. Keep the output and original EXE unchanged. Running the graph or CI cannot publish a release.
 
-1. Revise o commit de Tuunelis, licença MIT, os cinco documentos e o repositório de destino. Use Git para Windows e uma árvore limpa em disco local fixo. Execute `Grafo.ps1 -Meta Pacote` com o SDK do WebView2, gravando os resultados em pasta nova fora do repositório. Preserve essa pasta e o `bin\Traduz.exe` original. Uma recompilação pode mudar os bytes.
-2. Registre na aprovação do build o SHA-256 do EXE validado e, por uma fonte independente, o SHA-256 do certificado público do titular em DER binário. Para um arquivo DER, use `(Get-FileHash -LiteralPath .\editor.cer -Algorithm SHA256).Hash`. Não inclua chaves, senhas ou tokens no projeto.
-3. Preencha as variáveis do exemplo com valores já revisados. Use o identificador completo do commit em minúsculas e a tag indicada por `Plano`. Execute da raiz do projeto e mantenha a mesma versão do PowerShell e do .NET entre as etapas.
+## Distribuição do Traduz
+
+**A opção sem assinatura da compilação 1.0.0.17 não autentica o editor.** Confirme os hashes por uma via confiável independente e respeite os alertas do Windows. A ausência de certificado nunca muda o fluxo assinado automaticamente.
+
+Use PowerShell 7.2 ou posterior no Windows x64, uma árvore Git limpa e revisada em disco local fixo, `$sdk` apontando para a [pasta do SDK WebView2](../CONTRIBUTING.md) e `$run` para uma pasta local nova fora da árvore. Revise a licença MIT, os cinco documentos, o repositório e o commit. Preserve os resultados e o EXE original.
+
+### Offline checks / Conferência offline
 
 ```powershell
-& .\publicacao\Publicar.ps1
-$alvo = @{
-    Execucao          = $pastaDoGrafo
-    Repositorio       = $proprietarioERepositorio
-    Commit            = $commitAprovado
-    Tag               = $tagAprovada
-    SHA256Validado    = $hashDoBuildAprovado
-    CertificadoSHA256 = $hashDoCertificadoAprovado
+.\publicacao\Publicar.ps1
+.\Grafo.ps1 -Meta Pacote -Saida $run -WebView2Dir $sdk
+git rev-parse HEAD
+(Get-Item .\bin\Traduz.exe).VersionInfo | Format-List ProductVersion,FileVersion
+Get-FileHash .\bin\Traduz.exe -Algorithm SHA256
+```
+
+Review the output before supplying the approved commit and EXE hash. Confirm all ten stages passed, including Chromium. Do not rebuild between steps.
+
+Revise a saída antes de informar o commit aprovado e o hash do EXE. Confira as dez etapas, inclusive Chromium. Não recompile entre as etapas.
+
+```powershell
+$target = @{
+    Execucao       = $run
+    Repositorio    = 'PedroTuunelis/Traduz'
+    Tag            = 'v1.0.0'
+    Commit         = Read-Host 'Approved commit / Commit aprovado (40)'
+    SHA256Validado = Read-Host 'Approved EXE / EXE aprovado (SHA-256)'
 }
-& .\publicacao\Publicar.ps1 -Acao Conferir @alvo
+.\publicacao\Publicar.ps1 -Acao Conferir @target
 ```
 
-`Conferir` exige as dez etapas do grafo concluídas com suas dependências, manifesto de dois arquivos, documentos e EXE idênticos aos do ZIP de teste e fontes idênticas à árvore limpa do commit. O formato do repositório é `proprietario/repositorio`. Os registros locais dependem de um ambiente de build confiável. Preserve os originais.
+### Prepare locally / Preparar localmente
 
-### Assinar com autorização do titular
-
-Use o caminho completo do SignTool do Windows SDK, a URL RFC 3161 da autoridade escolhida pelo titular e a impressão digital de 40 dígitos do certificado de assinatura de código em `CurrentUser\My`. O SHA-1 serve apenas para selecionar o certificado. O script compara o DER por SHA-256, assina uma cópia com `/fd SHA256` e usa `/tr` e `/td SHA256` para o carimbo. Essa etapa pode acessar a internet e exigir interação com o dispositivo do titular.
+**Unsigned only / Somente sem assinatura**
 
 ```powershell
-$assinatura = @{
-    SignTool   = $caminhoDoSignTool
-    Thumbprint = $impressaoDoTitular
-    Carimbo    = $urlDaAutoridade
-}
-$pacote = & .\publicacao\Publicar.ps1 -Acao Assinar @alvo @assinatura
-$pacote | Format-List
+$review = .\publicacao\Publicar.ps1 -Acao PrepararSemAssinatura @target
+$review | Format-List
+Get-ChildItem -LiteralPath $review.Pasta -File | Get-FileHash -Algorithm SHA256
 ```
 
-O SignTool confere a cópia. `Assinar-Portatil.ps1` cria e reconfere o ZIP na subpasta `assinado` da execução. Uma pasta já existente bloqueia nova assinatura. Guarde o resultado, examine o ZIP e confira o SHA-256 por uma via confiável.
+The `sem-assinatura` folder contains exactly the following attachments. The portable ZIP is a byte-for-byte copy of the validated local ZIP. It contains `Traduz.exe` and five documents. Check the source ZIP against the approved checkout. Check the manifest against both files and distribute the approved hashes through a trusted independent channel.
 
-### Publicar somente após nova aprovação
+A pasta `sem-assinatura` contém os três anexos abaixo. O portátil preserva cada byte do ZIP de teste validado, com `Traduz.exe` e cinco documentos. Confira os fontes contra a árvore aprovada e o manifesto contra os dois ZIPs. Disponibilize os hashes aprovados por uma via independente e confiável.
 
-Confira o título, o texto em `Notas`, o anexo e o canal indicado por `PreLancamento` no plano. O responsável deve aprovar expressamente o texto completo de `ParaRevisao`, com destino, versão, tag, commit e SHA-256 do ZIP. Guarde essa aprovação fora do projeto. O texto vincula a decisão ao pacote e ao destino, mas não autentica quem aprovou. Nunca passe a saída de `Assinar` automaticamente para `Publicar`.
+- `Traduz-1.0.0-win-x64-portatil-sem-assinatura.zip`
+- `Traduz-1.0.0-fontes.zip`
+- `SHA256SUMS.txt`
 
-O repositório de destino em github.com precisa ter uma tag protegida já apontando para o commit aprovado. A automação aceita tag leve ou anotada diretamente sobre o commit. Use o GitHub CLI autenticado com acesso de escrita a conteúdo. Mantenha um único responsável pela operação.
+**Signed only / Somente com assinatura**
+
+For a signed release, use the certificate holder’s authorization and the approved SHA-256 of the DER certificate. Supply the full Windows SDK SignTool path, the certificate thumbprint in `CurrentUser\My` and the RFC 3161 timestamp URL. This step requires the signing key and may contact the timestamp service. Inspect the signed ZIP and timestamp. Only the signed portable ZIP is attached in this mode.
+
+Para assinar com autorização do titular, use o SHA-256 aprovado do certificado DER, o caminho do SignTool, a impressão digital do certificado e a autoridade de carimbo. Essa etapa pode acessar a rede. Os detalhes estão na seção [Fluxo assinado](#fluxo-assinado).
 
 ```powershell
-$autorizacao = Read-Host 'Cole a linha PUBLICAR recebida na aprovacao'
-& .\publicacao\Publicar.ps1 -Acao Publicar @alvo -Aprovacao $autorizacao
+$signed = $target.Clone()
+$signed.CertificadoSHA256 = $approvedDerHash
+$review = .\publicacao\Publicar.ps1 -Acao Assinar @signed `
+    -SignTool $signToolPath -Thumbprint $thumbprint -Carimbo $timestampUrl
+$review | Format-List
 ```
 
-A automação repete as verificações, bloqueia qualquer versão ou rascunho já associado à tag e registra `assinado\tentativa.txt` antes de gravar no GitHub. Cria um rascunho e confere tag, canal, título, notas, nome e SHA-256 do anexo. Uma versão como `1.0.0` é publicada como estável e marcada como a mais recente. Uma versão com sufixo `-rc.N` continua como pré-lançamento. Após publicar, a automação confere de novo os dados e devolve o endereço. A operação envolve várias chamadas. Em caso de erro, confira versões, rascunhos, tag e anexos no GitHub. Não apague o registro nem repita a operação sem resolver a tentativa anterior. Nenhuma tentativa é desfeita ou repetida automaticamente.
+### Final approval required / Exige aprovação final
+
+**Stop here until the maintainer explicitly approves the exact `ParaRevisao` line in a separate step.** Review the destination, tag, title, release notes, channel, commit and all attachments. Unsigned approval binds the SHA-256 of the manifest covering both ZIPs. Signed approval binds the signed ZIP. Store approval outside this repository. Never pass the preparation output straight into publication. The line identifies the approved operation but cannot authenticate who authorized it.
+
+**Pare até o mantenedor aprovar expressamente a linha inteira de `ParaRevisao` em outra etapa.** Confira destino, tag, título, notas, canal, commit e anexos. A linha `PUBLICAR SEM ASSINATURA` inclui o SHA-256 do manifesto que cobre os dois ZIPs. A linha do fluxo assinado inclui o hash do ZIP assinado. Guarde a aprovação fora do projeto. Não encaminhe a saída da preparação à publicação automaticamente. A linha identifica a operação, mas não autentica a pessoa que aprovou.
+
+Only after approval, a single operator may use GitHub CLI with write permission and an existing protected tag pointing to the approved commit. Run **only the selected command**. The tool rejects an existing release or draft, records `tentativa.txt` before remote writes and checks the draft and published assets against their names and SHA-256 digests. Stable releases become latest, RCs stay prereleases. After an error, inspect the remote tag, drafts, release and attachments before any retry. Keep the attempt record.
+
+Somente após a aprovação, um único operador pode usar a CLI do GitHub com permissão de escrita e uma tag protegida já existente no commit aprovado. Execute **somente o comando da modalidade escolhida**. A automação recusa versões e rascunhos existentes, grava `tentativa.txt` na pasta correspondente antes da escrita remota e confere nomes e hashes no rascunho e após a publicação. Em caso de falha, preserve o registro e confira a tag, rascunhos, versão e anexos antes de qualquer nova tentativa.
+
+**Unsigned release / Publicação sem assinatura**
+
+```powershell
+$approval = Read-Host 'Approved PUBLICAR SEM ASSINATURA line / Linha aprovada'
+.\publicacao\Publicar.ps1 -Acao PublicarSemAssinatura @target -Aprovacao $approval
+```
+
+**Signed release / Publicação assinada**
+
+```powershell
+$approval = Read-Host 'Approved PUBLICAR line / Linha aprovada'
+.\publicacao\Publicar.ps1 -Acao Publicar @signed -Aprovacao $approval
+```
+
+After building, `.\publicacao\Testar-Fluxo.ps1` simulates both paths offline without credentials. It cannot validate a real signing key, timestamp service or GitHub permissions.
+
+Após a compilação, `.\publicacao\Testar-Fluxo.ps1` simula ambos os fluxos offline e sem credenciais. Não valida um certificado real, o serviço de carimbo ou o acesso ao GitHub.
+
+## Fluxo assinado
+
+Use a impressão digital de 40 dígitos para selecionar o certificado em `CurrentUser\My`. O SHA-1 serve apenas para a seleção. O script compara o DER por SHA-256, assina uma cópia com `/fd SHA256` e usa `/tr` e `/td SHA256` para o carimbo RFC 3161. O SignTool verifica o resultado. A etapa pode exigir interação com o dispositivo do titular.
+
+`Assinar-Portatil.ps1` cria e reconfere o ZIP em `assinado`. Uma pasta já existente bloqueia nova assinatura. O único anexo desse fluxo é `Traduz-1.0.0-win-x64-portatil.zip`. O GitHub também oferece os fontes da tag. A versão estável se torna a mais recente. Uma versão com sufixo `-rc.N` continua como pré-lançamento.
 
 Consulte [gh release create](https://cli.github.com/manual/gh_release_create), [gh api](https://cli.github.com/manual/gh_api), [referências Git](https://docs.github.com/en/rest/git/refs) e [versões e anexos](https://docs.github.com/en/rest/releases/releases). Para testar as recusas locais sem credenciais, execute `publicacao\Testar-Fluxo.ps1`. Esse teste simula estados de entrega e não comprova a integração real com certificado, autoridade de carimbo ou GitHub.
 

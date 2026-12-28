@@ -1,10 +1,45 @@
-# Privacidade e dados
+# Privacy and data
+
+[Português](#português)
+
+Traduz is an independent project by Tuunelis. It has no translation proxy, advertising, first-party telemetry or automatic crash reporting. Practice uses local examples without signing in.
+
+## What leaves your computer
+
+Traduz reads the selection through Windows accessibility services. It can inspect focus, window title, field limits and surrounding text locally to verify the edit. Detected password fields are blocked, but detection depends on the source application. Never select secrets.
+
+Requests go directly to OpenAI with the selected or confirmed text, instructions, model parameters, translation preferences and matching glossary terms. Per-app preferences can affect the target, tone and context included in a request. Revisions may include the original and previous versions. A meaning check includes the chosen translation. The service also receives connection data. Cancellation cannot recall a transmitted request or guarantee that it was free.
+
+Traduz requests `store: false`. OpenAI's [privacy policy](https://openai.com/policies/privacy-policy/) and [sign-in terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) govern service-side handling. Check your organization's rules before sharing work material.
+
+## Account and local data
+
+Browser sign-in uses a temporary callback on `127.0.0.1`. Access covers identity, profile, email, renewal and eligible requests. The app may fetch available models at startup, after sign-in and in preferences without submitting a translation. A retry is a new request that may use [allowance or credits](https://chatgpt.com/settings/usage).
+
+Under `%LOCALAPPDATA%\Tuunelis\Traduz`, the `ChatGPT` session is protected with Windows user DPAPI. Software running as you may still pose a risk. Settings, per-app profiles, shortcuts, language, practice status and glossary are local. Glossary encoding is reversible.
+
+An open panel holds its text in memory. The last translation can remain available for up to five minutes after closing. Optional searchable history holds up to six translations for up to five minutes in memory. Diagnostics use session counters, timings and memory statistics. Traduz does not write a translation history file.
+
+## Clipboard
+
+The optional clipboard shortcut reads plain text only when invoked. Review the text before clicking **Translate**. The preview remains local until confirmation. The result opens in the panel without pasting. Application matching uses the foreground executable locally, without sending its name or the window title.
+
+
+The optional clipboard shortcut previews existing text locally and requires confirmation before transmission. Separately, if accessibility cannot read the selection, Traduz may send **Ctrl + C** once in a compatible control. An identified password or confirmed empty selection blocks this fallback. Traduz checks the window, focus and fresh copy. A clipboard-only result requires a complete preview and confirmation and opens in the panel. If focus is ambiguous, a matching copy or confirmation and a fresh selection check may be needed.
+
+Recovery can read up to 6,000 UTF-16 units of previous plain text locally for restoration. That previous text is excluded from the recovery request. Incompatible formats or private markers may block copying. If the copy is the only source it remains on the clipboard even after cancellation. With an independently verified match, Traduz may restore plain text if no newer copy intervened. Formatting can be lost. Windows history, sync or clipboard tools can retain copies even after restoration. Editors may store or sync inserted Unicode text.
+
+## Disconnect and remove
+
+Disconnect each account in **ChatGPT account**. Traduz attempts to revoke renewal and clears local credentials. If uncertain, check authorized apps in ChatGPT. An account name may remain. Disable startup in preferences to remove the `Tuunelis.Traduz` entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Exit, then remove the data folder above and the portable folder to clear local settings and profiles. Copies in other apps, browsers or services are separate.
+
+## Português
 
 O Traduz é um projeto independente de Tuunelis. As traduções precisam de internet. O projeto não opera um servidor intermediário, nem inclui publicidade, telemetria própria ou envio automático de relatórios de erro.
 
 ## Ao usar um atalho
 
-O aplicativo usa recursos de acessibilidade do Windows para identificar a seleção. Ele pode consultar localmente o título da janela, o foco, os limites do campo e texto ao redor para conferir a origem e o resultado. A consulta de contexto fica no computador. Campos identificados como senha são bloqueados. A identificação depende do aplicativo de origem. Nunca selecione credenciais ou segredos.
+O aplicativo usa recursos de acessibilidade do Windows para identificar a seleção. Ele pode consultar localmente o título da janela, o foco, os limites do campo e texto ao redor para conferir a origem e o resultado. O texto ao redor usado nessa conferência fica no computador. O perfil do executável pode definir destino, tom e contexto enviados como preferências. Campos identificados como senha são bloqueados. A identificação depende do aplicativo de origem. Nunca selecione credenciais ou segredos.
 
 O pedido enviado diretamente à OpenAI inclui o trecho, instruções, modelo, parâmetros, preferências de tradução e os termos do glossário encontrados. Um ajuste de tom pode incluir o original, a primeira versão e versões anteriores. A conferência no idioma principal inclui a versão escolhida. O servidor também recebe dados técnicos necessários à conexão. Cancelar interrompe a operação local. Um pedido já transmitido pode ter sido processado ou contabilizado.
 
@@ -21,11 +56,16 @@ Os dados locais ficam em `%LOCALAPPDATA%\Tuunelis\Traduz`.
 | Dado | Tratamento |
 |---|---|
 | Conta, identificador da instalação e tokens | A subpasta `ChatGPT` contém o arquivo de sessão protegido pela DPAPI do usuário do Windows. Outros processos com acesso equivalente ao do usuário podem representar risco. |
-| Preferências, atalho, idioma, prática e glossário | Arquivos locais, incluindo um marcador para dispensar a prática no próximo início. O glossário usa codificação reversível. Evite termos sigilosos. |
-| Tradução, correção, versões e histórico | Em memória. A janela aberta conserva o texto. A última tradução pode ser recuperada por até cinco minutos após fechar. O histórico opcional mantém até seis traduções por até cinco minutos. |
+| Preferências, perfis por executável, atalhos, idioma, prática e glossário | Arquivos locais, incluindo um marcador para dispensar a prática no próximo início. O glossário usa codificação reversível. Evite termos sigilosos. |
+| Tradução, correção, versões e histórico | Em memória. A janela aberta conserva o texto. A última tradução pode ser recuperada por até cinco minutos após fechar. O histórico opcional permite busca e mantém até seis traduções por até cinco minutos. |
 | Diagnóstico | Contadores, tempos e memória da sessão. O aplicativo não cria arquivo de histórico das traduções. |
 
-## Cópia de recuperação
+## Área de transferência
+
+O atalho opcional lê o texto simples somente quando acionado. Confira o texto antes de clicar em **Traduzir**. A prévia fica no computador até a confirmação. O resultado abre no painel sem colar. O reconhecimento do aplicativo usa o executável localmente, sem enviar o nome do programa nem o título da janela.
+
+
+O atalho opcional mostra uma prévia local do texto já copiado. O envio à OpenAI exige confirmação. A cópia automática de recuperação funciona separadamente, quando a leitura da seleção falha.
 
 Se o conteúdo atual não puder ser preservado em texto simples, por exemplo por exceder o limite de 6.000 unidades UTF-16, o Traduz não aciona a cópia automática. Se o texto vier apenas da cópia, ele aparece em uma prévia local e só é enviado com sua confirmação. Quando não puder mostrar a prévia inteira, o Traduz interrompe a operação.
 

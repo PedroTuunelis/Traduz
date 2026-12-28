@@ -56,6 +56,9 @@ namespace Traduz {
         });
       }
       historico.DropDownItems.Add(new ToolStripSeparator());
+      historico.DropDownItems.Add(UI.T("Buscar no histórico"),null,(o,e)=>{
+        bandeja.Fechar();SynchronizationContext.Current.Post(_=>BuscarHistorico(),null);
+      });
       historico.DropDownItems.Add(UI.T("Limpar histórico"),null,(o,e)=>{if(!busy){painel.Limpar();Esquecer();}});
     }
     async void Reabrir(long? chave,bool peloAviso){

@@ -19,10 +19,10 @@ $documentos = @('GUIA.md','PRIVACIDADE.md','LICENSE.txt','NOTAS.md','SUPORTE.md'
 $codigo = @(
     'Aplicativo.cs', 'Atalho.cs', 'Bandeja.cs', 'Campo.cs', 'Conta.cs', 'Acesso.cs',
     'Leitura.cs', 'Idiomas.cs', 'Interface.cs', 'Textos.cs', 'Motor.cs', 'Opcoes.cs', 'Preferencias.cs', 'Pratica.cs', 'Selecao.cs',
-    'Versao.cs', 'Versoes.cs', 'Visual.cs', 'MenuVisual.cs', 'Recursos.cs', 'Fluxos.cs','CopiaRecente.cs'
+    'Versao.cs', 'Versoes.cs', 'Visual.cs', 'MenuVisual.cs', 'Recursos.cs', 'Fluxos.cs','CopiaRecente.cs','Extras.cs','Ferramentas.cs','Comandos.cs'
 )
 $testes = @(
-    'CopiaRecenteTest.cs','Marca.cs',
+    'CopiaRecenteTest.cs','Marca.cs','Compatibilidade.cs',
     'Amostra.cs','AtalhoTest.cs', 'Campos.cs', 'ContaTest.cs', 'ContaLocal.cs', 'Clipboard.cs', 'Fluxo.cs', 'Vitrine.cs','Protecao.cs',
     'Identidade.cs', 'Isolado.cs', 'Localizacao.cs', 'Menu.cs', 'MotorTest.cs', 'Opcoes.cs', 'Windows.cs', 'WebLeitura.cs', 'Recursos.cs','PraticaTest.cs'
 )
@@ -32,6 +32,7 @@ $pacotes = [ordered]@{
         'Build.ps1', 'Empacotar.ps1', 'Traduz.csproj', 'Traduz.ico', 'README.md', 'PRODUCT.md', 'DESIGN.md', 'Grafo.ps1',
         'publicacao/Versao.ps1','publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
         'AGENTS.md','.impeccable/design.json','.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
+        'docs/index.html','docs/demo.gif','docs/traduz-en.png','docs/pratica-en.png','docs/COMPATIBILITY.md',
         'docs/traduz.png','docs/conta.png','docs/pratica.png','CONTRIBUTING.md','SECURITY.md',
         'publicacao/Atualizar.ps1','publicacao/ATUALIZACAO.md','publicacao/Testar-Atualizacao.ps1',
         'publicacao/Editor.ps1','publicacao/Publicar.ps1','publicacao/Testar-Fluxo.ps1'

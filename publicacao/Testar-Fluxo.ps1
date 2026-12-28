@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
-# Sem credenciais, GitHub, certificado, rede ou alteracao de arquivos.
+# Sem credenciais, GitHub, certificado ou rede. Apenas arquivos em um laboratorio temporario.
 [CmdletBinding()]
-param()
+param([string]$Laboratorio = [IO.Path]::GetTempPath())
 $ErrorActionPreference = 'Stop'
 $scriptPublicar = Join-Path $PSScriptRoot 'Publicar.ps1'
 $previa = . $scriptPublicar
@@ -16,6 +16,7 @@ function Assert-Recusa([scriptblock]$Teste, [string]$Motivo) {
     throw "Faltou recusa por $Motivo."
 }
 Assert-Recusa { & $scriptPublicar -Acao Publicar } 'Falta aprovacao'
+Assert-Recusa { & $scriptPublicar -Acao PublicarSemAssinatura } 'Falta aprovacao'
 Assert-Recusa { & $scriptPublicar -Acao Assinar } 'repositorio'
 $Tag = $previa.Tag
 $Commit = 'a' * 40
@@ -34,6 +35,14 @@ foreach ($mudanca in @('exemplo','traduz',$Tag,$Commit,$somaZip)) {
     Assert-Recusa { & $scriptPublicar -Acao Publicar @destino -Aprovacao ($texto.Replace($mudanca,'outro')) } 'Aprovacao divergente'
 }
 Assert-Recusa { & $scriptPublicar -Acao Publicar @destino -Aprovacao $texto } 'pasta da execucao'
+if ($PSVersionTable.PSVersion -ge [version]'7.2') {
+    $linhaSem = $texto.Replace('PUBLICAR ', 'PUBLICAR SEM ASSINATURA ')
+    Assert-Recusa { & $scriptPublicar -Acao Publicar @destino -Aprovacao $linhaSem } 'Aprovacao divergente'
+    Assert-Recusa { & $scriptPublicar -Acao PrepararSemAssinatura @destino } 'Nao combine'
+    Assert-Recusa { & $scriptPublicar -Acao PublicarSemAssinatura @semCertificado -Aprovacao $texto -WarningAction Stop 3>$null } 'UNSIGNED'
+    Assert-Recusa { & $scriptPublicar -Acao PublicarSemAssinatura @semCertificado -Aprovacao $texto -WarningAction SilentlyContinue } 'Aprovacao divergente'
+    Assert-Recusa { & $scriptPublicar -Acao PublicarSemAssinatura @semCertificado -Aprovacao $linhaSem -WarningAction SilentlyContinue } 'pasta da execucao'
+}
 $planoTeste = @(foreach ($etapa in 'Fontes','Nucleo','Interface','Distribuicao','Chromium','Sequencia','Entrega','Validacao','Pacote','Integridade') {
     [pscustomobject]@{Nome=$etapa;Depende=@();Estado='ok'}
 })
@@ -114,3 +123,81 @@ function Test-Canal([string]$numero,[bool]$pre) {
 Test-Canal '1.0.0-rc.14' $true
 Test-Canal '1.0.0' $false
 'OK plano, recusas, grafo, notas, anexo e canais estavel e RC em GitHub simulado'
+
+function Test-SemAssinatura {
+    $semAssinatura = $true
+    $nomeZip = $previa.SemAssinatura[0]
+    $dados = @{Validado="$raiz\bin\Traduz.exe"}
+    $titulo = "Traduz $versao (UNSIGNED / SEM ASSINATURA)"
+    $prefixo = "PUBLICAR SEM ASSINATURA github.com/$Repositorio $versao $Tag $Commit "
+    $api = "repos/$Repositorio"
+    $pasta = Join-Path ([IO.Path]::GetFullPath($Laboratorio,$PWD.Path)) ([guid]::NewGuid().ToString('N'))
+    $entrega = Join-Path $pasta 'sem-assinatura'
+    $pacote = Join-Path $pasta 'pacote'
+    [void][IO.Directory]::CreateDirectory($pacote)
+    try {
+        $somas = @{}
+        foreach ($nome in $nomeTeste,$nomeFontes) {
+            $arquivo = Join-Path $pacote $nome
+            $itens = if ($nome -ceq $nomeTeste) {
+                'Traduz.exe','GUIA.md','PRIVACIDADE.md','LICENSE.txt','SUPORTE.md','NOTAS.md'
+            } else { 'Versao.cs','publicacao/Publicar.ps1' }
+            $zip = [IO.Compression.ZipFile]::Open($arquivo, 'Create')
+            try {
+                foreach ($item in $itens) {
+                    $origem = if ($item -ceq 'Traduz.exe') { $dados.Validado } else { Join-Path $raiz $item }
+                    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$origem,$item)
+                }
+            } finally { $zip.Dispose() }
+            Assert-Conteudo $arquivo $itens
+            $somas[$nome] = (Get-FileHash -LiteralPath $arquivo).Hash
+        }
+        $preparo = Invoke-EntregaSemAssinatura $somas
+        Assert-Recusa { Invoke-EntregaSemAssinatura $somas } 'Entrega existente'
+        $somaManifesto = (Get-FileHash -LiteralPath "$entrega\$manifesto").Hash
+        $linhas = @(Get-Content -LiteralPath "$entrega\$manifesto")
+        if ($preparo.ParaRevisao -cne ($prefixo + $somaManifesto) -or $preparo.Notas -cnotmatch 'UNSIGNED / SEM ASSINATURA' -or
+            $linhas.Count -ne 2 -or $linhas[0] -ne "$($somas[$nomeTeste])  $nomeZip" -or
+            $linhas[1] -ne "$($somas[$nomeFontes])  $nomeFontes") { throw 'Manifesto ou aviso incorreto.' }
+        $publicar = $true
+        $script:envio = $null
+        function Publish-Versao { Send-Lancamento }
+        $Aprovacao = $prefixo + ('0'*64)
+        Assert-Recusa { Invoke-EntregaSemAssinatura $somas } 'manifesto diferente'
+        $Aprovacao = $preparo.ParaRevisao
+        $registro = [pscustomobject]@{
+            tag_name=$Tag; draft=$true; prerelease=$candidata; name=$titulo; body=$preparo.Notas; html_url='simulado'
+            assets=@(foreach ($nome in $preparo.Anexos.Keys) {
+                [pscustomobject]@{name=$nome; state='uploaded'; digest="sha256:$($preparo.Anexos[$nome])"}
+            })
+        }
+        foreach ($anexo in $registro.assets) {
+            $salvo = $anexo.digest
+            $anexo.digest = 'sha256:' + ('0'*64)
+            Assert-Recusa { Invoke-EntregaSemAssinatura $somas } 'anexo incorreto'
+            if ($script:envio) { throw 'Rascunho divergente publicado.' }
+            $anexo.digest = $salvo
+        }
+        if ((Invoke-EntregaSemAssinatura $somas) -cne 'simulado' -or $registro.draft -or !$script:envio) {
+            throw 'Fluxo sem assinatura incompleto.'
+        }
+        foreach ($nome in $preparo.Anexos.Keys) {
+            $arquivo = Join-Path $entrega $nome
+            if ($script:criacao -cnotcontains $arquivo) { throw "Anexo ausente em $nome." }
+            $original = [IO.File]::ReadAllBytes($arquivo)
+            [IO.File]::AppendAllText($arquivo,'alterado')
+            Assert-Recusa { Invoke-EntregaSemAssinatura $somas } 'Entrega divergente'
+            [IO.File]::WriteAllBytes($arquivo,$original)
+        }
+        'OK entrega sem assinatura, aprovacao do manifesto, integridade dos tres anexos locais e remotos simulados'
+    } finally {
+        foreach ($nome in $nomeTeste,$nomeFontes) { [IO.File]::Delete("$pacote\$nome") }
+        [IO.Directory]::Delete($pacote)
+        if ([IO.Directory]::Exists($entrega)) {
+            foreach ($nome in $nomeZip,$nomeFontes,$manifesto) { [IO.File]::Delete("$entrega\$nome") }
+            [IO.Directory]::Delete($entrega)
+        }
+        [IO.Directory]::Delete($pasta)
+    }
+}
+if ($PSVersionTable.PSVersion -ge [version]'7.2') { Test-SemAssinatura }

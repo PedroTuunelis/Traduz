@@ -176,7 +176,7 @@ namespace Traduz {
         Visual.Selo(g,82,106+deslocamento,104);
         using(var marca=Visual.Editorial(81))
           TextRenderer.DrawText(g,"Traduz",marca,new Point(207,105+deslocamento),Visual.Ink(0xFFF3E0),Visual.Flags|TextFormatFlags.SingleLine);
-        Escrever(g,"Português  →  Espanhol",96,318+deslocamento,32,Visual.Ink(0xFF9B83),true);
+        Escrever(g,UI.Codigo=="EN"?"English  →  Spanish":"Português  →  Espanhol",96,318+deslocamento,32,Visual.Ink(0xFF9B83),true);
         int y=390+deslocamento;
         foreach(var trecho in original.Split('\n')){
           using(var realce=new SolidBrush(Visual.Ink(0x643833)))
@@ -187,7 +187,7 @@ namespace Traduz {
           }
           y+=68;
         }
-        Atalho(g,96,697+deslocamento,Tecla.Padrao.ToString(),"Traduzir");
+        Atalho(g,96,697+deslocamento,Tecla.Padrao.ToString(),UI.T("Traduzir"));
         int x=744,topo=(b.Height-painel.Height)/2;
         for(int i=42;i>0;i--){
           using(var p=Visual.Round(x-i,topo+12-i,painel.Width+i*2,painel.Height+i*2,28+i))
@@ -197,7 +197,7 @@ namespace Traduz {
           g.SetClip(recorte);
           g.DrawImageUnscaled(painel,x,topo);
         }
-        b.Save(Path.Combine(pasta,"traduz.png"),ImageFormat.Png);
+        b.Save(Path.Combine(pasta,UI.Codigo=="EN"?"traduz-en.png":"traduz.png"),ImageFormat.Png);
       }
     }
     static void TestarPainel(string pasta){
@@ -431,6 +431,115 @@ namespace Traduz {
       }
       Console.WriteLine("OK Leitura: direção, conferência e cópia em "+codigos.Length+" idiomas");
     }
+    static Button Idioma(Leitura tela,string campo){
+      foreach(Control c in tela.Controls)
+        if(c is Button&&c.Visible&&c.AccessibleName!=null&&c.AccessibleName.StartsWith(UI.T(campo)+" · "))return (Button)c;
+      throw new Exception("Seletor ausente: "+campo);
+    }
+    static void TrocarIdiomas(){
+      var dados=new Versoes("Oi","Hola","ES");
+      using(var tela=new Leitura()){
+        int pedidos=0;
+        string origem=null,destino=null;
+        tela.TraduzirPara+=(de,para)=>{pedidos++;origem=de;destino=para;tela.Esperar("Traduzindo…");};
+        var area=new Rectangle(-1100,-90,1100,520);
+        foreach(float escala in new[]{1f,1.25f,1.5f,1.75f,2f}){
+          tela.PrepararLista(dados,area,escala,true);tela.Show();Conferir(tela);
+          int antes=pedidos;
+          Idioma(tela,"Idioma de origem").PerformClick();Conferir(tela);
+          Exigir(area.Contains(tela.Bounds),"Lista de idiomas fora do monitor.");
+          foreach(var codigo in Linguas.Codigos)Botao(tela,Linguas.Nome(codigo));
+          Botao(tela,"Detectar idioma").PerformClick();Conferir(tela);
+          Idioma(tela,"Idioma de destino").PerformClick();Conferir(tela);
+          Botao(tela,"Japonês").PerformClick();
+          Exigir(tela.Conteudo=="Hola"&&dados.Idioma=="ES"&&pedidos==antes,"A escolha sozinha não traduz nem muda a versão.");
+          var confirmar=Botao(tela,"Traduzir novamente");
+          confirmar.PerformClick();confirmar.PerformClick();Conferir(tela);
+          Exigir(origem==null&&destino=="JA"&&pedidos==antes+1&&tela.Esperando,"Origem automática e destino explícito.");
+          tela.Atualizar("Cancelado. Texto preservado.");Conferir(tela);
+          Idioma(tela,"Idioma de origem").PerformClick();
+          Botao(tela,"Francês").PerformClick();
+          Idioma(tela,"Idioma de destino").PerformClick();
+          Botao(tela,"Cancelar").PerformClick();
+          Botao(tela,"Traduzir novamente").PerformClick();
+          Exigir(origem=="FR"&&destino=="JA"&&pedidos==antes+2,"Cancelar deve preservar a escolha anterior.");
+          tela.Atualizar();tela.Limpar();
+        }
+        tela.Mostrar(dados,true,false);
+        Idioma(tela,"Idioma de destino").PerformClick();
+        var esc=Message.Create(tela.Handle,0x100,(IntPtr)27,IntPtr.Zero);
+        Exigir(tela.PreProcessMessage(ref esc)&&tela.Visible&&Idioma(tela,"Idioma de destino").Focused,
+          "Esc deve voltar ao seletor sem fechar a leitura.");
+        tela.Limpar();
+        string anterior=Clipboard.Copia;
+        int janelas=Application.OpenForms.Count;
+        tela.Progresso("Uma");tela.Progresso("Uma frase");
+        var previa=Application.OpenForms[Application.OpenForms.Count-1];
+        Exigir(Application.OpenForms.Count==janelas+1&&previa.Controls.Count==0&&tela.Conteudo==null&&
+          SendMessage(previa.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3&&!previa.ContainsFocus,
+          "Leitura parcial deve ter uma única janela sem ações, cópia ou foco.");
+        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+        var campo=previa.GetType().GetField("trecho",flags);
+        Exigir((string)campo.GetValue(previa)=="Uma frase","A prévia cumulativa não deve duplicar o prefixo.");
+        tela.Limpar();
+        Exigir(previa.IsDisposed&&campo.GetValue(previa)==null&&Clipboard.Copia==anterior,"A prévia não foi descartada.");
+        tela.Mostrar(dados,false,false);tela.Recolher();
+        tela.Progresso("Outro trecho");tela.LimparProgresso();
+        Exigir(tela.Recolhida&&tela.Conteudo=="Hola","Descartar a prévia deve preservar a revisão anterior.");
+        tela.Limpar();
+      }
+      Console.WriteLine("OK Origem automática e explícita, destino, Esc, prévia cumulativa e revisão preservada");
+    }
+    // O material público usa dados fictícios e o mesmo painel da aplicação.
+    static void Internacional(string pasta){
+      UI.Definir("EN");
+      const string original="Can we move the meeting\nto Friday afternoon?";
+      var lista=new Versoes(original,"¿Podemos pasar la reunión al viernes por la tarde?","ES",false,"Natural","EN","EN");
+      lista.Adicionar("Profissional","¿Sería posible reprogramar la reunión para el viernes por la tarde?");
+      var area=new Rectangle(0,0,2560,1440);
+      using(var tela=new Leitura()){
+        tela.PrepararLista(lista,area,2,true);tela.Show();Application.DoEvents();
+        using(var painel=new Bitmap(tela.Width,tela.Height,PixelFormat.Format24bppRgb)){
+          tela.DrawToBitmap(painel,tela.ClientRectangle);
+          var campo=(RichTextBox)tela.Controls[0];
+          Imprimir(painel,campo);VerificarTexto(painel,tela,campo);
+          Cartaz(painel,original,pasta);
+        }
+      }
+      using(var pratica=new Pratica("Insert",false,area,1.5f,new Linguas("EN","ES","PT"),true)){
+        pratica.Show();Application.DoEvents();
+        var partes=new[]{"Select your draft","Press Insert","Read a message","Keep the original"};
+        for(int i=0;i<4;i++){
+          foreach(Control c in pratica.Controls)if(c is TextBox&&i%2==0)((TextBox)c).SelectAll();
+          Application.DoEvents();
+          if(pratica.Etapa!=i)throw new Exception("Etapa inesperada");
+          var tamanho=pratica.ClientSize;
+          using(var b=new Bitmap(pratica.Width,pratica.Height,PixelFormat.Format24bppRgb))
+          using(var arte=new Bitmap(tamanho.Width+108,tamanho.Height+182,PixelFormat.Format24bppRgb))
+          using(var g=Graphics.FromImage(arte)){
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            pratica.DrawToBitmap(b,new Rectangle(Point.Empty,b.Size));
+            Point p=pratica.PointToScreen(Point.Empty);
+            var origem=new Rectangle(p.X-pratica.Left,p.Y-pratica.Top,tamanho.Width,tamanho.Height);
+            using(var fundo=new LinearGradientBrush(new Point(0,arte.Height),new Point(arte.Width,0),
+              Visual.Ink(0x190F14),Visual.Ink(0x51262B)))g.FillRectangle(fundo,0,0,arte.Width,arte.Height);
+            Visual.Selo(g,53,38,50);
+            using(var tipo=Visual.Editorial(40))
+              TextRenderer.DrawText(g,partes[i],tipo,new Point(122,37),Visual.Ink(0xFFF3E0),Visual.Flags|TextFormatFlags.SingleLine);
+            for(int j=0;j<4;j++){
+              using(var pincel=new SolidBrush(Visual.Ink(j<=i?0xFF806D:0x785154)))
+                g.FillEllipse(pincel,arte.Width-150+25*j,59,12,12);
+            }
+            using(var recorte=Visual.Round(54,124,tamanho.Width,tamanho.Height,18)){
+              g.SetClip(recorte);g.DrawImage(b,54,124,origem,GraphicsUnit.Pixel);
+            }
+            arte.Save(Path.Combine(pasta,"step-"+i+".png"),ImageFormat.Png);
+            if(i==3)arte.Save(Path.Combine(pasta,"pratica-en.png"),ImageFormat.Png);
+          }
+          if(i<3)pratica.Avançar();
+        }
+      }
+    }
     public static int Main(string[] args){
       if(args.Length>1){Console.Error.WriteLine("Vitrine.exe [diretório]");return 2;}
       return Isolado.Run(()=>{
@@ -441,6 +550,8 @@ namespace Traduz {
         TestarPainel(pasta);
         Comparar();
         ConferirIdiomas();
+        TrocarIdiomas();
+        if(pasta!=null)Internacional(pasta);
       });
     }
   }

@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
@@ -14,6 +15,7 @@ namespace Traduz {
     readonly Button sair;
     readonly Label atalho;
     readonly string tecla,principal,destino;
+    readonly bool antesDaConta;
     readonly float escala;
     readonly Font corpo,tituloFonte,legenda,frase,outra,botao,traducao;
     const int largura=510,altura=356,tela=165;
@@ -22,9 +24,10 @@ namespace Traduz {
     Rectangle R(int x,int y,int w,int h){return Rectangle.FromLTRB(D(x),D(y),D(x+w),D(y+h));}
     internal int Etapa{get{return etapa;}}
     internal string Texto{get{return trecho.Text;}}
-    internal Pratica(string tecla,bool segundo,Linguas idiomas=null)
-      :this(tecla,segundo,Screen.FromPoint(Cursor.Position).WorkingArea,Visual.Zoom(Cursor.Position),idiomas){}
-    internal Pratica(string tecla,bool segundo,Rectangle area,float zoom,Linguas idiomas=null){
+    internal Pratica(string tecla,bool segundo,Linguas idiomas=null,bool antesDaConta=false)
+      :this(tecla,segundo,Screen.FromPoint(Cursor.Position).WorkingArea,Visual.Zoom(Cursor.Position),idiomas,antesDaConta){}
+    internal Pratica(string tecla,bool segundo,Rectangle area,float zoom,Linguas idiomas=null,bool antesDaConta=false){
+      this.antesDaConta=antesDaConta;
       idiomas=idiomas??Linguas.Padrao;
       principal=idiomas.Principal;destino=idiomas.Destino(segundo);this.tecla=tecla;
       Text=UI.T("Traduz · Praticar atalho");StartPosition=FormStartPosition.CenterScreen;
@@ -58,7 +61,7 @@ namespace Traduz {
       sair.Bounds=R(24,292,100,44);proximo.Bounds=R(274,292,212,44);
       Controls.Add(sair);Controls.Add(proximo);
       sair.Click+=(s,e)=>{
-        if(etapa==0){DialogResult=DialogResult.Cancel;Close();return;}
+        if(etapa==0){DialogResult=antesDaConta?DialogResult.OK:DialogResult.Cancel;Close();return;}
         etapa=etapa==3?2:0;Atualizar();
       };
       trecho.TabIndex=0;sair.TabIndex=1;proximo.TabIndex=2;
@@ -183,8 +186,10 @@ namespace Traduz {
       estado.Bounds=etapa==3?R(24,178,462,46):R(24,229,462,44);
       if(ensaiar)AjustarInstrucao();
       Invalidate();
-      proximo.Text=etapa==3?UI.T("Concluir"):etapa==1?UI.T("Testar mensagem"):UI.T("Simular tradução");
-      sair.Text=etapa==0?UI.T("Fechar"):UI.T("Voltar");
+      proximo.Text=etapa==3?(antesDaConta?UI.T("Conectar o ChatGPT"):UI.T("Concluir")):
+        etapa==1?UI.T("Testar mensagem"):UI.T("Simular tradução");
+      sair.Text=etapa==0?(antesDaConta?UI.T("Pular prática"):UI.T("Fechar")):UI.T("Voltar");
+      sair.Width=Math.Max(D(100),TextRenderer.MeasureText(sair.Text,botao).Width+D(20));
       int w=Math.Max(D(212),TextRenderer.MeasureText(proximo.Text,botao).Width+D(24));
       w=Math.Min(w,D(486)-sair.Right-D(12));
       proximo.Bounds=new Rectangle(D(486)-w,D(292),w,D(44));
@@ -207,22 +212,58 @@ namespace Traduz {
   }
   sealed partial class TraduzApp {
     Pratica pratica;
+    bool praticaVista;
     readonly ToolStripMenuItem aprender=new ToolStripMenuItem(UI.T("Praticar atalho"));
     internal void PrimeiroUso(){
-      if(!Conta.Conectada)BoasVindas();
-      else SugerirPratica();
+      if(Conta.Conectada){SugerirPratica();return;}
+      if(!perfil.Valido||perfil.Iniciar||Conta.Listar().Count!=0||!SemPreferencias(Preferencia.Arquivo)){
+        BoasVindas();return;
+      }
+      SynchronizationContext.Current.Post(_=>ConfigurarInicio(),null);
+    }
+    // Inclusive instalações antigas, sem .perfil, podem ter idioma ou tecla salvos.
+    internal static bool SemPreferencias(string arquivo){
+      foreach(string sufixo in new[]{"",".perfil",".atalho",".pratica",".boasvindas",".extra"}){
+        try{File.GetAttributes(arquivo+sufixo);return false;}
+        catch(FileNotFoundException){}
+        catch(DirectoryNotFoundException){}
+        catch(IOException){return false;}
+        catch(UnauthorizedAccessException){return false;}
+        catch(System.Security.SecurityException){return false;}
+      }
+      return true;
+    }
+    internal static Linguas SugerirIdiomas(CultureInfo windows){
+      string principal=UI.Resolver("auto",windows);
+      if(principal=="PT")return Linguas.Padrao;
+      if(principal=="EN")return new Linguas("EN","ES","PT");
+      return new Linguas(principal,"EN",principal=="ES"?"PT":"ES");
+    }
+    void ConfigurarInicio(){
+      if(quit||busy||configurando||warming)return;
+      configurando=true;hint.Clear();UpdateTip();
+      try{
+        using(gravador=new Opcoes(Rectangle.Empty,0,SugerirIdiomas(CultureInfo.CurrentUICulture),conflict,SalvarOpcoes)){
+          if(gravador.ShowDialog()!=DialogResult.OK||quit)return;
+        }
+      }catch(Exception){if(!quit)hint.Set(3,"Não consegui abrir as preferências.","");return;}
+      finally{gravador=null;configurando=false;if(!quit)UpdateTip();}
+      if(Praticar(true)==DialogResult.OK&&!quit)AbrirConta();
     }
     void SugerirPratica(){
-      if(!File.Exists(Preferencia.Arquivo+".pratica"))
+      if(!praticaVista&&!File.Exists(Preferencia.Arquivo+".pratica"))
         SynchronizationContext.Current.Post(_=>MostrarPratica(),null);
     }
-    void MostrarPratica(){
-      if(quit||configurando||busy)return;
+    void MostrarPratica(){Praticar(false);}
+    DialogResult Praticar(bool antesDaConta){
+      if(quit||configurando||busy)return DialogResult.Cancel;
       configurando=true;hint.Clear();painel.Recolher();UpdateTip();
       try{
-        using(pratica=new Pratica(hot.Registered?hot.Atual.ToString():null,segundo,perfil.Idiomas)){
-          pratica.ShowDialog();
+        using(pratica=new Pratica(hot.Registered?hot.Atual.ToString():null,segundo,perfil.Idiomas,antesDaConta)){
+          var resultado=pratica.ShowDialog();
+          praticaVista=true;
           Preferencia.Gravar(Preferencia.Arquivo+".pratica","1");
+          return resultado;
         }
       }finally{pratica=null;configurando=false;if(!quit)UpdateTip();}
     }

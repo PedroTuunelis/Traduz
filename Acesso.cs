@@ -23,12 +23,14 @@ namespace Traduz {
     internal bool Alterada {get;private set;}
     readonly float escala;
     readonly Font principal,explicacao,nota,acao;
+    readonly string primeiraTraducao;
     const int largura=476,altura=384,faixa=136;
     int extraFaixa;
     int D(int n){return (int)Math.Round(n*escala);}
     Rectangle R(int x,int y,int w,int h){return Rectangle.FromLTRB(D(x),D(y),D(x+w),D(y+h));}
     internal Acesso():this(Visual.Zoom(Cursor.Position)){}
-    internal Acesso(float zoom){
+    internal Acesso(float zoom,string primeiraTraducao=null){
+      this.primeiraTraducao=primeiraTraducao;
       escala=zoom;
       Text="Traduz · "+UI.T("Conta ChatGPT");
       Visual.Moldura(this,tema);
@@ -113,7 +115,11 @@ namespace Traduz {
         foreach(Control c in Controls)if(c.Top>=rotulo.Bottom)c.Top+=extra;
         rotulo.Height=h;
         if(!Visible)ClientSize=new Size(D(largura),ClientSize.Height+extra);
-        else AutoScrollMinSize=new Size(D(largura),fechar.Bottom-AutoScrollPosition.Y+D(15));
+        else{
+          var area=Screen.FromControl(this).WorkingArea;
+          if(Bottom+extra<=area.Bottom)Height+=extra;
+          AutoScrollMinSize=new Size(D(largura),fechar.Bottom-AutoScrollPosition.Y+D(15));
+        }
       }finally{ResumeLayout(true);}
       Invalidate();
     }
@@ -138,9 +144,14 @@ namespace Traduz {
       bool atual=Selecionada!=null&&Selecionada==Conta.Ativa;
       continuar.Text=confirmar?UI.T("Entendi"):atual&&Conta.Conectada?UI.T("Concluir"):UI.T("Continuar com ChatGPT");
       sair.Visible=atual&&!confirmar;
+      sair.Width=Math.Max(D(122),TextRenderer.MeasureText(sair.Text,acao,Size.Empty,Visual.Flags).Width+D(16));
       uso.Left=atual&&!confirmar?sair.Right+D(8):sair.Left;
       sair.Enabled=contas.Enabled=continuar.Enabled=operacao==null;
       fechar.Text=operacao==null?UI.T("Fechar"):UI.T("Cancelar");
+      fechar.Width=Math.Max(D(100),TextRenderer.MeasureText(fechar.Text,acao,Size.Empty,Visual.Flags).Width+D(16));
+      fechar.Left=continuar.Right-fechar.Width;
+      uso.Width=Math.Min(fechar.Left-uso.Left-D(8),Math.Max(D(144),
+        TextRenderer.MeasureText(uso.Text,acao,Size.Empty,Visual.Flags).Width+D(16)));
       // Nunca disparar autorização por Enter acidental na lista.
       AcceptButton=confirmar?continuar:null;
     }
@@ -163,7 +174,7 @@ namespace Traduz {
       passo.Text=confirmar?UI.T("Conta conectada"):UI.T("Você vai autorizar o acesso no navegador.");
       passo.ForeColor=confirmar?tema.blue:tema.fg;
       estado.ForeColor=aviso==null?tema.sub:tema.gold;
-      estado.Text=aviso??(confirmar?UI.T("Selecione uma frase e pressione o atalho indicado no menu do Traduz. Para trocar de idioma, use o ícone perto do relógio."):
+      estado.Text=aviso??(confirmar?primeiraTraducao??UI.T("Selecione uma frase e pressione o atalho indicado no menu do Traduz. Para trocar de idioma, use o ícone perto do relógio."):
         UI.T("A OpenAI recebe o texto selecionado e os termos do glossário que aparecem nele. Use apenas conteúdo autorizado."));
       Invalidate();
       Botoes();
@@ -225,7 +236,10 @@ namespace Traduz {
       configurando=true;hint.Clear();painel.Recolher();UpdateTip();
       if(preCarga!=null){preCarga.Cancel();preCarga=null;}
       try{
-        using(var acesso=new Acesso()){
+        string guia=hot.Registered&&perfil.Valido?
+          UI.F("Em um rascunho, selecione uma frase em {0} e pressione {1} para traduzir para {2}. Revise antes de enviar.",
+            Linguas.Texto(perfil.Idiomas.Principal),hot.Atual,Linguas.Texto(perfil.Idiomas.Destino(segundo))):null;
+        using(var acesso=new Acesso(Visual.Zoom(Cursor.Position),guia)){
           acesso.ShowDialog();
           if(quit)return;
           if(acesso.Alterada||engine.ContaMudou){

@@ -127,6 +127,27 @@ namespace Traduz {
     static bool Estavel(uint seq,IntPtr dono){
       return seq!=0&&GetClipboardOwner()==dono&&GetClipboardSequenceNumber()==seq;
     }
+    // Leitura pedida pelo atalho dedicado. Não copia, esvazia nem restaura nada.
+    internal static string Previa(out uint sequencia){
+      sequencia=0;
+      if(!OpenClipboard(IntPtr.Zero))return null;
+      char[] dados=null;
+      try{
+        uint versao=GetClipboardSequenceNumber();
+        IntPtr dono=GetClipboardOwner();
+        bool texto,restauravel,vazia;
+        int processo=Dono(dono);
+        if(versao==0||dono!=IntPtr.Zero&&(processo<=0||Protegido(Processo(processo)))||
+           !Formatos(versao==restaurada,out texto,out restauravel,out vazia)||!texto)return null;
+        dados=Texto(true);
+        if(dados==null||!Estavel(versao,dono))return null;
+        sequencia=versao;
+        return new string(dados);
+      }finally{Apagar(dados);CloseClipboard();}
+    }
+    internal static bool Atual(uint sequencia){
+      return sequencia!=0&&sequencia==GetClipboardSequenceNumber();
+    }
     internal static CopiaRecente Preparar(int pid,IntPtr janela){
       if(pid<=0||janela==IntPtr.Zero||Protegido(Processo(pid))||!OpenClipboard(IntPtr.Zero))return null;
       var c=new CopiaRecente(pid,janela);

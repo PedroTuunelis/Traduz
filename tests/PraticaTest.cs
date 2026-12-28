@@ -11,12 +11,12 @@ namespace Traduz {
     static void Exigir(bool ok,string caso){
       if(!ok)throw new Exception(caso);
     }
-    static Button Botao(Pratica tela,string nome){
+    static Button Botao(Form tela,string nome){
       foreach(Control c in tela.Controls)
         if(c is Button&&c.Visible&&c.Enabled&&c.Text==nome)return (Button)c;
       throw new Exception("Ação ausente: "+nome);
     }
-    static bool Informa(Pratica tela,string parte){
+    static bool Informa(Form tela,string parte){
       foreach(Control c in tela.Controls)
         if(c is Label&&c.Visible&&c.Text.Contains(parte))return true;
       return false;
@@ -149,9 +149,73 @@ namespace Traduz {
         }
       Console.WriteLine("OK Prática: "+frases.Count+" frases locais em cinco escalas");
     }
+    static void AntesDaConta(){
+      string arquivo=Preferencia.Arquivo,conta=Conta.Ativa;
+      int pedidos=MotorTest.Pedidos;
+      Exigir(TraduzApp.SemPreferencias(arquivo),"O teste de início exige um perfil vazio.");
+      try{
+        Conta.Ativa=null;
+        foreach(string sufixo in new[]{"",".perfil",".atalho",".pratica",".boasvindas",".extra"}){
+          File.WriteAllText(arquivo+sufixo,"legado");
+          Exigir(!TraduzApp.SemPreferencias(arquivo)&&File.ReadAllText(arquivo+sufixo)=="legado",
+            "Não oferecer nova configuração sobre "+sufixo);
+          File.Delete(arquivo+sufixo);
+        }
+        using(var p=new Pratica("Insert",false,Linguas.Padrao,true)){
+          p.Shown+=(s,e)=>Botao(p,"Pular prática").PerformClick();
+          Exigir(p.ShowDialog()==DialogResult.OK&&p.Etapa==0&&!Conta.Conectada,"Pular não autoriza a conta.");
+        }
+        // Percorre as janelas reais, com atalho, arquivos, login e motor do ambiente FLUXO.
+        using(var app=new TraduzApp())
+        using(var passo=new Timer{Interval=40}){
+          Exception falha=null;int etapa=0;
+          var tempo=System.Diagnostics.Stopwatch.StartNew();
+          passo.Tick+=(s,e)=>{
+            Form janela=null;
+            foreach(Form f in Application.OpenForms)
+              if(f.Visible&&(f is Opcoes||f is Acesso||f is Pratica)){janela=f;break;}
+            try{
+              Exigir(tempo.ElapsedMilliseconds<12000,"Tempo esgotado no primeiro uso, etapa "+etapa);
+              if(janela==null)return;
+              if(etapa==0){
+                Exigir(janela is Opcoes&&!Conta.Conectada,"Início deve vir antes da conta.");
+                ((ComboBox)janela.Controls["Primeiro idioma secundário"]).SelectedItem="Francês";
+                ((Button)janela.Controls["Restaurar"]).PerformClick();
+                etapa++;Botao(janela,"Salvar e praticar").PerformClick();
+              }else if(etapa==1){
+                var p=janela as Pratica;
+                Exigir(p!=null&&!Conta.Conectada&&Informa(p,"Ctrl + Shift + E")&&Informa(p,"não usa sua cota"),
+                  "A prática usa a combinação escolhida sem conta.");
+                p.Avançar();p.Avançar();p.Avançar();
+                Exigir(p.Etapa==3&&p.Texto==Pratica.Exemplo("FR",true),"Prática no destino escolhido.");
+                etapa++;Botao(p,"Conectar o ChatGPT").PerformClick();
+              }else if(etapa==2){
+                Exigir(janela is Acesso&&!Conta.Conectada&&MotorTest.Pedidos==pedidos&&janela.AcceptButton==null,
+                  "Nenhum pedido ou autorização automática antes de conectar.");
+                etapa++;Botao(janela,"Continuar com ChatGPT").PerformClick();
+              }else if(Conta.Conectada&&janela.AcceptButton!=null){
+                Exigir(Informa(janela,"Ctrl + Shift + E")&&Informa(janela,"francês")&&Informa(janela,"português"),
+                  "Guia precisa usar a tecla e os idiomas salvos.");
+                etapa++;passo.Stop();Botao(janela,"Entendi").PerformClick();
+              }
+            }catch(Exception ex){falha=ex;passo.Stop();if(janela!=null)janela.Close();}
+          };
+          try{
+            app.PrimeiroUso();passo.Start();Application.DoEvents();
+            if(falha!=null)throw falha;
+            Exigir(etapa==4&&Perfil.Ler(Perfil.Caminho).Idiomas.Primeiro=="FR"&&File.Exists(arquivo+".pratica")&&
+              File.Exists(arquivo+".boasvindas"),"O fluxo inicial deve salvar idiomas e dispensar nova prática.");
+            Console.WriteLine("OK configuração, prática local, login simulado e guia personalizado");
+          }finally{app.ExitThread();}
+        }
+      }finally{
+        Conta.Ativa=conta;
+        foreach(string sufixo in new[]{"",".perfil",".atalho",".pratica",".boasvindas",".extra"})File.Delete(arquivo+sufixo);
+      }
+    }
     public static int Main(string[] args){
       if(args.Length>1){Console.Error.WriteLine("PraticaTest.exe [diretório]");return 2;}
-      return Isolado.Run(()=>{
+      int resultado=Isolado.Run(()=>{
         Application.EnableVisualStyles();
         string pasta=args.Length==0?null:Directory.CreateDirectory(args[0]).FullName;
         var area=new Rectangle(0,0,2560,1440);
@@ -176,6 +240,8 @@ namespace Traduz {
           Exigir(tela.ShowDialog()==DialogResult.Cancel&&tela.Etapa==2,"Esc deve sair também na mensagem.");
         }
       });
+      if(resultado!=0)return resultado;
+      return Isolado.Run(()=>{Application.EnableVisualStyles();AntesDaConta();});
     }
   }
 }

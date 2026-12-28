@@ -24,6 +24,7 @@ namespace Traduz {
     internal readonly Dictionary<int,string> Conferencias=new Dictionary<int,string>();
     int alternativas;
     internal readonly string TomInicial;
+    internal string Contexto;
     internal Versoes(string original,string inicial,string idioma,bool semTroca=false,string tom="Natural",string principal="PT",string idiomaOrigem=null){
       Original=original;Idioma=idioma;OriginalMantido=semTroca;Principal=principal;
       TomInicial=tom;
@@ -41,7 +42,7 @@ namespace Traduz {
     internal Versoes Reutilizar(){
       var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial,Principal,IdiomaOrigem);
       for(int i=1;i<Textos.Count;i++){nova.Textos.Add(Textos[i]);nova.Rotulos.Add(Rotulos[i]);}
-      nova.alternativas=alternativas;nova.OriginalCorrigido=OriginalCorrigido;
+      nova.Contexto=Contexto;nova.alternativas=alternativas;nova.OriginalCorrigido=OriginalCorrigido;
       foreach(var item in alertas)nova.alertas.Add(item.Key,item.Value);
       foreach(var item in Conferencias)nova.Conferencias.Add(item.Key,item.Value);
       return nova;
@@ -135,6 +136,7 @@ namespace Traduz {
         string[] anteriores=lista.Textos.GetRange(1,lista.Textos.Count-1).ToArray();
         string trecho=lista.Textos[indice];
         if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
+        AplicarEstilo(lista.TomInicial,lista.Contexto);
         string texto=await Task.Run(()=>corrigir?engine.Especial(lista.Original,"corrigir",token):reversa?engine.Conferir(trecho,lista.Principal,token,lista.Idioma):
           engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token,lista.IdiomaOrigem));
         if(!quit&&!token.IsCancellationRequested&&lista==versoes&&painel.Visible){

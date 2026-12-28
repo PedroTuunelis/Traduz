@@ -74,8 +74,11 @@ namespace Traduz {
     int ativo,proximo=3911;
     public bool Registered {get{return ativo!=0;}}
     internal Tecla Atual {get;private set;}
-    public Atalho(){
-      Atual=Ler();
+    public Atalho(bool opcional=false){
+      if(opcional)return;
+      Atual=Ler();Abrir();
+    }
+    void Abrir(){
       CreateHandle(new CreateParams{Caption="Traduz · Atalho",Parent=new IntPtr(-3)});
     }
     int NovoId(){
@@ -85,6 +88,8 @@ namespace Traduz {
     }
     int Reservar(Tecla tecla){
       // Um novo ID por registro descarta mensagens pendentes, mesmo ao retomar o mesmo atalho.
+      if(encerrado)return 0;
+      if(Handle==IntPtr.Zero)Abrir();
       if(Handle==IntPtr.Zero)return 0;
       int id=NovoId();
       return RegisterHotKey(Handle,id,SemRepetir|Modificadores(tecla),(uint)tecla.Virtual)?id:0;
@@ -97,7 +102,7 @@ namespace Traduz {
       if(!Registered)return;
       UnregisterHotKey(Handle,ativo);ativo=0;
     }
-    internal bool Trocar(Tecla nova,bool pausado,out string erro){
+    internal bool Trocar(Tecla nova,bool pausado,out string erro,bool persistir=true){
       erro=null;
       if(nova==null){erro="Escolha um atalho.";return false;}
       if(Registered&&nova.Combinacao==Atual.Combinacao){
@@ -108,7 +113,7 @@ namespace Traduz {
       int id=Reservar(nova);
       if(id==0){erro=UI.T("{atalho} está em uso ou indisponível.").Replace("{atalho}",nova.ToString());return false;}
       try{
-        if(!Preferencia.Gravar(Caminho,((int)nova.Combinacao).ToString(CultureInfo.InvariantCulture))){
+        if(persistir&&!Preferencia.Gravar(Caminho,((int)nova.Combinacao).ToString(CultureInfo.InvariantCulture))){
           erro="Não consegui salvar o atalho.";return false;
         }
         if(ativo!=0){UnregisterHotKey(Handle,ativo);ativo=0;}
@@ -127,6 +132,7 @@ namespace Traduz {
       }
       base.WndProc(ref msg);
     }
-    public void Dispose(){Pause();if(Handle!=IntPtr.Zero)DestroyHandle();}
+    bool encerrado;
+    public void Dispose(){encerrado=true;Pause();if(Handle!=IntPtr.Zero)DestroyHandle();}
   }
 }

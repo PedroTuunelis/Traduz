@@ -139,11 +139,11 @@ namespace Traduz {
       reconnectItem=menu.Items.Add("Reconectar ao ChatGPT",null,(o,e)=>{if(!quit&&!busy&&!warming){notice.Visible=false;Preparar(true);}});
       reconnectItem.Name="Reconectar";
       exitItem=new ToolStripMenuItem("Sair",null,(o,e)=>{if(!busy)ExitThread();});
-      ConfigurarVersoes();
+      ConfigurarVersoes();InstalarExtras();
       toggle.Click+=(o,e)=>{
         if(busy||quit)return;
         hint.Clear();notice.Visible=false;
-        if(hot.Registered){painel.Limpar();Esquecer();hot.Pause();keyOK.Reset();paused=true;toggle.Text=UI.F("Retomar {0}",hot.Atual);}
+        if(hot.Registered){painel.Limpar();Esquecer();PausarExtras();hot.Pause();keyOK.Reset();paused=true;toggle.Text=UI.F("Retomar {0}",hot.Atual);}
         else Activate();
         UpdateTip();
       };
@@ -157,7 +157,7 @@ namespace Traduz {
       Recursos();
       menu.Items.Insert(1,status);menu.Items.Insert(2,notice);
       menu.Items.AddRange(new ToolStripItem[]{lang,rever,historico,new ToolStripSeparator(),
-        preferencias,contaMenu,usoMenu,aprender,diagnostico,new ToolStripSeparator(),toggle,exitItem});
+        preferencias,contaMenu,usoMenu,aprender,diagnostico,sobre,new ToolStripSeparator(),toggle,exitItem});
 #if FLUXO
       engine.TestMode="partial";
 #else
@@ -200,7 +200,7 @@ namespace Traduz {
       UpdateTip();
     }
     void Cancelar(){
-      if(quit||!busy||selection==null||!selection.Cancel())return;
+      if(quit||!busy||!enviandoCopia&&(selection==null||!selection.Cancel()))return;
       guard.Stop();cancel.Cancel();
       if(warming&&conexao!=null&&etapa=="Conectando…")conexao.Cancel();
       UpdateTip();
@@ -212,7 +212,9 @@ namespace Traduz {
       hint.Set(1,texto,"",operacao);
     }
     void Vigiar(){
-      if(quit||!busy||selection==null)return;
+      if(quit||!busy)return;
+      if(enviandoCopia){if(Selecao.Down(27))Cancelar();return;}
+      if(selection==null)return;
       if(selection.Gravando){
         guard.Stop();
         // O botão deixa de estar disponível assim que a escrita começa.
@@ -227,7 +229,7 @@ namespace Traduz {
     void Activate(){
       paused=false;conflict=!hot.Register();
       if(!conflict){
-        toggle.Text=UI.F("Pausar {0}",hot.Atual);keyOK.Set();
+        toggle.Text=UI.F("Pausar {0}",hot.Atual);keyOK.Set();AtivarExtras();
       }
       else{toggle.Text=UI.F("Tentar ativar {0}",hot.Atual);hint.Set(3,UI.F("{0} já está em uso por outro aplicativo.",hot.Atual),"");}
     }
@@ -249,7 +251,7 @@ namespace Traduz {
       status.Text=ContaAtual(UI.T(st));
       if(limiteUso&&!paused&&!conflict&&!busy&&!warming)status.Text=UI.T("Limite do plano atingido");
       Visual.Tray.EstadoNoTopo(menu);
-      toggle.Enabled=exitItem.Enabled=!busy&&!configurando;
+      sobre.Enabled=toggle.Enabled=exitItem.Enabled=!busy&&!configurando;
       rever.Enabled=!busy&&!configurando;
       preferencias.Enabled=!busy&&!configurando&&!warming;
       menu.Items[0].Enabled=preferencias.Enabled;
@@ -333,7 +335,7 @@ namespace Traduz {
       // receber o atalho antes de a guarda geral dispensá-lo.
       if(pratica!=null){if(pratica.ContainsFocus)pratica.Avançar();return;}
       if(configurando){if(gravador!=null)gravador.ReceberAtalho(hot.Atual);return;}
-      if(busy&&hint.AguardaConfirmacao){hint.Confirmar();return;}
+      if(busy&&hint.AguardaConfirmacao){if(!usandoSegundo)hint.Confirmar();return;}
       Executar();
     }
     static bool Transitoria(Exception erro){
@@ -352,13 +354,14 @@ namespace Traduz {
       guard.Stop();
       var revisao=new Versoes(resultado.Original,resultado.Textos[0],resultado.Idioma,false,
         resultado.TomInicial,resultado.Principal,resultado.IdiomaOrigem){
-        InsercaoParcial=true,Aviso="Inserção não confirmada. Compare os textos antes de enviar."
+        Contexto=resultado.Contexto,InsercaoParcial=true,Aviso="Inserção não confirmada. Compare os textos antes de enviar."
       };
       Lembrar(revisao,chave);
       hint.Set(3,"Inserção não confirmada. Veja Última tradução no menu.","");
       return false;
     }
-    async void Executar(Selecao repetir=null){
+    bool usandoSegundo;
+    async void Executar(Selecao repetir=null,bool segundoAtalho=false){
       if(quit||configurando||!hot.Registered)return;
       if(!busy&&!Conta.Conectada){AbrirConta();return;}
       if(!busy&&engine.ContaMudou){painel.Limpar();Esquecer();hint.Set(3,"A conta mudou. Reinicie o Traduz.","");return;}
@@ -374,9 +377,11 @@ namespace Traduz {
       if(painel.Visible)painel.Recolher();
       hint.Clear();notice.Visible=false;hint.Leitura=false;hint.IdiomaResultado=null;
       bool local=false;
-      string principal=perfil.Idiomas.Principal,destino=perfil.Idiomas.Destino(segundo);
-      string chave=(principal+"-"+destino).ToLowerInvariant();
-      Selecao.TeclaAtiva=hot.Atual.Virtual;
+      bool lado=segundo;
+      usandoSegundo=segundoAtalho;
+      var tecla=segundoAtalho?segundoHot.Atual:hot.Atual;
+      Selecao.TeclaAtiva=tecla.Virtual;
+      string principal=perfil.Idiomas.Principal,destino=perfil.Idiomas.Destino(segundoAtalho||lado);
       busy=true;ready.Reset();cancel=new CancellationTokenSource();
       var clock=operacao=Stopwatch.StartNew();etapa=null;
       var token=cancel.Token;
@@ -384,13 +389,17 @@ namespace Traduz {
       long captura=0,envio=0,fim=0;
       try{
         var draft=repetir??new Selecao();selection=draft;guard.Start();
+        var regra=extras.Procurar(draft.Processo);
+        if(regra!=null&&!segundoAtalho&&regra.Destino!=principal)destino=regra.Destino;
+        string tom=regra==null?perfil.Tom:regra.Tom,contexto=regra==null?perfil.Contexto:regra.Contexto;
+        string chave=Modo(principal,destino,regra);
         if(repetir!=null){
           await draft.ValidarParaEnvio();lendo=draft.SomenteLeitura;
         }else lendo=await draft.CapturarAutomatico();
         if(draft.PrecisaConfirmar){
           token.ThrowIfCancellationRequested();
           etapa="Confirmar seleção";
-          hint.PedirConfirmacao(draft.Text,hot.Atual.ToString());
+          hint.PedirConfirmacao(draft.Text,tecla.ToString());
           while(hint.AguardaConfirmacao)await Task.Delay(30,token);
           if(!hint.Confirmou){Cancelar();return;}
           var soltar=Stopwatch.StartNew();
@@ -438,7 +447,10 @@ namespace Traduz {
           }else{
             if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
             Action conferir=()=>draft.ValidarParaEnvio().GetAwaiter().GetResult();
-            translated=await Task.Run(()=>engine.Translate(draft.Text,token,principal,destino,conferir));
+            AplicarEstilo(tom,contexto);
+            var parcial=lendo?Parciais(cancel,draft):null;
+            translated=await Task.Run(()=>engine.Translate(draft.Text,token,principal,destino,conferir,parcial));
+            painel.LimparProgresso();
             idioma=engine.IdiomaResultado;aviso=engine.MotivoRevisao;
           }
         }
@@ -455,7 +467,7 @@ namespace Traduz {
         if(!draft.SameTarget())throw new TraduzError("Cancelado. Texto preservado.");
         hint.IdiomaResultado=idioma;
         var resultado=local?anterior.Lista.Reutilizar():
-          new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal,engine.IdiomaOrigem){Aviso=aviso};
+          new Versoes(draft.Text,translated,idioma,false,tom,principal,engine.IdiomaOrigem){Aviso=aviso,Contexto=contexto};
         // Translate valida e prepara o motor internamente. Nada a reabrir aqui.
         if(lendo||aviso!=null){
           LerResultado(resultado,chave,finished,aviso!=null);return;
@@ -463,6 +475,21 @@ namespace Traduz {
         if(String.Equals(translated.Trim(),draft.Text.Trim(),StringComparison.Ordinal)){
           Lembrar(resultado,chave);
           hint.Set(4,"Sem alteração",Program.Seconds(finished));return;
+        }
+        if(extras.Revisar){
+          etapa="Confirmar seleção";
+          if(!hint.PedirRevisao(translated,tecla.ToString())){
+            LerResultado(resultado,chave,finished,true);return;
+          }
+          while(hint.AguardaConfirmacao)await Task.Delay(30,token);
+          if(!hint.Confirmou){Cancelar();return;}
+          var soltar=Stopwatch.StartNew();
+          while(Selecao.KeysDown()&&soltar.ElapsedMilliseconds<1900)await Task.Delay(16,token);
+          token.ThrowIfCancellationRequested();
+          if(Selecao.KeysDown())throw new TraduzError("Solte o atalho e tente de novo.");
+          Progresso("Conferindo seleção…");
+          await draft.ValidarParaEnvio();
+          if(draft.SomenteLeitura){LerResultado(resultado,chave,finished,true);return;}
         }
         try{
           await draft.Exchange(translated,clock,()=>{
@@ -473,7 +500,7 @@ namespace Traduz {
         catch(TraduzError){
           if(!quit&&draft.InsercaoParcial){
             if(!ConferirAposInsercao(draft,resultado,chave))return;
-            resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal,resultado.IdiomaOrigem);
+            resultado=new Versoes(draft.Text,translated,idioma,false,tom,principal,resultado.IdiomaOrigem){Contexto=contexto};
             resultado.InsercaoParcial=true;
             resultado.Aviso="Inserção parcial. Compare os textos antes de enviar.";
             LerResultado(resultado,chave,finished);return;
@@ -485,7 +512,7 @@ namespace Traduz {
         if(quit||token.IsCancellationRequested)return;
         if(!ConferirAposInsercao(draft,resultado,chave))return;
         if(draft.ResultadoFinal==Resultado.Truncado){
-          resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal,resultado.IdiomaOrigem){InsercaoParcial=true};
+          resultado=new Versoes(draft.Text,translated,idioma,false,tom,principal,resultado.IdiomaOrigem){Contexto=contexto,InsercaoParcial=true};
           resultado.Aviso="O editor cortou o texto. Revise antes de enviar.";
           LerResultado(resultado,chave,finished);return;
         }
@@ -495,6 +522,7 @@ namespace Traduz {
         }
         Lembrar(resultado,chave);
         Report(clock.ElapsedMilliseconds,draft.ResultadoFinal);
+        OferecerVolta(draft,resultado);
       }catch(Exception ex){
         fim=0;
         if(!quit&&!token.IsCancellationRequested){
@@ -505,10 +533,10 @@ namespace Traduz {
             var ativo=perfil;
             hint.OferecerNovaTentativa(ex is TimeoutException?"Tempo esgotado":"Conexão interrompida",()=>{
               hint.Clear();
-              if(ativo!=perfil||perfil.Idiomas.Destino(segundo)!=destino||!anterior.SameTarget()||engine.ContaMudou){
+              if(ativo!=perfil||lado!=segundo||!anterior.SameTarget()||engine.ContaMudou){
                 hint.Set(3,"Selecione o trecho novamente.","");return;
               }
-              Executar(anterior);
+              Executar(anterior,segundoAtalho);
             });
           }else hint.Set(3,Describe(ex),"");
         }
@@ -517,7 +545,8 @@ namespace Traduz {
         if(token.IsCancellationRequested)medidas.Canceladas++;
         else if(fim>0)medidas.Medir(captura,envio,fim,clock.ElapsedMilliseconds,local,engine.CatalogoMs,engine.FirstTextMs);
         Selecao.TeclaAtiva=hot.Atual.Virtual;
-        busy=false;selection=null;etapa=null;operacao=null;
+        if(!quit)painel.LimparProgresso();
+        usandoSegundo=false;busy=false;selection=null;etapa=null;operacao=null;
         cancel.Dispose();cancel=null;
         if(!quit){
           guard.Stop();
@@ -541,7 +570,7 @@ namespace Traduz {
       validade.Stop();validade.Dispose();versoes=null;
       manutencao.Stop();manutencao.Dispose();recentes.Limpar();
       if(selection!=null && selection.Cancel() && cancel!=null)cancel.Cancel();
-      guard.Stop();hot.Dispose();keyOK.Reset();ready.Reset();tray.Visible=false;
+      guard.Stop();segundoHot.Dispose();copiaHot.Dispose();hot.Dispose();keyOK.Reset();ready.Reset();tray.Visible=false;
       bandeja.Dispose();engine.Dispose();painel.Dispose();hint.Dispose();menu.Dispose();tray.Dispose();guard.Dispose();ready.Dispose();keyOK.Dispose();
       base.ExitThreadCore();
     }

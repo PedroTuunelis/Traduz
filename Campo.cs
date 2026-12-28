@@ -8,7 +8,7 @@ using System.Windows.Automation.Text;
 
 namespace Traduz {
   // Só a seleção é enviada. As posições e o valor local servem para conferir o destino.
-  internal sealed class Campo {
+  internal sealed partial class Campo {
 #if TEST
     internal static int LimiteSimulado=Int32.MaxValue;
     internal static int Limite(IntPtr controle){return LimiteSimulado;}
@@ -24,6 +24,28 @@ namespace Traduz {
       return (int)Math.Min((ulong)Int32.MaxValue,valor.ToUInt64());
     }
 #endif
+#if !TEST
+    [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)]
+    static extern IntPtr ConsultarTexto(IntPtr controle,uint msg,IntPtr w,System.Text.StringBuilder l,uint flags,uint ms,out UIntPtr r);
+    [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)]
+    static extern IntPtr EnviarTexto(IntPtr controle,uint msg,IntPtr w,string l,uint flags,uint ms,out UIntPtr r);
+    // RichEdit do Bloco de Notas pode corromper sequências VK_PACKET. Use uma
+    // única edição Unicode desfeita pelo próprio editor. As mensagens são < WM_USER.
+    internal bool ConfereRichEdit(IntPtr controle){
+      if(!Editavel||!PosicaoValida||Valor.Length>MaxLocal||!IsWindowUnicode(controle))return false;
+      UIntPtr resposta;
+      var texto=new System.Text.StringBuilder(MaxLocal*2+2);
+      if(ConsultarTexto(controle,0x0D,new IntPtr(texto.Capacity),texto,0x23,150,out resposta)==IntPtr.Zero||
+         resposta.ToUInt64()>=(ulong)(texto.Capacity-1)||Normal(texto.ToString())!=Valor)return false;
+      // RichEdit 2+ conta CR como uma posição, inclusive quando WM_GETTEXT usa CRLF.
+      return EnviarComPrazo(controle,0xB0,IntPtr.Zero,IntPtr.Zero,0x23,100,out resposta)!=IntPtr.Zero&&
+        resposta.ToUInt64()==(ulong)(Inicio|((Inicio+Trecho.Length)<<16));
+    }
+    internal static bool TrocarRichEdit(IntPtr controle,string texto){
+      UIntPtr r;
+      return EnviarTexto(controle,0xC2,new IntPtr(1),texto,0x23,400,out r)!=IntPtr.Zero;
+    }
+#endif
     internal static bool Nativo(string classe){
       return String.Equals(classe,"Edit",StringComparison.OrdinalIgnoreCase) ||
         classe!=null && classe.StartsWith("RichEdit",StringComparison.OrdinalIgnoreCase);
@@ -34,6 +56,150 @@ namespace Traduz {
       return doc && trechoLeitura==false && (valorLeitura==false||nativo);
     }
     const int MaxLocal=8192, MaxAposTroca=MaxLocal+512;
+    // Uma alteração seguida de Backspace pode deixar o mesmo texto e o mesmo
+    // cursor. Só ofereça a ação quando o próprio Edit notificou exatamente as
+    // mudanças da entrada Unicode. Nenhuma tecla ou cópia é monitorada.
+    internal sealed partial class Edicao : IDisposable {
+#if !TEST
+      [ThreadStatic]
+#endif
+      static Edicao vigente;
+      readonly IntPtr janela,controle;
+      readonly int inicio,fim,processo;
+      readonly uint thread;
+      readonly System.Diagnostics.Stopwatch idade=System.Diagnostics.Stopwatch.StartNew();
+      int alteracoes,reservada;
+      bool confirmada;
+      Edicao(Campo origem,int pid,uint tid,IntPtr pai,int tamanho){
+        processo=pid;thread=tid;janela=pai;controle=origem.Controle;
+        inicio=origem.Inicio;fim=inicio+tamanho;
+      }
+      internal static Edicao Observar(Campo origem,int pid,uint tid,IntPtr pai,IntPtr foco,int tamanho){
+        if(vigente!=null)vigente.Dispose();
+        if(pid<=0||tid==0||pai==IntPtr.Zero||foco==IntPtr.Zero||origem.Controle!=foco||
+           !origem.PosicaoValida||!origem.Editavel||origem.Valor.IndexOf('\n')>=0)return null;
+        var e=new Edicao(origem,pid,tid,pai,tamanho);
+        try{
+          if(!e.Editavel()||!e.Selecao(e.inicio,e.inicio+origem.Trecho.Length)||!e.Conteudo(origem.Valor))return null;
+          vigente=e;
+          if(e.Instalar())return e;
+        }catch(Exception){ /* Falha no recurso opcional não invalida a troca. */ }
+        e.Dispose();return null;
+      }
+      public void Dispose(){
+        if(vigente!=this)return;
+        vigente=null;
+        Remover();
+      }
+      void Mudanca(uint evento,IntPtr hwnd,int objeto){
+        if(evento==0x8005|| // EVENT_OBJECT_FOCUS, inclusive ida e volta
+           (hwnd==janela||hwnd==controle)&&(evento==0x8001&&objeto==0||evento==0x800C)||
+           hwnd==controle&&(evento==0x800B||evento==0x8001)&&objeto==-8&&confirmada){
+          Dispose();return;
+        }
+        if(hwnd==controle&&evento==0x800E&&objeto==-4&&++alteracoes>fim-inicio)Dispose();
+      }
+      bool Integra{get{return vigente==this&&idade.ElapsedMilliseconds<15000&&alteracoes==fim-inicio;}}
+      internal bool Confirmar(Campo atual,string esperado){
+        return confirmada=Integra&&atual.Controle==controle&&atual.Valor==esperado&&
+          (atual.ValorAlternativo==null||atual.ValorAlternativo==esperado)&&
+          Editavel()&&Selecao(fim,fim)&&Conteudo(esperado);
+      }
+      internal bool Disponivel{get{return confirmada&&Integra&&System.Threading.Volatile.Read(ref reservada)==0;}}
+      internal bool Reservar(){return Disponivel&&System.Threading.Interlocked.Exchange(ref reservada,1)==0;}
+      void RecolherSeIntacto(string valor,Func<bool> destino){
+        // Se a troca foi recusada, não deixar o trecho sob a próxima tecla.
+        if(Integra&&destino()&&Editavel()&&Conteudo(valor)&&Selecao(inicio,fim))Selecionar(fim,fim);
+      }
+      internal bool Restaurar(string valor,string traducao,string original,Func<bool> destino,System.Threading.CancellationToken token){
+        if(!confirmada||!Integra||reservada!=1||fim>valor.Length||traducao.Length!=fim-inicio||
+           String.CompareOrdinal(valor,inicio,traducao,0,traducao.Length)!=0)return false;
+        string esperado=valor.Remove(inicio,traducao.Length).Insert(inicio,original);
+        uint antes,agora;
+        if(token.IsCancellationRequested||!destino()||!Editavel()||!UltimaEntrada(out antes)||esperado.Length>Limite(controle)||
+           !Conteudo(valor)||!Selecao(fim,fim)||!destino()||!Integra||!UltimaEntrada(out agora)||agora!=antes||
+           token.IsCancellationRequested)return false;
+        // Endereçar unicamente o HWND verificado. Nenhum SendInput, Ctrl+Z ou
+        // WM_SETTEXT. Mesmo após EM_SETSEL o intervalo pode ter sido recusado.
+        if(!Selecionar(inicio,fim))return false;
+        if(!Editavel()||esperado.Length>Limite(controle)||!Conteudo(valor)||!Selecao(inicio,fim)||!destino()||!Integra||
+           !UltimaEntrada(out agora)||agora!=antes||token.IsCancellationRequested){
+          RecolherSeIntacto(valor,destino);
+          return false;
+        }
+        if(!Substituir(original))return false; // entrega incerta, nunca repetir
+        if(Editavel()&&Conteudo(esperado)&&Selecao(inicio+original.Length,inicio+original.Length))return true;
+        RecolherSeIntacto(valor,destino);
+        return false;
+      }
+#if !TEST
+      delegate void Notificacao(IntPtr gancho,uint evento,IntPtr hwnd,int objeto,int filho,uint tid,uint tempo);
+      [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min,uint max,IntPtr modulo,Notificacao acao,int pid,uint tid,uint flags);
+      [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr gancho);
+      [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint RealGetWindowClass(IntPtr hwnd,System.Text.StringBuilder nome,uint max);
+      [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr Estilo(IntPtr hwnd,int indice);
+      [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+      [StructLayout(LayoutKind.Sequential)] struct Entrada {public uint tamanho,tempo;}
+      [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Entrada entrada);
+      [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)]
+      static extern IntPtr LerTexto(IntPtr hwnd,uint msg,IntPtr w,System.Text.StringBuilder texto,uint flags,uint ms,out UIntPtr resultado);
+      [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)]
+      static extern IntPtr TrocarTexto(IntPtr hwnd,uint msg,IntPtr w,string texto,uint flags,uint ms,out UIntPtr resultado);
+      static readonly Notificacao receber=(gancho,evento,hwnd,objeto,filho,tid,tempo)=>{
+        var e=vigente;
+        if(e!=null&&e.gancho==gancho)e.Mudanca(evento,hwnd,objeto);
+      };
+      IntPtr gancho;
+      System.Windows.Forms.Timer prazo;
+      bool Instalar(){
+        // WINEVENT_OUTOFCONTEXT, na thread com a fila de mensagens da bandeja.
+        gancho=SetWinEventHook(0x8001,0x800E,IntPtr.Zero,receber,processo,thread,0);
+        if(gancho==IntPtr.Zero)return false;
+        prazo=new System.Windows.Forms.Timer{Interval=15000};
+        prazo.Tick+=(sender,args)=>Dispose();
+        prazo.Start();return true;
+      }
+      void Remover(){
+        if(gancho!=IntPtr.Zero)UnhookWinEvent(gancho);
+        if(prazo!=null)prazo.Dispose();
+      }
+      bool Editavel(){
+        int pid;
+        UIntPtr mascara;
+        var nome=new System.Text.StringBuilder(64);
+        long estilo=Estilo(controle,-16).ToInt64();
+        return estilo!=0&&(estilo&(0x08000000|0x800|0x20|0x2000|0x18))==0&&
+          GetWindowThreadProcessId(controle,out pid)==thread&&pid==processo&&GetAncestor(controle,2)==janela&&
+          IsWindowEnabled(controle)&&IsWindowUnicode(controle)&&RealGetWindowClass(controle,nome,64)>0&&
+          String.Equals(nome.ToString(),"Edit",StringComparison.OrdinalIgnoreCase)&&
+          EnviarComPrazo(controle,0xD2,IntPtr.Zero,IntPtr.Zero,0x23,80,out mascara)!=IntPtr.Zero&&mascara==UIntPtr.Zero;
+      }
+      static bool UltimaEntrada(out uint tempo){
+        var e=new Entrada{tamanho=8};
+        bool ok=GetLastInputInfo(ref e);tempo=e.tempo;return ok;
+      }
+      bool Selecao(int de,int ate){
+        UIntPtr r;
+        // EM_GETSEL devolve duas posições de 16 bits. Todo o campo cabe no limite local.
+        return EnviarComPrazo(controle,0xB0,IntPtr.Zero,IntPtr.Zero,0x23,80,out r)!=IntPtr.Zero&&
+          r.ToUInt64()==(ulong)(de|(ate<<16));
+      }
+      bool Conteudo(string esperado){
+        UIntPtr r;
+        var texto=new System.Text.StringBuilder(esperado.Length+2);
+        return LerTexto(controle,0xD,new IntPtr(texto.Capacity),texto,0x23,80,out r)!=IntPtr.Zero&&
+          r.ToUInt64()==(ulong)esperado.Length&&texto.ToString()==esperado;
+      }
+      bool Selecionar(int de,int ate){
+        UIntPtr r;
+        return EnviarComPrazo(controle,0xB1,new IntPtr(de),new IntPtr(ate),0x23,80,out r)!=IntPtr.Zero;
+      }
+      bool Substituir(string original){
+        UIntPtr r;
+        return TrocarTexto(controle,0xC2,new IntPtr(1),original,0x23,80,out r)!=IntPtr.Zero;
+      }
+#endif
+    }
     // Uma única segunda tentativa por leitura, no mesmo objeto de UIA.
     // Nunca reiniciar a captura depois de observar um intervalo ou uma recusa.
     internal sealed class Consulta {
@@ -92,6 +258,7 @@ namespace Traduz {
       }
     }
     internal string Id, Trecho, Valor, ValorAlternativo;
+    internal IntPtr Controle;
     internal bool SolicitaCopia {get;set;}
     internal int Inicio=-1;
     internal bool Editavel, Vazio;
@@ -227,8 +394,12 @@ namespace Traduz {
       // Inclui o contexto local e a possível expansão da tradução.
       const int limite=MaxAposTroca;
       if(a.ControlType!=ControlType.Document && e.TryGetCurrentPattern(ValuePattern.Pattern,out o)){
-        var v=((ValuePattern)o).Current.Value;
+        var padrao=((ValuePattern)o).Current;
+        var v=padrao.Value;
         if(v!=null && v.Length<=limite)atual.Valor=Normal(v);
+        try{
+          if(a.ControlType==ControlType.Edit&&!padrao.IsReadOnly)atual.Controle=new IntPtr(a.NativeWindowHandle);
+        }catch(Exception){ /* A ausência do HWND impede só o desfazer imediato. */ }
       }
       // Alguns editores atualizam TextPattern antes de ValuePattern. Não
       // conclua que a edição foi ignorada se as fontes estiverem divergindo.
@@ -331,6 +502,7 @@ namespace Traduz {
         f.Localizar(consulta.Ler(()=>prefixo.GetText(limite+1)),consulta.Ler(()=>sufixo.GetText(limite+1)),local,
           valor==null?null:consulta.Ler(()=>valor.Current.Value),consulta.Desfazer);
         f.Editavel=f.PosicaoValida&&(!web||!f.SobrepoeMencao());
+        if(f.Editavel&&edit&&!web&&valorLeitura==false)f.Controle=new IntPtr(a.NativeWindowHandle);
       }catch(TraduzError){throw;}
       catch(Exception){
         // Falha ao obter contexto: preservar somente a leitura positiva da seleção.

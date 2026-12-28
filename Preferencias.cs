@@ -12,7 +12,7 @@ namespace Traduz {
     internal const string AvisoInvalido="Perfil inválido. Abra Preferências.";
     internal readonly bool Valido;
     internal static readonly string[] Regioes={"Neutro","Argentina","México","Espanha"};
-    internal static readonly string[] Contextos={"Geral","Tecnologia e produto","Atendimento","Negócios"};
+    internal static readonly string[] Contextos={"Geral","Tecnologia e produto","Atendimento","Negócios","Conversa","Jogos"};
     internal const int LimiteGlossario=600;
     internal readonly string Conta,Modelo,Esforco,Tom,Regiao,Contexto,Glossario;
     internal readonly Linguas Idiomas;
@@ -117,6 +117,7 @@ namespace Traduz {
       contaMenu.Text=UI.T("Conta ChatGPT");
       historico.Text=UI.T("Histórico temporário");
       diagnostico.Text=UI.T("Diagnóstico");
+      sobre.Text=UI.T("Sobre o Traduz");
       exitItem.Text=UI.T("Sair");
       toggle.Text=UI.F(paused?"Retomar {0}":conflict?"Tentar ativar {0}":"Pausar {0}",hot.Atual);
       AtualizarPerfil();
@@ -142,6 +143,34 @@ namespace Traduz {
       if(!quit&&!token.IsCancellationRequested&&!janela.IsDisposed&&janela.Visible)
         janela.ReceberModelos(modelos,aviso,atual);
     }
+    string SalvarOpcoes(Perfil novo,Tecla nova){
+      if(!novo.Valido)return "Confira a conta, o modelo e o esforço.";
+      if(extras.Conflito(nova))return "Escolha atalhos diferentes.";
+      var anterior=hot.Atual;
+      string erro;
+      if(!hot.Trocar(nova,paused,out erro))return erro??"Não foi possível registrar a combinação.";
+      // Um conflito de atalho nunca pode substituir um perfil ainda não recuperado.
+      string falha=null;
+      AplicarOpcoes(novo,ref falha);
+      bool gravou=falha==null&&novo.Salvar(Perfil.Caminho);
+      if(!gravou&&falha==null){
+        string retorno=null;
+        AplicarOpcoes(perfil,ref retorno);
+        falha=retorno==null?"Não consegui salvar as preferências.":UI.F("Falha ao reverter. {0}",UI.T(retorno));
+      }
+      bool reverteu=gravou||anterior.Combinacao==nova.Combinacao||hot.Trocar(anterior,paused,out erro);
+      if(!gravou&&paused&&hot.Registered)hot.Pause();
+      if(hot.Registered)keyOK.Set();else keyOK.Reset();
+      conflict=!paused&&!hot.Registered;
+      if(!gravou){
+        AtualizarPerfil();
+        return reverteu?falha:String.Format(UI.Cultura,ContaAtual(UI.T("{0} Atalho atual {atalho}.")),UI.T(falha));
+      }
+      if(novo.Conta!=perfil.Conta)Esquecer();
+      var antigo=perfil;
+      perfil=novo;notice.Visible=false;PerfilAlterado(antigo);AplicarIdioma();AtivarExtras();
+      return null;
+    }
     void MostrarPreferencias(bool gravar){
       if(quit||busy||configurando||warming)return;
       ConferirInicio();
@@ -151,36 +180,10 @@ namespace Traduz {
         string aviso=carregar?"Consultando modelos…":"Conecte pelo menu Conta ChatGPT.";
         hint.Clear();
         Opcoes op=null;
-        Func<Tecla,string> salvar=nova=>{
-          var novo=op.NovoPerfil();
-          if(!novo.Valido)return "Confira a conta, o modelo e o esforço.";
-          var anterior=hot.Atual;
-          string erro;
-          if(!hot.Trocar(nova,paused,out erro))return erro??"Não foi possível registrar a combinação.";
-          // Um conflito de atalho nunca pode substituir um perfil ainda não recuperado.
-          string falha=null;
-          AplicarOpcoes(novo,ref falha);
-          bool gravou=falha==null&&novo.Salvar(Perfil.Caminho);
-          if(!gravou&&falha==null){
-            string retorno=null;
-            AplicarOpcoes(perfil,ref retorno);
-            falha=retorno==null?"Não consegui salvar as preferências.":UI.F("Falha ao reverter. {0}",UI.T(retorno));
-          }
-          bool reverteu=gravou||anterior.Combinacao==nova.Combinacao||hot.Trocar(anterior,paused,out erro);
-          if(!gravou&&paused&&hot.Registered)hot.Pause();
-          if(hot.Registered)keyOK.Set();else keyOK.Reset();
-          conflict=!paused&&!hot.Registered;
-          if(!gravou){
-            AtualizarPerfil();
-            return reverteu?falha:String.Format(UI.Cultura,ContaAtual(UI.T("{0} Atalho atual {atalho}.")),UI.T(falha));
-          }
-          if(novo.Conta!=perfil.Conta)Esquecer();
-          var antigo=perfil;
-          perfil=novo;notice.Visible=false;PerfilAlterado(antigo);AplicarIdioma();
-          return null;
-        };
+        Func<Tecla,string> salvar=nova=>SalvarOpcoes(op.NovoPerfil(),nova);
         using(var busca=new CancellationTokenSource())
         using(op=new Opcoes(perfil.Tom,perfil.Conta,perfil.Modelo,perfil.Esforco,null,aviso,hot.Atual,salvar,perfil)){
+          op.MaisOpcoes+=()=>MostrarExtras(op);
           if(gravar)op.Shown+=(s,e)=>op.GravarAtalho();
           if(carregar)op.Shown+=async (s,e)=>await CarregarCatalogo(op,perfil,busca.Token);
           gravador=op;

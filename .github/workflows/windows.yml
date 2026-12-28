@@ -17,7 +17,10 @@ jobs:
         run: |
           ./Build.ps1 -Test -WindowsTest -MenuTest
           ./publicacao/Conferir.ps1
-          ./publicacao/Testar-Fluxo.ps1
+      - name: Simular entregas assinada e sem assinatura e atualização com backup
+        shell: pwsh
+        run: |
+          ./publicacao/Testar-Fluxo.ps1 -Laboratorio "$env:RUNNER_TEMP\entrega"
           ./publicacao/Testar-Atualizacao.ps1 -Laboratorio "$env:RUNNER_TEMP\atualizacao"
       - name: Verificar a lista do pacote local
         shell: pwsh

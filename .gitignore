@@ -29,6 +29,7 @@ idioma.txt
 teste-idioma-*.txt
 *.tentativas
 *.perfil
+*.extra
 *.atalho
 *.boasvindas
 *.pratica

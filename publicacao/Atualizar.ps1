@@ -4,12 +4,17 @@ param(
     [Parameter(Mandatory)][string]$Pasta,
     [Parameter(Mandatory)][string]$Zip,
     [Parameter(Mandatory)][ValidatePattern('\A[0-9A-Fa-f]{64}\z')][string]$SHA256Zip,
-    [Parameter(Mandatory)][ValidatePattern('\A[0-9A-Fa-f]{64}\z')][string]$CertificadoSHA256,
+    [ValidatePattern('\A[0-9A-Fa-f]{64}\z')][string]$CertificadoSHA256,
+    [switch]$AceitarSemAssinatura,
     [switch]$Aplicar
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (!$IsWindows) { throw 'O Traduz exige Windows.' }
+if ($AceitarSemAssinatura) {
+    if ($CertificadoSHA256) { throw 'Não combine certificado e atualização sem assinatura.' }
+    Write-Warning 'UNSIGNED / SEM ASSINATURA DIGITAL. Confirme o SHA-256 por uma via independente. O hash não identifica o editor.'
+} elseif (!$CertificadoSHA256) { throw 'Exigido SHA-256 do certificado do editor aprovado.' }
 . (Join-Path $PSScriptRoot 'Editor.ps1')
 $arquivos = 'Traduz.exe','GUIA.md','PRIVACIDADE.md','LICENSE.txt','SUPORTE.md','NOTAS.md'
 
@@ -113,7 +118,10 @@ function Get-VersaoTraduz([string]$Exe) {
     return [semver]$info.ProductVersion
 }
 
-function Assert-Avanco([semver]$Atual, [semver]$Nova) {
+function Assert-Avanco([semver]$Atual, [semver]$Nova, [version]$ArquivoAtual, [version]$ArquivoNovo) {
+    # Distribuições locais 1.0.0 anteriores podem ter outro número de compilação.
+    if ($AceitarSemAssinatura -and $Nova -eq $Atual -and $ArquivoAtual -and $ArquivoNovo -and
+        $ArquivoNovo -gt $ArquivoAtual) { return }
     if ($Nova -le $Atual) { throw 'A versão oferecida precisa ser superior à instalada.' }
 }
 
@@ -147,7 +155,10 @@ function Invoke-Atualizacao {
         throw 'Indique uma pasta instalada e um ZIP portátil.'
     }
     $antes = Get-Inventario $atual
-    $versaoAtual = Get-VersaoTraduz (Join-Path $atual 'Traduz.exe')
+    $exeAtual = Join-Path $atual 'Traduz.exe'
+    $versaoAtual = Get-VersaoTraduz $exeAtual
+    $arquivoAtual = [version][Diagnostics.FileVersionInfo]::GetVersionInfo($exeAtual).FileVersion
+    if ($AceitarSemAssinatura) { Assert-SemAssinatura $exeAtual }
     $id = [guid]::NewGuid().ToString('N')
     $nova = "$atual.preparo-$id"
     $backup = "$atual.backup-$id"
@@ -157,15 +168,20 @@ function Invoke-Atualizacao {
         $exe = Join-Path $nova 'Traduz.exe'
         $leitura = [IO.File]::OpenRead($exe)
         try {
-            Assert-Editor $exe
-            $pe = [Reflection.PortableExecutable.PEReader]::new($leitura)
-            try {
-                if ($pe.PEHeaders.CoffHeader.Machine -ne 'Amd64' -or !$pe.PEHeaders.PEHeader.CertificateTableDirectory.Size) {
-                    throw 'Esperado um EXE x64 com assinatura incorporada.'
-                }
-            } finally { $pe.Dispose() }
+            if ($AceitarSemAssinatura) {
+                Assert-SemAssinatura $exe
+            } else {
+                Assert-Editor $exe
+                $pe = [Reflection.PortableExecutable.PEReader]::new($leitura)
+                try {
+                    if ($pe.PEHeaders.CoffHeader.Machine -ne 'Amd64' -or !$pe.PEHeaders.PEHeader.CertificateTableDirectory.Size) {
+                        throw 'Esperado um EXE x64 com assinatura incorporada.'
+                    }
+                } finally { $pe.Dispose() }
+            }
             $versaoNova = Get-VersaoTraduz $exe
-            Assert-Avanco $versaoAtual $versaoNova
+            $arquivoNovo = [version][Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
+            Assert-Avanco $versaoAtual $versaoNova $arquivoAtual $arquivoNovo
         } finally { $leitura.Dispose() }
         Assert-Inventario $nova $depois
         if ($Aplicar) {
@@ -183,6 +199,10 @@ function Invoke-Atualizacao {
             Pasta = $atual
             Anterior = $versaoAtual.ToString()
             Nova = $versaoNova.ToString()
+            BuildAnterior = $arquivoAtual.ToString()
+            BuildNovo = $arquivoNovo.ToString()
+            AssinaturaVerificada = !$AceitarSemAssinatura
+            SHA256Zip = $SHA256Zip
             Backup = if ($Aplicar) { $backup }
             SHA256Anterior = $antes['Traduz.exe']
             SHA256Novo = $depois['Traduz.exe']

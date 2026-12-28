@@ -6,6 +6,7 @@ using System.Windows.Forms;
 
 namespace Traduz {
   internal sealed class Opcoes:Form {
+    internal event Action MaisOpcoes;
     internal string Tom{get;private set;}
     internal string Provedor{get;private set;}
     internal string Modelo{get;private set;}
@@ -17,7 +18,7 @@ namespace Traduz {
     readonly ComboBox modelos,niveis,regiao,contexto,idiomaInterface;
     readonly ComboBox[] escolhas=new ComboBox[3];
     readonly string[] codigos=Linguas.Codigos;
-    readonly Label leitura,escrita;
+    Label leitura,escrita;
     Linguas idiomas;
     bool sincronizando;
     readonly TextBox glossario;
@@ -31,21 +32,28 @@ namespace Traduz {
     readonly Dictionary<string,string> porModelo=new Dictionary<string,string>();
     readonly List<string[]> opcoes=new List<string[]>();
     readonly List<string> ids=new List<string>();
-    readonly Button salvar,gravar,restaurar,gerenciar,fechar;
+    readonly Button salvar,gravar,restaurar,gerenciar,fechar,cancelar;
+    readonly ToolTip explicacao=new ToolTip();
+    readonly Func<Tecla,string> confirmar;
+    readonly bool inicioRapido;
+    readonly int linhaAtalho;
     readonly Label dica;
     bool gravando,glossarioValido;
     string aviso;
     readonly bool conectada;
-    const int largura=480,linhaAtalho=140,rodape=452,altura=rodape+60;
+    const int largura=480,rodape=452,altura=rodape+60;
     int D(int n){return (int)Math.Round(n*z);}
     Rectangle R(int x,int y,int w,int h){return Rectangle.FromLTRB(D(x),D(y),D(x+w),D(y+h));}
 
     internal Opcoes(string tom,string provedor,string modelo,string esforco,string[][] catalogo,string aviso,
                     Tecla atalho=null,Func<Tecla,string> salvarAtalho=null,Perfil perfil=null)
       :this(Rectangle.Empty,0,tom,provedor,modelo,esforco,catalogo,aviso,atalho,salvarAtalho,perfil){}
-    internal Opcoes(Rectangle area,float escala,string tom,string provedor,string modelo,string esforco,
-                    string[][] catalogo,string aviso,Tecla atalho=null,Func<Tecla,string> salvarAtalho=null,Perfil perfil=null){
-      Text="Traduz · "+UI.T("Preferências");AutoScaleMode=AutoScaleMode.None;
+    // As duas janelas compartilham listas, captura de teclas e tratamento de conflitos.
+    // O primeiro uso não cria controles de conta, catálogo ou glossário.
+    Opcoes(Rectangle area,float escala,Tecla atalho,Func<Tecla,string> salvarAtalho,bool inicio){
+      inicioRapido=inicio;confirmar=salvarAtalho;
+      linhaAtalho=inicio?366:140;
+      Text=inicio?"Traduz":"Traduz · "+UI.T("Preferências");AutoScaleMode=AutoScaleMode.None;
       FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
       DoubleBuffered=true;BackColor=t.bg;ForeColor=t.fg;
       if(area.IsEmpty){
@@ -56,6 +64,60 @@ namespace Traduz {
       titulo=Visual.Titulo(21*z);corpo=Visual.Face(14*z,true);detalhe=Visual.Face(13.5f*z,false);
       valor=Visual.Face(14*z,false);
       Font=corpo;
+      var ordem=StringComparer.Create(UI.Cultura,true);
+      Array.Sort(codigos,(a,b)=>ordem.Compare(Linguas.Nome(a),Linguas.Nome(b)));
+      AtalhoEscolhido=atalho??Tecla.Padrao;
+      gravar=new Acao(this){Name="Atalho",TabIndex=1,Bounds=R(22,linhaAtalho,280,42)};
+      Controls.Add(gravar);
+      gravar.Click+=(s,e)=>{if(gravando)CancelarGravacao();else GravarAtalho();};
+      gravar.Leave+=(s,e)=>CancelarGravacao();
+      Deactivate+=(s,e)=>CancelarGravacao();
+      restaurar=Botao("",316,linhaAtalho+1,142,true);
+      restaurar.Name="Restaurar";
+      restaurar.Click+=(s,e)=>{AtalhoEscolhido=Alternativa();ExibirAtalho(false);};
+      dica=Descricao("",linhaAtalho+42,41);dica.Name="DicaAtalho";
+      cancelar=Botao(UI.T("Cancelar"),inicio?22:232,rodape+10,inicio?146:102);
+      cancelar.DialogResult=DialogResult.Cancel;CancelButton=cancelar;
+      salvar=inicio?Botao(UI.T("Salvar e praticar"),182,rodape+10,276,false,true):
+        Botao(UI.T("Salvar"),342,rodape+10,116,false,true);
+      AcceptButton=salvar;
+      salvar.Click+=(s,e)=>{
+        string erro=confirmar==null?null:confirmar(AtalhoEscolhido);
+        if(!String.IsNullOrEmpty(erro)){
+          if(!inicio)Ir(Geral);
+          ExibirAtalho(false,erro);gravar.Focus();return;
+        }
+        DialogResult=DialogResult.OK;
+      };
+      fechar=new Acao(this){Text=UI.T("Fechar"),AccessibleName=UI.T("Fechar"),Bounds=R(422,9,38,38)};
+      Controls.Add(fechar);
+      fechar.DialogResult=DialogResult.Cancel;
+      ClientSize=new Size(D(largura),D(altura));
+      Location=new Point(area.X+(area.Width-Width)/2,area.Y+(area.Height-Height)/2);
+      using(var p=Visual.Round(0,0,Width,Height,D(14)))Region=new Region(p);
+    }
+    void OrdemRodape(){
+      cancelar.TabIndex=Controls.Count+3;salvar.TabIndex=cancelar.TabIndex+1;fechar.TabIndex=salvar.TabIndex+1;
+    }
+    internal Opcoes(Rectangle area,float escala,Linguas sugestao,bool conflito,Func<Perfil,Tecla,string> salvarInicio)
+      :this(area,escala,Tecla.Padrao,null,true){
+      confirmar=nova=>salvarInicio(NovoPerfil(),nova);
+      Descricao(UI.T("Pratique com duas frases grátis, sem conectar sua conta."),65,41).ForeColor=t.fg;
+      ListasDeTraducao(sugestao);
+      gravar.TabIndex=Controls.Count+1;restaurar.TabIndex=gravar.TabIndex+1;
+      OrdemRodape();
+      if(conflito)AtalhoEscolhido=Alternativa();
+      ExibirAtalho(false,conflito?UI.F("{0} já está em uso por outro aplicativo.",Tecla.Padrao):null);
+    }
+    Tecla Alternativa(){
+      if(!inicioRapido||AtalhoEscolhido.Combinacao!=Keys.Insert)return Tecla.Padrao;
+      Tecla outra;string erro;
+      if(!Tecla.Tentar(Keys.Control|Keys.Shift|Keys.E,out outra,out erro))throw new InvalidOperationException(erro);
+      return outra;
+    }
+    internal Opcoes(Rectangle area,float escala,string tom,string provedor,string modelo,string esforco,
+                    string[][] catalogo,string aviso,Tecla atalho=null,Func<Tecla,string> salvarAtalho=null,Perfil perfil=null)
+      :this(area,escala,atalho,salvarAtalho,false){
       conectada=Conta.Conectada;
       this.aviso=aviso;
       Tom=Array.IndexOf(new[]{"Natural","Profissional","Informal","Direto"},tom)>=0?tom:"Natural";
@@ -81,34 +143,16 @@ namespace Traduz {
         Validar();
         if(Modelo!=null&&Esforco!=null)porModelo[Modelo]=Esforco;
       };
-      AtalhoEscolhido=atalho??Tecla.Padrao;
-      gravar=new Acao(this){TabIndex=1,Bounds=R(22,linhaAtalho,280,42)};
-      Controls.Add(gravar);
-      gravar.Name="Atalho";
-      gravar.Click+=(s,e)=>{if(gravando)CancelarGravacao();else GravarAtalho();};
-      gravar.Leave+=(s,e)=>CancelarGravacao();
-      Deactivate+=(s,e)=>CancelarGravacao();
-      restaurar=Botao(UI.F("Restaurar {0}",Tecla.Padrao),316,linhaAtalho+1,142,true);
-      restaurar.Width=Math.Max(restaurar.Width,TextRenderer.MeasureText(restaurar.Text,corpo,Size.Empty,Visual.Flags).Width+D(12));
-      restaurar.Left=D(458)-restaurar.Width;
-      restaurar.Name="Restaurar";
-      restaurar.Click+=(s,e)=>{AtalhoEscolhido=Tecla.Padrao;ExibirAtalho(false);};
-      dica=Descricao("",linhaAtalho+42,41);dica.Name="DicaAtalho";
       // Tab acompanha a ordem visual mesmo se a lista de modelos ainda estiver carregando.
       gravar.TabIndex=1;restaurar.TabIndex=2;tons.TabIndex=3;
       modelos.TabIndex=4;niveis.TabIndex=5;if(gerenciar!=null)gerenciar.TabIndex=6;
       Guardar(Geral,inicio);
+      paginas[Geral].AddRange(new Control[]{gravar,restaurar,dica});
+      abas.TabIndex=0;
       inicio=Controls.Count;
       if(perfil==null)perfil=new Perfil();
-      var ordem=StringComparer.Create(UI.Cultura,true);
-      Array.Sort(codigos,(a,b)=>ordem.Compare(Linguas.Nome(a),Linguas.Nome(b)));
-      ListaIdioma(0,"Idioma principal",22,136,436);
-      leitura=Descricao("",175,40);
-      ListaIdioma(1,"Primeiro idioma secundário",22,242,211);
-      ListaIdioma(2,"Segundo idioma secundário",247,242,211);
-      escrita=Descricao("",280,60);
+      ListasDeTraducao(perfil.Idiomas);
       Descricao(UI.T("Se escolher um idioma já usado, os dois trocam de lugar."),340,44);
-      ExibirIdiomas(perfil.Idiomas);
       // A interface é independente das três posições de tradução, inclusive ao usar o mesmo idioma.
       idiomaInterface=new ListaVisual(t,z);
       Lista(idiomaInterface,"Idioma da interface",22,408,436);
@@ -145,21 +189,11 @@ namespace Traduz {
       historico=Marcar(UI.T("Reutilizar traduções recentes"),UI.T("Guarda até seis traduções na memória por cinco minutos. Ao sair, o Traduz apaga a lista."),220,110,perfil.Historico);
       iniciar=Marcar(UI.T("Iniciar com o Windows"),UI.T("Mostra o Traduz perto do relógio ao entrar no Windows."),336,112,perfil.Iniciar);
       Guardar(Sistema,inicio);
-      var cancelar=Botao(UI.T("Cancelar"),232,rodape+10,102);
-      cancelar.DialogResult=DialogResult.Cancel;CancelButton=cancelar;
-      salvar=Botao(UI.T("Salvar"),342,rodape+10,116,false,true);
-      AcceptButton=salvar;
-      salvar.Click+=(s,e)=>{
-        string erro=salvarAtalho==null?null:salvarAtalho(AtalhoEscolhido);
-        if(!String.IsNullOrEmpty(erro)){Ir(Geral);ExibirAtalho(false,erro);gravar.Focus();return;}
-        DialogResult=DialogResult.OK;
-      };
-      fechar=new Acao(this){Text=UI.T("Fechar"),AccessibleName=UI.T("Fechar"),Bounds=R(422,9,38,38),TabIndex=Controls.Count};
-      Controls.Add(fechar);
-      fechar.DialogResult=DialogResult.Cancel;
-      ClientSize=new Size(D(largura),D(altura));
-      Location=new Point(area.X+(area.Width-Width)/2,area.Y+(area.Height-Height)/2);
-      using(var p=Visual.Round(0,0,Width,Height,D(14)))Region=new Region(p);
+      var mais=Botao(UI.T("Mais opções"),22,rodape+10,195,true);
+      mais.Name="MaisOpcoes";mais.AccessibleDescription=UI.T("Revisão, perfis e atalhos extras");
+      explicacao.SetToolTip(mais,mais.AccessibleDescription);
+      mais.Click+=(s,e)=>{if(MaisOpcoes!=null)MaisOpcoes();};
+      OrdemRodape();
       CarregarModelos(catalogo,provedor,modelo,esforco);
       Exibir(Geral);
       ExibirAtalho(false);
@@ -190,9 +224,18 @@ namespace Traduz {
       Controls.Add(c);return c;
     }
     internal Perfil NovoPerfil(){
+      if(inicioRapido)return new Perfil(idiomas:idiomas);
       return new Perfil(Provedor,Modelo,Esforco,Tom,Perfil.Regioes[regiao.SelectedIndex],
         Perfil.Contextos[contexto.SelectedIndex],glossario.Text,automatico.Checked,discreto.Checked,
         historico.Checked,iniciar.Checked,idiomas,UI.Codigos[idiomaInterface.SelectedIndex]);
+    }
+    void ListasDeTraducao(Linguas atuais){
+      ListaIdioma(0,"Idioma principal",22,136,436);
+      leitura=Descricao("",175,40);
+      ListaIdioma(1,"Primeiro idioma secundário",22,242,211);
+      ListaIdioma(2,"Segundo idioma secundário",247,242,211);
+      escrita=Descricao("",280,60);
+      ExibirIdiomas(atuais);
     }
     void ListaIdioma(int posicao,string nome,int x,int y,int larguraLista){
       var lista=escolhas[posicao]=new ListaVisual(t,z);
@@ -246,15 +289,19 @@ namespace Traduz {
       gravar.Text=gravando?UI.T("Pressione as teclas…"):AtalhoEscolhido.ToString();
       gravar.AccessibleName=gravando?UI.F("Gravar atalho, {0}",gravar.Text):UI.F("Alterar atalho de tradução, {0}",gravar.Text);
       bool padrao=AtalhoEscolhido.Combinacao==Tecla.Padrao.Combinacao;
-      restaurar.Enabled=!padrao;
-      restaurar.Visible=pagina==Geral&&!padrao;
+      restaurar.Text=restaurar.AccessibleName=inicioRapido?UI.F("Usar {0}",Alternativa()):UI.F("Restaurar {0}",Tecla.Padrao);
+      restaurar.Width=Math.Max(D(142),TextRenderer.MeasureText(restaurar.Text,corpo,Size.Empty,Visual.Flags).Width+D(12));
+      restaurar.Left=D(458)-restaurar.Width;
+      restaurar.Enabled=inicioRapido||!padrao;
+      restaurar.Visible=pagina==Geral&&restaurar.Enabled;
       gravar.Bounds=R(22,linhaAtalho,436,42);
-      if(!padrao)gravar.Width=restaurar.Left-D(8)-gravar.Left;
+      if(restaurar.Enabled)gravar.Width=restaurar.Left-D(8)-gravar.Left;
       dica.ForeColor=erro!=null?t.gold:t.sub;
       dica.Text=erro!=null?UI.T(erro):gravando?UI.T("Use Insert ou combine uma tecla com Ctrl ou Alt. Esc cancela."):
         padrao?UI.T("Insert fica reservado enquanto o atalho está ativo."):UI.T("Selecione as teclas para mudar a combinação.");
       gravar.AccessibleDescription=dica.Text;
-      Validar();
+      if(inicioRapido)salvar.Enabled=!gravando;
+      else Validar();
     }
     void CancelarGravacao(){
       if(gravando)ExibirAtalho(false);
@@ -264,7 +311,7 @@ namespace Traduz {
       Keys codigo=teclas&Keys.KeyCode;
       if(codigo==Keys.Escape&&(m.LParam.ToInt64()&0x40000000)!=0)return true;
       if(!gravando){
-        if(teclas==(Keys.Control|Keys.Tab)||teclas==(Keys.Control|Keys.Shift|Keys.Tab)){
+        if(!inicioRapido&&(teclas==(Keys.Control|Keys.Tab)||teclas==(Keys.Control|Keys.Shift|Keys.Tab))){
           int passo=(teclas&Keys.Shift)==0?1:-1;
           Ir((pagina+passo+paginas.Length)%paginas.Length);return true;
         }
@@ -574,7 +621,10 @@ namespace Traduz {
       Visual.Cena(g,R(0,0,largura,56),t,z);
       g.SmoothingMode=SmoothingMode.AntiAlias;
       Visual.Selo(g,D(22),D(13),D(30));
-      Visual.Label(g,UI.T("Preferências"),titulo,t.ink,R(64,6,325,44),TextFormatFlags.SingleLine);
+      string revisar=inicioRapido?"":pagina!=Geral&&(Modelo==null||Esforco==null)?UI.T("Revise a seção Geral"):
+        pagina!=Traducao&&!glossarioValido?UI.T("Revise a seção Tradução"):"";
+      Visual.Label(g,inicioRapido?"Traduz":UI.T("Preferências"),titulo,t.ink,R(64,6,revisar==""?325:160,44),TextFormatFlags.SingleLine);
+      if(revisar!="")Visual.Label(g,revisar,detalhe,t.muted,R(228,5,188,46),TextFormatFlags.WordBreak|TextFormatFlags.Right);
       using(var p=Visual.Round(1,1,Width-3,Height-3,D(14)))
       using(var pen=new Pen(t.edge,z)){
         var recorte=g.Save();
@@ -586,11 +636,11 @@ namespace Traduz {
         g.DrawPath(pen,p);
         g.Restore(recorte);
         g.DrawLine(pen,D(22),D(rodape),D(458),D(rodape));
-        g.DrawLine(pen,D(22),D(98),D(458),D(98));
+        if(!inicioRapido)g.DrawLine(pen,D(22),D(98),D(458),D(98));
         if(pagina==Sistema)foreach(int y in new[]{217,333})g.DrawLine(pen,D(22),D(y),D(458),D(y));
         if(pagina==Idiomas)g.DrawLine(pen,D(22),D(385),D(458),D(385));
       }
-      if(pagina==Geral){
+      if(pagina==Geral&&!inicioRapido){
         using(var caneta=Visual.Stroke(conectada?t.blue:t.sub,1.5f*z)){
           g.DrawEllipse(caneta,D(23),D(411),D(14),D(14));
           if(conectada)g.DrawLines(caneta,new[]{new Point(D(26),D(418)),new Point(D(29),D(421)),new Point(D(34),D(415))});
@@ -600,10 +650,11 @@ namespace Traduz {
         Visual.Label(g,UI.T("Esforço"),corpo,t.fg,R(302,282,156,27),TextFormatFlags.SingleLine);
         Visual.Label(g,UI.T("Tom inicial"),corpo,t.fg,R(22,223,436,19),TextFormatFlags.SingleLine);
         Visual.Label(g,UI.T("Atalho de tradução"),corpo,t.fg,R(22,109,436,27),TextFormatFlags.SingleLine);
-      }else if(pagina==Idiomas){
+      }else if(pagina==Idiomas||inicioRapido){
         Visual.Label(g,UI.T("Idioma principal"),corpo,t.fg,R(22,106,436,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,UI.T("Idiomas secundários"),corpo,t.fg,R(22,214,436,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,UI.T("Idioma da interface"),corpo,t.fg,R(22,386,436,22),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Idiomas de destino"),corpo,t.fg,R(22,214,436,27),TextFormatFlags.SingleLine);
+        if(inicioRapido)Visual.Label(g,UI.T("Atalho de tradução"),corpo,t.fg,R(22,339,436,27),TextFormatFlags.SingleLine);
+        else Visual.Label(g,UI.T("Idioma da interface"),corpo,t.fg,R(22,386,436,22),TextFormatFlags.SingleLine);
       }else if(pagina==Traducao){
         using(var moldura=Visual.Round(D(22),D(277),D(436),D(106),D(7)))
         using(var b=new SolidBrush(glossario.BackColor))
@@ -615,13 +666,10 @@ namespace Traduz {
         Visual.Label(g,UI.T("Termos a preservar"),corpo,t.fg,R(22,247,215,27),TextFormatFlags.SingleLine);
         Visual.Label(g,UI.T("Um por linha"),detalhe,t.sub,R(270,247,188,27),TextFormatFlags.SingleLine|TextFormatFlags.Right);
       }
-      string dicaRodape=pagina!=Geral&&(Modelo==null||Esforco==null)?UI.T("Revise a seção Geral"):
-        pagina!=Traducao&&!glossarioValido?UI.T("Revise a seção Tradução"):"";
-      Visual.Label(g,dicaRodape,detalhe,t.gold,R(22,rodape+10,204,40),TextFormatFlags.WordBreak);
     }
     protected override void Dispose(bool disposing){
       base.Dispose(disposing);
-      if(disposing){corpo.Dispose();titulo.Dispose();detalhe.Dispose();valor.Dispose();}
+      if(disposing){explicacao.Dispose();corpo.Dispose();titulo.Dispose();detalhe.Dispose();valor.Dispose();}
     }
   }
   // As mesmas teclas aparecem no gravador e na prática. O nome acessível é a combinação por extenso.

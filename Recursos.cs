@@ -26,6 +26,12 @@ namespace Traduz {
     internal void Expirar(){long t=agora();dados.RemoveAll(i=>t-i.Criado>=Prazo);}
     internal void Limpar(){dados.Clear();}
     internal Item[] Todos(){Expirar();return dados.ToArray();}
+    internal Item[] Filtrar(string consulta){
+      Expirar();string termo=(consulta??"").Trim();
+      if(termo.Length==0)return dados.ToArray();
+      return dados.FindAll(i=>i.Lista.Original.IndexOf(termo,StringComparison.OrdinalIgnoreCase)>=0||
+        i.Lista.Textos.Exists(t=>t.IndexOf(termo,StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
+    }
     internal Item Buscar(string modo,string texto){
       Expirar();return dados.Find(i=>i.Modo==modo&&i.Lista.Original==texto);
     }

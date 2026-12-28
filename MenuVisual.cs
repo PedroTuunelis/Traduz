@@ -60,7 +60,7 @@ namespace Traduz {
       Theme tema;
       float z;
       Font detalhe;
-      int larguraMenu,inicio,coluna;
+      int larguraMenu,inicio,coluna,minimoDestino;
       int D(int n){return (int)Math.Round(n*z);}
       internal Idiomas(bool usarSegundo,Action<bool> mudou){
         AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;TabStop=true;
@@ -109,6 +109,7 @@ namespace Traduz {
         coluna=Math.Max((int)Math.Round(121*scale),rotulo+(int)Math.Ceiling(29*scale));
         int destino=Math.Max(TextRenderer.MeasureText(primeiro.Text,titulo,Size.Empty,Flags).Width,
           TextRenderer.MeasureText(segundo.Text,titulo,Size.Empty,Flags).Width);
+        minimoDestino=destino+(int)Math.Ceiling(6*scale);
         return coluna+2*destino+(int)Math.Ceiling(53*scale);
       }
       internal void Ajustar(Theme t,float scale,Font titulo,Font normal,Font menor,int largura,bool curto,bool regra){
@@ -125,6 +126,9 @@ namespace Traduz {
         inicio=Math.Max(0,D(18)-Left);
         int fim=Math.Min(Width,larguraMenu-D(18)-Left);
         int gap=D(5),x=inicio+coluna;
+        // Reserve espaço para os dois destinos inclusive ao mover o menu
+        // para um monitor menor que o usado para medir o cabeçalho.
+        x=Math.Max(inicio+D(72),Math.Min(x,fim-gap-2*minimoDestino));
         int largura=Math.Max(1,(fim-x-gap)/2),topo=D(compacto?4:9),h=D(compacto?32:40);
         primeiro.Bounds=new Rectangle(x,topo,largura,h);
         segundo.Bounds=new Rectangle(x+largura+gap,topo,largura,h);
@@ -140,8 +144,9 @@ namespace Traduz {
         int cima=primeiro.Top+primeiro.Height/2,baixo=primeiro.Bottom+D(compacto?13:15);
         int seta=primeiro.Left-D(23),col=seta-inicio-D(4);
         int destino=primeiro.Left+Math.Max(0,(primeiro.Width-TextRenderer.MeasureText(g,primeiro.Text,primeiro.Font,Size.Empty,Flags).Width)/2);
-        Label(g,principal,Font,tema.fg,new Rectangle(inicio,cima-D(12),col,D(24)),TextFormatFlags.SingleLine);
-        Label(g,UI.T("Outros idiomas"),detalhe,tema.sub,new Rectangle(inicio,baixo-D(12),col,D(24)),TextFormatFlags.SingleLine);
+        var linha=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+        Label(g,principal,Font,tema.fg,new Rectangle(inicio,cima-D(12),col,D(24)),linha);
+        Label(g,UI.T("Outros idiomas"),detalhe,tema.sub,new Rectangle(inicio,baixo-D(12),col,D(24)),linha);
         Label(g,principal,detalhe,tema.sub,new Rectangle(destino,baixo-D(12),segundo.Right-destino,D(24)),TextFormatFlags.SingleLine);
         using(var p=Stroke(tema.sub,1.35f*z)){
           foreach(int y in new[]{cima,baixo}){
@@ -205,7 +210,7 @@ namespace Traduz {
           using(var p=Stroke(hc?tinta:Enabled?t.blue:t.sub,2.4f*z))g.DrawLine(p,(Width-largura)/2,y,(Width+largura)/2,y);
         }
         // A legenda continua no mesmo ponto ao trocar o idioma.
-        Label(g,Text,Font,tinta,ClientRectangle,TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine);
+        Label(g,Text,Font,tinta,ClientRectangle,TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
         // O Windows às vezes entrega o foco ao grupo inteiro ao usar as setas.
         if(Checked&&Parent!=null&&Parent.ContainsFocus)
           Foco(g,Rectangle.Inflate(ClientRectangle,(int)(2*z),(int)(2*z)),hc?tinta:t.focus,z);

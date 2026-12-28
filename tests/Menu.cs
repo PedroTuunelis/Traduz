@@ -50,8 +50,60 @@ namespace Traduz {
      public void Escape(){var msg=Message.Create(Handle,0x100,(IntPtr)27,IntPtr.Zero);ProcessCmdKey(ref msg,Keys.Escape);}
    }
    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+   static IntPtr Centro(Rectangle b){return (IntPtr)((b.Left+b.Width/2)|((b.Top+b.Height/2)<<16));}
+   static void Apertar(Aviso aviso,Rectangle inicio,Rectangle fim){
+     SendMessage(aviso.Handle,0x201,(IntPtr)1,Centro(inicio));
+     SendMessage(aviso.Handle,0x202,IntPtr.Zero,Centro(fim));
+   }
+   static void TestarAvisos(){
+     using(var aviso=new Aviso()){
+       int desfeitos=0,ajustes=0;
+       aviso.Ajustar+=()=>ajustes++;
+       aviso.Set(4,"Traduzido","1 s");aviso.OferecerDesfazer(()=>desfeitos++);
+       var acao=aviso.BotaoDesfazer;
+       OK(!acao.IsEmpty&&aviso.ClientRectangle.Contains(acao)&&!acao.IntersectsWith(aviso.BotaoAjustar)&&
+         SendMessage(aviso.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3&&!aviso.ContainsFocus,
+         "Desfazer e Ajustar separados, sem ativação");
+       Apertar(aviso,acao,aviso.BotaoAjustar);
+       OK(desfeitos+ajustes==0,"arrastar entre ações não confirma nenhuma");
+       SendMessage(aviso.Handle,0x201,(IntPtr)1,Centro(acao));
+       aviso.Set(4,"Traduzido","2 s");
+       SendMessage(aviso.Handle,0x202,IntPtr.Zero,Centro(acao));
+       OK(aviso.BotaoDesfazer.IsEmpty&&desfeitos+ajustes==0,"outro sucesso descarta a ação e a pressão anteriores");
+       aviso.OferecerDesfazer(()=>desfeitos++);
+       var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+       typeof(Aviso).GetField("duracao",flags).SetValue(aviso,0);
+       Apertar(aviso,acao,acao);Pump();
+       OK(desfeitos==0&&!aviso.Visible&&aviso.BotaoDesfazer.IsEmpty,"ação vencida bloqueada antes do próximo pulso");
+       aviso.Set(4,"Traduzido","3 s");aviso.OferecerDesfazer(()=>desfeitos++);
+       acao=aviso.BotaoDesfazer;
+       Apertar(aviso,acao,acao);Apertar(aviso,acao,acao);
+       OK(desfeitos==1&&ajustes==0&&aviso.BotaoDesfazer.IsEmpty,"desfazer consome a ação uma vez");
+       aviso.Clear();aviso.OferecerDesfazer(()=>desfeitos++);
+       OK(aviso.BotaoDesfazer.IsEmpty&&!aviso.Visible,"aviso dispensado não pode recuperar a ação");
+     }
+     using(var aviso=new Aviso()){
+       OK(aviso.PedirRevisao("See you tomorrow.","Insert")&&aviso.AguardaConfirmacao&&
+         aviso.AccessibleDescription.Contains("Substituir · Insert")&&aviso.AccessibleDescription.Contains("See you tomorrow.")&&
+         !aviso.ContainsFocus&&!aviso.BotaoConfirmar.IsEmpty,"revisão integral antes de substituir sem ativação");
+       Apertar(aviso,aviso.BotaoConfirmar,aviso.BotaoConfirmar);
+       OK(aviso.Confirmou&&!aviso.AguardaConfirmacao,"confirma a substituição");
+       OK(!aviso.PedirRevisao(new string('x',6000),"Insert")&&!aviso.Visible&&!aviso.Confirmou&&
+         !aviso.AguardaConfirmacao,"revisão sem espaço recusa em vez de cortar");
+       aviso.PedirConfirmacao("Outra seleção","Insert");
+       OK(aviso.AguardaConfirmacao&&!aviso.AccessibleDescription.Contains("Substituir"),"confirmação de leitura continua distinta");
+     }
+   }
    static void Run(){
      Application.EnableVisualStyles();
+     TestarAvisos();
+     var esquerda=new Rectangle(-1366,-720,1366,680);
+     foreach(var ponto in new[]{new Point(-1365,-715),new Point(-12,-365),new Point(-1350,-378)}){
+       var origemMenu=new Point(ponto.X,ponto.Y+(ponto.Y>esquerda.Top+esquerda.Height/2?-9:9));
+       var tamanho=new Size(480,630);
+       var local=new Rectangle(Bandeja.Posicao(esquerda,ponto,origemMenu,tamanho),tamanho);
+       OK(esquerda.Contains(local)&&!local.Contains(ponto),"menu alto preserva o clique no monitor secundário "+ponto);
+     }
      using(var tray=new NotifyIcon())
      using(var menu=new Lista())
      using(var b=new Bandeja(tray,menu)){

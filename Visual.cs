@@ -354,7 +354,9 @@ namespace Traduz {
     public event Action<int,string> Changed;
     public event Action Cancelar;
     public event Action Ajustar;
-    Action repetir;
+    Action repetir,desfazer;
+    int larguraDesfazer;
+    bool sobreDesfazer,pressionouDesfazer,revisao;
     internal bool Confirmou {get;private set;}
     internal bool AguardaConfirmacao {get{return state==7&&Visible&&!Confirmou;}}
     internal void Confirmar(){if(AguardaConfirmacao)Confirmou=true;}
@@ -362,7 +364,13 @@ namespace Traduz {
       Confirmou=false;
       Set(7,"“"+trecho+"”",tecla);
     }
-    internal static Size MedirPrevia(float escala,string texto,Size limite){
+    internal bool PedirRevisao(string trecho,string tecla){
+      Confirmou=false;
+      if(String.IsNullOrWhiteSpace(trecho)){Clear();return false;}
+      try{Set(7,"“"+Campo.Normal(trecho)+"”",tecla,null,true);return true;}
+      catch(TraduzError){Clear();return false;}
+    }
+    internal static Size MedirPrevia(float escala,string texto,Size limite,bool revisar=false){
       // A confirmação vale para todo o trecho. Não omita quebras, sufixos ou
       // palavras largas. Recuse controles que o desenho não reproduz.
       for(int i=0;i<texto.Length;i++){
@@ -376,7 +384,7 @@ namespace Traduz {
       int largura=Math.Min(limite.Width,(int)(398*escala));
       int livre;
       using(var fonteAcao=Visual.Face(14*escala,true))
-        livre=largura-Margem(escala,LarguraBotao(7,escala,fonteAcao));
+        livre=largura-Margem(escala,LarguraBotao(7,escala,fonteAcao,revisar));
       if(livre<(int)(125*escala))return Size.Empty;
       using(var fonte=Visual.Face(15*escala,true)){
         var bloco=TextRenderer.MeasureText(texto,fonte,new Size(livre,Int32.MaxValue),Visual.Flags|TextFormatFlags.WordBreak);
@@ -387,6 +395,19 @@ namespace Traduz {
     }
     internal void OferecerNovaTentativa(string texto,Action tentar){
       repetir=tentar;Set(6,texto,"");
+    }
+    internal void OferecerDesfazer(Action acao){
+      if(state!=4||!Visible||requested||acao==null||desfazer!=null||clock.ElapsedMilliseconds>=duracao)return;
+      desfazer=acao;
+      duracao=15000;clock.Start();
+      larguraDesfazer=Math.Max((int)(88*z),TextRenderer.MeasureText(UI.T("Desfazer"),num,Size.Empty,Visual.Flags).Width+(int)(16*z));
+      // Não reinicie o prazo nem mude o destino de um clique já iniciado.
+      pressed=hover=false;
+      AccessibleDescription=UI.T("Desfazer")+" · "+AccessibleDescription;
+      var limite=ancora.Area.Width-2*(int)(20*z);
+      int espaco=larguraDesfazer+(int)(6*z);
+      var tamanho=Measure(z,Mensagem(state,label),true,limite,larguraBotao+espaco,espaco);
+      Posicionar(tamanho,(int)(20*z));Invalidate();
     }
     public bool Leitura {get;set;}
     public string IdiomaResultado {get;set;}
@@ -409,13 +430,19 @@ namespace Traduz {
     bool Interativo{get{return ComBotao||(protegerClique!=null&&protegerClique.Enabled);}}
     internal Rectangle BotaoCancelar{get{return state==1?BotaoAtual:Rectangle.Empty;}}
     internal Rectangle BotaoAjustar{get{return state==4?BotaoAtual:Rectangle.Empty;}}
+    internal Rectangle BotaoDesfazer{get{
+      if(desfazer==null)return Rectangle.Empty;
+      var b=BotaoAtual;
+      return new Rectangle(b.Left-(int)(6*z)-larguraDesfazer,b.Top,larguraDesfazer,b.Height);
+    }}
     int larguraBotao;
     Rectangle BotaoAtual{get{return Botao(ClientSize,z,larguraBotao);}}
-    static string Acao(int tipo,bool solicitado){
+    static string Acao(int tipo,bool solicitado,bool revisar=false){
+      if(revisar)return UI.T("Substituir");
       return UI.T(tipo==7?"Traduzir":tipo==6?"Tentar de novo":tipo==4?"Ajustar":solicitado?"Cancelando…":"Cancelar");
     }
-    static int LarguraBotao(int tipo,float z,Font fonte){
-      int largura=TextRenderer.MeasureText(Acao(tipo,false),fonte,Size.Empty,Visual.Flags).Width;
+    static int LarguraBotao(int tipo,float z,Font fonte,bool revisar=false){
+      int largura=TextRenderer.MeasureText(Acao(tipo,false,revisar),fonte,Size.Empty,Visual.Flags).Width;
       if(tipo==1)largura=Math.Max(largura,TextRenderer.MeasureText(Acao(tipo,true),fonte,Size.Empty,Visual.Flags).Width);
       return Math.Max((int)((tipo==4?88:112)*z),largura+(int)Math.Ceiling(12*z));
     }
@@ -462,17 +489,22 @@ namespace Traduz {
       // ao botão esquerdo, com pressão e soltura dentro do mesmo retângulo.
       if(m.Msg>=0x201&&m.Msg<=0x209){
         int xy=unchecked((int)m.LParam.ToInt64());
-        bool hit=ComBotao&&!requested&&!protegerClique.Enabled&&BotaoAtual.Contains((short)xy,(short)(xy>>16));
-        if(m.Msg==0x201&&hit){pressed=true;Invalidate(BotaoAtual);}
+        var ponto=new Point((short)xy,(short)(xy>>16));
+        bool valido=Visible&&ComBotao&&!requested&&!protegerClique.Enabled&&
+          (state==1||clock.ElapsedMilliseconds<duracao);
+        bool voltar=valido&&BotaoDesfazer.Contains(ponto);
+        bool hit=valido&&(voltar||BotaoAtual.Contains(ponto));
+        if(m.Msg==0x201){pressed=hit;pressionouDesfazer=voltar;Invalidate();}
         if(m.Msg==0x202){
-          bool acao=pressed&&hit;
-          if(pressed){pressed=false;Invalidate(BotaoAtual);}
+          bool acao=pressed&&hit&&pressionouDesfazer==voltar;
+          if(pressed){pressed=false;Invalidate();}
           if(acao){
             requested=true;hover=false;
             // A janela permanece sobre o ponto do clique até o fim da
             // janela de duplo clique, mesmo se a confirmação chegar já.
             protegerClique.Interval=SystemInformation.DoubleClickTime;protegerClique.Start();
-            var acionar=state==4?Ajustar:state==6?repetir:state==7?(Action)Confirmar:Cancelar;
+            var acionar=voltar?desfazer:state==4?Ajustar:state==6?repetir:state==7?(Action)Confirmar:Cancelar;
+            desfazer=null;sobreDesfazer=false;
             Invalidate();if(acionar!=null)acionar();
           }
         }
@@ -482,24 +514,26 @@ namespace Traduz {
     }
     protected override void OnMouseMove(MouseEventArgs e){
       base.OnMouseMove(e);
-      if(state==4||state==6)clock.Stop();
-      bool inside=ComBotao&&!requested&&BotaoAtual.Contains(e.Location);
-      if(inside!=hover){hover=inside;Invalidate(BotaoAtual);}
+      if((state==4&&desfazer==null&&!requested)||state==6)clock.Stop();
+      bool voltar=!requested&&BotaoDesfazer.Contains(e.Location);
+      bool inside=ComBotao&&!requested&&(voltar||BotaoAtual.Contains(e.Location));
+      if(inside!=hover||voltar!=sobreDesfazer){hover=inside;sobreDesfazer=voltar;Invalidate();}
     }
     protected override void OnMouseLeave(EventArgs e){
-      base.OnMouseLeave(e);hover=pressed=false;
+      base.OnMouseLeave(e);hover=pressed=sobreDesfazer=false;
       if((state==4||state==6)&&Visible)clock.Start();
       Invalidate();
     }
     public void Clear(){
+      desfazer=null;larguraDesfazer=0;sobreDesfazer=pressionouDesfazer=false;
       tick.Stop();clock.Stop();confirmacao.Reset();operacao=null;repetir=null;pressed=hover=entrando=false;Hide();
       if(state==7){label="";AccessibleDescription="";AccessibleName=Text="Traduz";}
     }
     int Intervalo{get{return state==1||state==5?(animate?40:250):state==4||state==6||state==7?55:duracao;}}
-    internal static Size Measure(float scale,string text,bool stamp,int limit,int largura=0){
+    internal static Size Measure(float scale,string text,bool stamp,int limit,int largura=0,int extra=0){
       using(var f=Visual.Face(15*scale,true)){
         int margin=stamp?Margem(scale,largura):(int)Math.Ceiling(scale*77);
-        int width=Math.Min(limit,stamp?(int)(scale*398):Math.Max((int)(scale*302),TextRenderer.MeasureText(text,f).Width+margin));
+        int width=Math.Min(limit,stamp?(int)(scale*398)+extra:Math.Max((int)(scale*302),TextRenderer.MeasureText(text,f).Width+margin));
         int y=TextRenderer.MeasureText(text,f,new Size(Math.Max(1,width-margin),1000),Visual.Flags|TextFormatFlags.WordBreak).Height;
         return new Size(width,Math.Max((int)(scale*72),y+(int)(scale*47)));
       }
@@ -508,6 +542,10 @@ namespace Traduz {
       Set(type,title,timing,null);
     }
     public void Set(int type,string title,string timing,Stopwatch source){
+      Set(type,title,timing,source,false);
+    }
+    void Set(int type,string title,string timing,Stopwatch source,bool revisar){
+      desfazer=null;larguraDesfazer=0;sobreDesfazer=pressionouDesfazer=false;
       if(type!=6)repetir=null;
       bool novo=state!=1||!Visible||source!=operacao;
       if(!Visible||type==1&&novo)ancora=Ancora.Capturar();
@@ -515,30 +553,28 @@ namespace Traduz {
       int margin=(int)(20*scale);
       var size=Size.Empty;
       if(type==7){
-        size=MedirPrevia(scale,title,new Size(a.Width-2*margin,a.Height-2*margin));
+        size=MedirPrevia(scale,title,new Size(a.Width-2*margin,a.Height-2*margin),revisar);
         if(size.IsEmpty)
           throw new TraduzError("Não consigo mostrar a seleção inteira. Selecione um trecho menor ou mais simples.");
       }
       tick.Stop();state=type;label=title;value=timing??"";clock.Restart();operacao=source;
-      Text="Traduz · "+(type==7?UI.T("Confirmar seleção"):UI.T(title));
+      revisao=revisar;
+      Text="Traduz · "+(revisao?UI.T("Substituir"):type==7?UI.T("Confirmar seleção"):UI.T(title));
       AccessibleName=Text;
       AccessibleDescription=type==6?UI.T("Tentar de novo com a mesma seleção. Esc para fechar."):
         type==1?UI.T("Pressione Esc para cancelar."):type==4?UI.T("Ajustar versões e tons. Esc para fechar."):value;
       if(novo||type!=1)requested=pressed=hover=false;
       if(IsHandleCreated)UpdateStyles();
-      if(type==7)AccessibleDescription=UI.F("Traduzir no painel com {0}. Esc para cancelar.",value)+" "+title;
-      if(Changed!=null)Changed(type,type==7?"Confirmar seleção":title);
+      if(type==7)AccessibleDescription=(revisao?UI.F("Substituir · {0}",value):UI.F("Traduzir no painel com {0}. Esc para cancelar.",value))+" "+title;
+      if(Changed!=null)Changed(type,revisao?"Substituir":type==7?"Confirmar seleção":title);
       if(z!=scale){
         DisposeFonts();z=scale;
         body=Visual.Face(15*z,true);small=Visual.Face(13*z,false);num=Visual.Face(14*z,true);
       }
-      larguraBotao=ComBotao?LarguraBotao(type,z,type==6?small:num):0;
+      larguraBotao=ComBotao?LarguraBotao(type,z,type==6?small:num,revisao):0;
       if(type!=7)size=Measure(z,Mensagem(type,label),ComBotao||value!="",Math.Min((int)(425*z),a.Width-2*margin),larguraBotao);
       theme=Visual.Theme.Current();BackColor=theme.screen;
-      Bounds=ancora.Posicionar(size.Width,size.Height,margin);
-      if(Region==null||regionSize!=size){
-        using(var p=Visual.Round(0,0,Width,Height,14*z)){Region=new Region(p);}regionSize=size;
-      }
+      Posicionar(size,margin);
       uint seconds,semTransparencia;
       bool mover=Visual.Movimento;
       animate=(type==1||type==5)&&mover;
@@ -554,10 +590,16 @@ namespace Traduz {
       tick.Interval=entrando||confirmacao.IsRunning?24:Intervalo;tick.Start();
     }
     Size regionSize;
+    void Posicionar(Size size,int margin){
+      Bounds=ancora.Posicionar(size.Width,size.Height,margin);
+      if(Region==null||regionSize!=size){
+        using(var p=Visual.Round(0,0,Width,Height,14*z)){Region=new Region(p);}regionSize=size;
+      }
+    }
     protected override void OnPaint(PaintEventArgs e){
       long ms=(operacao??clock).ElapsedMilliseconds;
       float passo=confirmacao.IsRunning?Math.Min(1f,confirmacao.ElapsedMilliseconds/155f):1f;
-      if(theme!=null)PaintHud(e.Graphics,ClientSize,z,theme,state,label,state==1?Program.Seconds(ms):value,animate?ms:0,Leitura,hover,pressed,requested,body,small,num,IdiomaResultado,passo,larguraBotao);
+      if(theme!=null)PaintHud(e.Graphics,ClientSize,z,theme,state,label,state==1?Program.Seconds(ms):value,animate?ms:0,Leitura,hover&&!sobreDesfazer,pressed&&!pressionouDesfazer,requested,body,small,num,IdiomaResultado,passo,larguraBotao,BotaoDesfazer,sobreDesfazer,pressed&&pressionouDesfazer,revisao);
     }
     internal static void Draw(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms){
       Draw(g,size,scale,t,kind,text,stamp,ms,false);
@@ -573,7 +615,7 @@ namespace Traduz {
       if(tipo==7)return texto;
       return UI.T(tipo==4&&texto=="Versões"?"Tradução disponível":texto);
     }
-    static void PaintHud(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms,bool leitura,bool hover,bool pressed,bool requested,Font f,Font small,Font num,string idioma,float passo=1f,int larguraBotao=0){
+    static void PaintHud(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms,bool leitura,bool hover,bool pressed,bool requested,Font f,Font small,Font num,string idioma,float passo=1f,int larguraBotao=0,Rectangle voltar=default(Rectangle),bool sobreVoltar=false,bool apertouVoltar=false,bool revisar=false){
       int w=size.Width,h=size.Height;float z=scale;
       bool cancelado=kind==3&&text.StartsWith("Cancelado");
       bool warn=kind==3||kind==6||kind==7||text.StartsWith("Confira");
@@ -613,7 +655,7 @@ namespace Traduz {
       g.Restore(save);
       int x=(int)(57*z),right=w-(int)(16*z);
       var destino=(kind==2||kind==4)&&Linguas.Valido(idioma)?Linguas.Nome(idioma):null;
-      var caption=kind==7?UI.F("Confirmar · {0}",stamp):kind==5?UI.T("Preferências"):destino??(leitura?UI.T("Leitura"):"Traduz");
+      var caption=revisar?UI.F("Substituir · {0}",stamp):kind==7?UI.F("Confirmar · {0}",stamp):kind==5?UI.T("Preferências"):destino??(leitura?UI.T("Leitura"):"Traduz");
       var single=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
       int y=(int)(12*z),line=(int)(20*z);
       if(kind==1||kind==4||kind==6||kind==7){
@@ -625,10 +667,17 @@ namespace Traduz {
           principal?(hot?Visual.Mix(t.ink,t.signal,.18f):t.ink):hot?t.screenHover:t.screen;
         Color tinta=hc?(hot?SystemColors.HighlightText:SystemColors.ControlText):requested?t.muted:principal?t.screen:t.ink;
         Visual.Botao(g,b,fundo,hc?t.ink:principal?Color.Transparent:hot?t.muted:Visual.Mix(t.line,t.muted,.33f),z,pressed,true);
-        string acao=Acao(kind,requested);
+        string acao=Acao(kind,requested,revisar);
         Visual.Label(g,acao,kind==6?small:num,tinta,b,TextFormatFlags.HorizontalCenter|single);
+        if(!voltar.IsEmpty){
+          right=voltar.Left-(int)(12*z);
+          Color fundoVoltar=hc?(sobreVoltar?SystemColors.Highlight:SystemColors.ButtonFace):sobreVoltar?t.screenHover:t.screen;
+          Color tintaVoltar=hc?(sobreVoltar?SystemColors.HighlightText:SystemColors.ControlText):t.signal;
+          Visual.Botao(g,voltar,fundoVoltar,hc?tintaVoltar:t.line,z,apertouVoltar,true);
+          Visual.Label(g,UI.T("Desfazer"),num,tintaVoltar,voltar,TextFormatFlags.HorizontalCenter|single);
+        }
         int largura=Math.Max(1,right-x);
-        if(kind==7&&TextRenderer.MeasureText(caption,small).Width>largura)caption=UI.T("Confirmar seleção");
+        if(kind==7&&TextRenderer.MeasureText(caption,small).Width>largura)caption=revisar?UI.T("Substituir"):UI.T("Confirmar seleção");
         if(kind!=7&&!String.IsNullOrEmpty(stamp))caption+="  ·  "+stamp;
         Visual.Label(g,caption,small,t.muted,new Rectangle(x,y,largura,line),single);
       }else{
@@ -644,7 +693,7 @@ namespace Traduz {
       if(body!=null){body.Dispose();small.Dispose();num.Dispose();}
     }
     protected override void Dispose(bool disposing){
-      if(disposing){tick.Dispose();protegerClique.Dispose();DisposeFonts();}
+      if(disposing){desfazer=repetir=null;tick.Dispose();protegerClique.Dispose();DisposeFonts();}
       base.Dispose(disposing);
     }
   }

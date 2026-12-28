@@ -233,6 +233,11 @@ namespace Traduz {
               termos.GetPositionFromCharIndex(0).Y<inicio),"rolar termos preserva a seleção");
             termos.Text=new string('x',601);
             Exigir(!salvar.Enabled&&Combinar(f,Keys.Control|Keys.S)&&salvos==0,"não trunca nem grava glossário acima do limite");
+            int extras=0;
+            f.MaisOpcoes+=()=>extras++;
+            ((Button)f.Controls["MaisOpcoes"]).PerformClick();
+            Exigir(extras==1&&salvos==0&&termos.TextLength==601&&!salvar.Enabled&&f.DialogResult==DialogResult.None,
+              "mais opções funciona sem aplicar nem descartar o perfil em edição");
             termos.Text="CLI\r\nAPI";
             ((ComboBox)f.Controls["Espanhol"]).SelectedItem="Argentina";
             ((ComboBox)f.Controls["Contexto"]).SelectedItem="Tecnologia e produto";
@@ -489,6 +494,63 @@ namespace Traduz {
         if(cortes.Count!=0)throw new Exception(String.Join(Environment.NewLine,cortes));
       }finally{UI.Definir(anterior);}
     }
+    static void Inicio(){
+      var area=new Rectangle(0,0,1920,1200);
+      string conta=Conta.Ativa;
+      try{
+        Conta.Ativa=null;
+        UI.Definir("FR");
+        foreach(string cultura in new[]{"pt-PT","en-GB","es-MX","fr-CA","de-DE","it-IT","nl-NL","ru-RU","zh-TW","ja-JP","ko-KR","hi-IN","ar-EG","pl-PL"}){
+          var sugestao=TraduzApp.SugerirIdiomas(System.Globalization.CultureInfo.GetCultureInfo(cultura));
+          Exigir(sugestao.Principal==(cultura=="pl-PL"?"EN":cultura.Substring(0,2).ToUpperInvariant())&&
+            sugestao.Primeiro!=sugestao.Segundo&&UI.Codigo=="FR","sugestão independente da interface em "+cultura);
+        }
+        UI.Definir("PT");
+        int salvos=0;Perfil recebido=null;Tecla tecla=null;
+        Func<Perfil,Tecla,string> salvar=(p,t)=>{
+          recebido=p;tecla=t;
+          return ++salvos==1?"Atalho em uso.":null;
+        };
+        using(var f=new Opcoes(area,1,Linguas.Padrao,false,salvar)){
+          f.Show();
+          ConferirLayout(f);
+          Exigir(f.Controls["Modelo"]==null&&f.Controls["MaisOpcoes"]==null&&f.AtalhoEscolhido.Combinacao==Keys.Insert&&
+            f.Controls["Restaurar"].Text.Contains("Ctrl + Shift + E"),"primeiro uso oferece Insert e alternativa sem catálogo");
+          ((ComboBox)f.Controls["Idioma principal"]).SelectedItem="Inglês";
+          ((ComboBox)f.Controls["Primeiro idioma secundário"]).SelectedItem="Francês";
+          f.AcceptButton.PerformClick();
+          Exigir(f.Visible&&f.DialogResult==DialogResult.None&&f.Controls["DicaAtalho"].Text.Contains("em uso")&&
+            recebido.Idiomas.Principal=="EN"&&recebido.Idiomas.Primeiro=="FR"&&recebido.Idiomas.Segundo=="PT",
+            "conflito retém os três idiomas na configuração inicial");
+          ((Button)f.Controls["Restaurar"]).PerformClick();
+          f.AcceptButton.PerformClick();
+          Exigir(salvos==2&&tecla.Combinacao==(Keys.Control|Keys.Shift|Keys.E)&&recebido.Interface=="auto"&&
+            recebido.Valido&&f.DialogResult==DialogResult.OK&&!Conta.Conectada,"atalho alternativo validado antes do login");
+        }
+        using(var f=new Opcoes(area,1,Linguas.Padrao,true,salvar)){
+          f.Show();
+          Exigir(f.AtalhoEscolhido.Combinacao==(Keys.Control|Keys.Shift|Keys.E)&&f.Controls["DicaAtalho"].Text.Contains("Insert"),
+            "Insert ocupado sugere outra combinação sem gravar");
+          f.GravarAtalho();Combinar(f,Keys.Control|Keys.Alt|Keys.F6);
+          Exigir(f.AtalhoEscolhido.Combinacao==(Keys.Control|Keys.Alt|Keys.F6),"pode escolher uma terceira combinação");
+          f.CancelButton.PerformClick();
+          Exigir(salvos==2,"cancelar a configuração não grava");
+        }
+        var cortes=new List<string>();
+        foreach(string codigo in UI.Codigos){
+          if(codigo=="auto")continue;
+          UI.Definir(codigo);
+          foreach(float zoom in new[]{1f,1.25f,1.5f,1.75f,2f}){
+            using(var f=new Opcoes(area,zoom,Linguas.Padrao,false,salvar)){
+              // Meça sem abrir outras 65 janelas no desktop de teste.
+              ConferirTextos(f,zoom,cortes);
+            }
+          }
+        }
+        if(cortes.Count!=0)throw new Exception(String.Join(Environment.NewLine,cortes));
+        Console.WriteLine("OK início em 13 idiomas e cinco escalas");
+      }finally{Conta.Ativa=conta;UI.Definir("PT");}
+    }
     static void Escalas(){
       var cortes=new List<string>();
       string[][] dados={new[]{"ChatGPT","gpt-mini","Mini","medium,high"}};
@@ -516,7 +578,7 @@ namespace Traduz {
     public static int Main(string[] args){
       // Cada grupo usa o próprio desktop e o mesmo limite de tempo de Isolado.
       UI.Definir("PT");
-      foreach(Action teste in new Action[]{Perfis,()=>Abas(args.Length>0),Conferencia,
+      foreach(Action teste in new Action[]{Perfis,Inicio,()=>Abas(args.Length>0),Conferencia,
         ()=>Testar(true,args.Length>0),()=>Testar(false,args.Length>0),InterfaceLocalizada,Escalas}){
         int resultado=Isolado.Run(()=>{Application.EnableVisualStyles();teste();});
         if(resultado!=0)return resultado;

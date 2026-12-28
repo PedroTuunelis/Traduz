@@ -253,7 +253,17 @@ namespace Traduz {
       }
     }
     internal static void Testar(){
-      try{Bloqueios();Restauracao();Concorrencia();Limites();}
+      try{
+        Bloqueios();Restauracao();Concorrencia();Limites();
+        uint versao;
+        int antes=limpezas;
+        Colocar("Festa às 18h 🎉");
+        Exigir(Previa(out versao)=="Festa às 18h 🎉"&&Atual(versao)&&Atual()=="Festa às 18h 🎉","atalho de cópia somente leitura");
+        Colocar("troca após a prévia");Exigir(!Atual(versao),"alteração da cópia antes da confirmação");
+        Colocar("campo protegido",99);Exigir(Previa(out versao)==null,"sem prévia para gerenciador de senhas");
+        Colocar("privado",Alvo,RegisterClipboardFormat(Excluir));
+        Exigir(Previa(out versao)==null&&antes==limpezas,"marca de privacidade respeitada sem esvaziar");
+      }
       finally{Remover();}
       Exigir(blocos.Count==0,"nenhum bloco local pendente");
     }

@@ -1,22 +1,24 @@
-name: Relatar uma falha
-description: Ajude a reproduzir o problema com um exemplo inventado.
+name: Bug report / Relatar uma falha
+description: Reproduce with fictional text. Use um exemplo inventado.
 body:
   - type: markdown
     attributes:
-      value: "Este relato é público. Evite dados de trabalho, nomes reais, links de login, registros ou credenciais. Use SECURITY.md para problemas de segurança."
+      value: |
+        Public report. Omit private text, account files, login links and credentials. Report vulnerabilities via SECURITY.md.
+        Relato público. Evite texto privado, arquivos da conta, links de login e credenciais. Para vulnerabilidades, siga SECURITY.md.
   - type: input
     attributes:
-      label: Versão do Traduz, Windows e aplicativo onde ocorreu
-      placeholder: "1.0.0, Windows 11, Bloco de Notas"
+      label: Traduz, Windows and app versions / Versões do Traduz, Windows e aplicativo
+      placeholder: "1.0.0, Windows 11, Notepad / Bloco de Notas"
     validations:
       required: true
   - type: dropdown
     attributes:
-      label: Onde estava o texto?
-      options: ["Campo de edição", "Mensagem recebida ou página", "Outro"]
+      label: Where was the text? / Onde estava o texto?
+      options: ["Editor / Campo de edição", "Message or page / Mensagem ou página", "Clipboard / Área de transferência", "Other / Outro"]
   - type: textarea
     attributes:
-      label: Como reproduzir com uma frase fictícia?
-      description: "Informe o atalho, o que esperava e o que aconteceu. Se o problema for intermitente, indique com que frequência."
+      label: Steps with fictional text / Passos com texto fictício
+      description: Include shortcut, languages, expected and actual behavior and frequency. Informe atalho, idiomas, resultado esperado e observado e frequência.
     validations:
       required: true

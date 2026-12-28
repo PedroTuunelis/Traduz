@@ -13,6 +13,11 @@ namespace Traduz {
     }
     public static int Main(){
       using(var m=new Motor()){
+        Verificar(m,false,"Tô sem mana, espera o cooldown e bora pro boss 🎮","I'm out of mana, wait for cooldown, then let's go for the boss 🎮","EN","PT");
+        Verificar(m,false,"We are out of ammo.","Estamos sem munição.","PT","EN");
+        Verificar(m,true,"Tô sem mana.","I have mana.","EN","PT");
+        Verificar(m,true,"Não saia da sala sem avisar.","I'm out of the room.","EN","PT");
+        Verificar(m,true,"Estou sem tempo, não envie.","I’m out of time, send it.","EN","PT");
         foreach(var p in new[]{
           new[]{"Não altere a PR-802.","Modifica la PR-802."},
           new[]{"Não pague e não envie.","Don’t pay and send it."},
@@ -124,6 +129,50 @@ namespace Traduz {
         Verificar(m,false,"Prêt demain à 10 h.","明日の10時に仕上がります。","JA","FR");
         Verificar(m,true,"Prêt demain à 10 h.","明日の11時に仕上がります。","JA","FR");
         Verificar(m,false,"Quinta-feira às 14h?","Thursday at 14:00?","EN","PT");
+        const string intervalo="O prazo mudou de 09/04/2027 para 11/04/2027.";
+        foreach(string certo in new[]{
+          "The deadline changed from April 9 to April 11, 2027.",
+          "The deadline changed from April 9, 2027 to April 11, 2027.",
+          "The deadline changed from 9 April 2027 to 11 April 2027.",
+          "The deadline changed from April 9 to 11, 2027."}){
+          Verificar(m,false,intervalo,certo,"EN","PT");
+          Verificar(m,false,certo,intervalo,"PT","EN");
+        }
+        foreach(string errado in new[]{
+          "The deadline changed from September 4 to November 4, 2027.",
+          "The deadline changed from April 11 to April 9, 2027.",
+          "The deadline changed from April 9 to April 11, 2028.",
+          "The deadline changed from April 9 to April 12, 2027.",
+          "The deadline changed from 09/04/2027 to 11/04/2027.",
+          "The deadline changed from April 9 to April 11.",
+          "The deadline changed to April 11, 2027."})
+          Verificar(m,true,intervalo,errado,"EN","PT");
+        Verificar(m,false,"Dia 9/4/2027 às 15h.","On April 9, 2027 at 15:00.","EN","PT");
+        Verificar(m,false,"Dia 29/02/2028.","On February 29, 2028.","EN","PT");
+        Verificar(m,true,"Dia 29/02/2027.","On February 29, 2027.","EN","PT");
+        Verificar(m,true,"Dia 09/04/2027.","On September 4, 2027.","EN","PT");
+        Verificar(m,true,"Dia 09/04/2027.","On April 9, 2027 for $15.","EN","PT");
+        Verificar(m,true,"Dia 09/04.","On April 9.","EN","PT");
+        Verificar(m,true,"Due 09/04/2027.","Para 09/04/2027.","PT","EN");
+        Verificar(m,true,"09/04/2027","09/04/2027","EN","PT");
+        Verificar(m,false,"09/09/2027","09/09/2027","EN","PT");
+        Verificar(m,false,"Dia 09/04/2027.","El 09/04/2027.","ES","PT");
+        Verificar(m,true,"ID 09/04/2027","ID April 9, 2027","EN","PT");
+        Verificar(m,false,"ID 09/04/2027.","Keep ID 09/04/2027.","EN","PT");
+        Verificar(m,false,"Veja `09/04/2027` e https://example.org/09/04/2027","See `09/04/2027` and https://example.org/09/04/2027","EN","PT");
+        Verificar(m,true,"Veja `09/04/2027`.","See `April 9, 2027`.","EN","PT");
+        foreach(string emoji in new[]{"😅","👍🏾","❤️","👨‍👩‍👧","🇧🇷","1️⃣"}){
+          Verificar(m,false,"Oi "+emoji+"!","Hey "+emoji+"!","EN","PT");
+          Verificar(m,true,"Oi "+emoji+"!","Hey!","EN","PT");
+        }
+        Verificar(m,true,"Oi 👍🏾","Hey 👍","EN","PT");
+        Verificar(m,true,"Oi 😅 🙂","Hey 🙂 😅","EN","PT");
+        Verificar(m,true,"Oi 👩‍💻","Hey 👩💻","EN","PT");
+        Verificar(m,false,"- **Sim**\n- [Oi](https://site.com)","- **Yes**\r\n- [Hi](https://site.com)","EN","PT");
+        Verificar(m,true,"- **Sim**\n- Oi","- Yes\n- Hi","EN","PT");
+        Verificar(m,true,"Oi\n\nTudo bem?","Hi\nHow are you?","EN","PT");
+        Verificar(m,true,"[Oi](https://site.com)","Hi https://site.com","EN","PT");
+        Verificar(m,true,"[Oi](https://site.com)","[Hi](https://site.com/a)","EN","PT");
         const string reuniao="The meeting is at 3:30 PM, not 3:30 AM.";
         const string traducao="A reunião é às 3:30 da tarde, não às 3:30 da manhã.";
         Verificar(m,false,reuniao,traducao,"PT","EN");

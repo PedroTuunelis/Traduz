@@ -73,10 +73,23 @@ namespace Traduz {
     internal void Ajustar(){
       if(!menu.Visible)return;
       var a=Screen.FromPoint(ancora).WorkingArea;
-      int x=ancora.X>a.Left+a.Width/2?origem.X-menu.Width:origem.X;
-      int y=ancora.Y>a.Top+a.Height/2?origem.Y-menu.Height:origem.Y;
-      var p=new Point(Math.Max(a.Left,Math.Min(x,a.Right-menu.Width)),Math.Max(a.Top,Math.Min(y,a.Bottom-menu.Height)));
+      var p=Posicao(a,ancora,origem,menu.Size);
       if(menu.Location!=p)menu.Location=p;
+    }
+    internal static Point Posicao(Rectangle a,Point ancora,Point origem,Size tamanho){
+      // Ao crescer um aviso, prefira o lado onde o menu inteiro cabe sem
+      // cobrir o ícone. As coordenadas podem ser negativas em ambos os eixos.
+      bool esquerda=ancora.X>a.Left+a.Width/2,acima=ancora.Y>a.Top+a.Height/2;
+      int x=esquerda?origem.X-tamanho.Width:origem.X;
+      int y=acima?origem.Y-tamanho.Height:origem.Y;
+      x=Math.Max(a.Left,Math.Min(x,a.Right-tamanho.Width));
+      y=Math.Max(a.Top,Math.Min(y,a.Bottom-tamanho.Height));
+      if(new Rectangle(x,y,tamanho.Width,tamanho.Height).Contains(ancora)){
+        int espaco=Math.Abs(origem.Y-ancora.Y);
+        int lado=esquerda?ancora.X-espaco-tamanho.Width:ancora.X+espaco;
+        if(lado>=a.Left&&lado+tamanho.Width<=a.Right)x=lado;
+      }
+      return new Point(x,y);
     }
     void AoFechar(object sender,ToolStripDropDownClosedEventArgs e){
       vigia.Stop();

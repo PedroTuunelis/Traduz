@@ -1,6 +1,30 @@
 # Traduz 1.0.0
 
+[Português](#português) · [Guide](GUIA.md) · [Privacy](PRIVACIDADE.md)
+
+## Build 1.0.0.17
+
+- Start with the language suggested by Windows and try two local examples before signing in. The tray menu includes **About Traduz**.
+- The panel shows source and target languages and supports progressive reading. Wait for the complete result. Undo depends on being able to verify the edit.
+- **More options** includes per-executable target, tone and context, review before applying, shortcuts for a second target and confirmed clipboard preview. Search is available in temporary history when enabled. Automatic effort is optional for simple tasks on the selected model.
+
+Dates like 09/04/2027 in Brazilian Portuguese can be spelled out in English. Native RichEdit fields receive a single Unicode edit, and an editor that loses focus in a browser may require a new selection.
+
+Since RC14, the interface follows Windows across 13 languages, with an English fallback. Selection checks cover focus changes, native field limits and some web editors. Clipboard-only text needs confirmation. Last translation keeps comparisons available temporarily. Language detection can fail on short or mixed text. Checks for dates, units and negation mainly cover Portuguese, English and Spanish.
+
+Windows x64 and .NET Framework 4.8 are required. Real translations need internet and an eligible ChatGPT account and may consume credits. This build is unsigned. See the guide before updating and check [compatibility](https://github.com/PedroTuunelis/Traduz/blob/main/docs/COMPATIBILITY.md) for test coverage.
+
+## Português
+
+### Compilação 1.0.0.17
+
+- Confira o idioma sugerido pelo Windows e pratique com dois exemplos locais antes de entrar na conta. Consulte **Sobre o Traduz** na bandeja.
+- O painel indica origem e destino e permite leitura progressiva. Aguarde o resultado completo. Desfazer depende da confirmação da edição.
+- **Mais opções** reúne destino, tom e contexto por executável, revisão antes de aplicar, atalhos para o segundo destino e a prévia da área de transferência com confirmação. A busca fica no histórico temporário quando ativado. O esforço automático é opcional para tarefas simples no modelo escolhido.
+
 Traduza um rascunho ou leia uma mensagem com **Insert**. Escolha o idioma principal e dois destinos entre 13 opções. A prática é local. Traduções e pedidos de ajuste podem consumir a franquia ou os créditos da conta conectada.
+
+Datas como 09/04/2027 em português brasileiro podem aparecer por extenso em inglês. A edição em campos RichEdit usa uma única troca Unicode. Ao perder o foco no navegador, pode ser preciso selecionar o texto novamente.
 
 ## O que mudou desde a RC14
 
@@ -15,7 +39,7 @@ Traduza um rascunho ou leia uma mensagem com **Insert**. Escolha o idioma princi
 
 ## Antes de usar
 
-O programa requer Windows x64, .NET Framework 4.8, internet e uma conta elegível do ChatGPT. Para atualizar, feche a cópia anterior. O ZIP identificado como **teste-local** é uma compilação sem assinatura para avaliação. Consulte o [guia](GUIA.md) e as [orientações de privacidade](PRIVACIDADE.md).
+O programa requer Windows x64, .NET Framework 4.8, internet e uma conta elegível do ChatGPT. Para atualizar, feche a cópia anterior. A compilação portátil é sem assinatura. Confira a [compatibilidade](https://github.com/PedroTuunelis/Traduz/blob/main/docs/COMPATIBILITY.md) e verifique o ZIP antes de abrir. Consulte o [guia](GUIA.md) e as [orientações de privacidade](PRIVACIDADE.md).
 
 A detecção automática pode errar em textos curtos ou multilíngues. Os avisos sobre negações, prazos e unidades cobrem principalmente português, inglês e espanhol. Confira dados importantes antes de enviar. A entrada automática depende da acessibilidade e das permissões do editor.
 

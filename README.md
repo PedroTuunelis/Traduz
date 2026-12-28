@@ -1,106 +1,61 @@
 # Traduz
 
-[Português](#português) · [Release notes](NOTAS.md) · [Privacy](PRIVACIDADE.md) · [MIT license](LICENSE.txt)
+[Português](#português) · [Guide](GUIA.md) · [Compatibility](docs/COMPATIBILITY.md) · [Privacy](PRIVACIDADE.md) · [Release notes](NOTAS.md) · [MIT](LICENSE.txt)
 
-**Select text and press Insert.** Traduz runs in the Windows tray. It can replace a draft in a verified text field or show a translation beside a message you are reading. You decide when to send it.
+**Select a sentence and press Insert.** Traduz can replace a short draft in a verified Windows text field. Select a message you received and read the translation in a separate panel. You always decide when to send your reply.
 
-![An original sentence and two Spanish translations in the Traduz review panel](docs/traduz.png)
+![Traduz review panel with a translation and its original](docs/traduz-en.png)
+
+**[Download for Windows x64](https://github.com/PedroTuunelis/Traduz/releases)** · [Build from source](#build-from-source) · [Try the practice exercise](docs/pratica-en.png)
+
+<details>
+<summary>Watch a draft and a received message in the app</summary>
+
+![Four steps in the local practice exercise, English to Spanish and back](docs/demo.gif)
+
+</details>
 
 ## Get started
 
-You need Windows x64, .NET Framework 4.8, internet access and an eligible ChatGPT account. Traduz is free. Translations and revisions can use your ChatGPT allowance or credits.
+**Windows x64 · .NET Framework 4.8 · 1.0.0** by Tuunelis
 
-1. Look for the signed portable ZIP in [Releases](https://github.com/PedroTuunelis/Traduz/releases). Extract all six files, check the digital signature of **Traduz.exe** and open it. If the release is unavailable, [build from source](#build-from-source).
-2. Choose **Continue with ChatGPT** and authorize access in your browser. Open **Practice shortcut** in the tray menu to try two examples locally without using your quota.
-3. In **Preferences → Languages**, choose your primary language and two translation targets. The defaults are Brazilian Portuguese, Spanish and English. For an English draft in a Spanish conversation, set English as primary and select Spanish in the tray.
-4. Select a short draft and press **Insert**. Select a received message in another language and use the same shortcut to read it in your primary language. **Esc** cancels a pending request. **Last translation** reopens the comparison.
+1. [Download from Releases](https://github.com/PedroTuunelis/Traduz/releases) if the portable ZIP is available. **This build is unsigned.** Check the ZIP before opening it using the [verification and update guide](GUIA.md). If there is no release yet, [build from source](#build-from-source).
+2. Confirm the primary language suggested from Windows, choose two targets and a shortcut, then select **Save and practice**. The two local examples are free. For real translations, choose **Continue with ChatGPT** and authorize in your browser. You need internet and an eligible account. Requests can use your allowance or credits.
+3. Use **Preferences → Languages** to change the three languages later. Existing settings are preserved. Select a target in the tray. Text in your primary language goes to that target. Other languages translate back to your primary language.
+4. Try **Insert** on a short selection. **Esc** cancels a pending request. **Last translation** reopens the comparison. Use **More options** to review drafts before applying changes, set per-app preferences or enable extra shortcuts.
 
-The interface follows the Windows display language and falls back to English. To override it, choose **Preferences → Languages → Interface language** and save. This setting is independent of translation targets. Available interfaces include Arabic, Brazilian Portuguese, Dutch, English, French, German, Hindi, Italian, Japanese, Korean, Russian, Simplified Chinese and Spanish.
+The 13 interface languages are independent of translation settings. Traduz follows Windows by default and falls back to English. Change **Interface language** under **Languages** to override it.
 
-### Before sharing text
-
-Traduz sends the selected text and matching glossary terms to OpenAI for translation. Only use text you have permission to share. Some editors require a clipboard copy. When that copy is the only source, review the entire selection before confirming. The copied text can remain on the clipboard even if you cancel. Check important details before sending. If the field or selection cannot be verified, Traduz may show a review panel or stop.
+**Before translating**, check that you may share the selection and matching glossary terms with OpenAI. A clipboard fallback can leave a copy in Windows even if you cancel. Verify the entire preview before confirming. Review names, numbers and deadlines before sending.
 
 ### Build from source
 
-Run these commands from a reviewed checkout in PowerShell on Windows.
+In PowerShell, from a reviewed checkout on Windows, run the following commands.
 
 ```powershell
 .\Build.ps1
 .\bin\Traduz.exe
 ```
 
-For offline tests, run `.\Build.ps1 -Test -WindowsTest -MenuTest`. The [development guide](CONTRIBUTING.md) and [support instructions](SUPORTE.md) are in Portuguese.
+[Help and feedback](SUPORTE.md) · [Report a security issue privately](SECURITY.md) · [Translate or contribute](CONTRIBUTING.md) · [Roadmap](PRODUCT.md)
 
 ## Português
 
-**Selecione uma frase. Aperte Insert. Continue na conversa.**
+**Selecione uma frase e aperte Insert.** O Traduz pode substituir um rascunho curto em um campo de edição confirmado. Selecione uma mensagem recebida e leia a tradução em um painel separado. Você decide quando enviar a resposta.
 
-Tradutor para Windows que distingue o rascunho que você está escrevendo da mensagem que recebeu. Feito por **Tuunelis** em C# e WinForms.
+![Painel de revisão com o original e duas versões em espanhol](docs/traduz.png)
 
-[Guia rápido](GUIA.md) · [Privacidade](PRIVACIDADE.md) · [Como contribuir](CONTRIBUTING.md) · [Design](DESIGN.md) · [Versão e testes](NOTAS.md) · [MIT](LICENSE.txt)
+[Ver demonstração (GIF)](docs/demo.gif) · [Conhecer a prática](docs/pratica.png) · [Compatibilidade](docs/COMPATIBILITY.md) · [Notas](NOTAS.md)
 
-**Versão 1.0.0 · Windows x64 · .NET Framework 4.8**
+**Versão 1.0.0 · Windows x64 · .NET Framework 4.8** por Tuunelis
 
-O Traduz é gratuito. Para traduzir, você precisa de internet e de uma conta elegível do ChatGPT. Cada pedido pode consumir franquia ou créditos.
+1. [Baixe em Releases](https://github.com/PedroTuunelis/Traduz/releases) se o ZIP portátil estiver disponível. **Esta compilação não tem assinatura digital.** Confira o ZIP conforme o [guia de verificação e atualização](GUIA.md). Se ainda não houver publicação, [compile a partir do código](#build-from-source) com os dois comandos acima na raiz do projeto, no PowerShell.
+2. Confira o idioma sugerido pelo Windows, escolha dois destinos e o atalho. Clique em **Salvar e praticar**. Os dois exemplos locais são gratuitos. Para traduzir de verdade, escolha **Continuar com ChatGPT** e autorize no navegador. Você precisa de internet e de uma conta elegível. Os pedidos podem consumir franquia ou créditos.
+3. Para mudar os três idiomas, abra **Preferências → Idiomas**. Quem já configurou o Traduz mantém as escolhas. O que você escreve no idioma principal vai para o destino ativo na bandeja. Outros idiomas voltam para o principal.
+4. Teste **Insert** em uma frase curta. **Esc** cancela um pedido em andamento. **Última tradução** reabre a comparação. Em **Mais opções**, configure a revisão antes de aplicar, perfis por aplicativo e atalhos extras.
 
-## Como começar
+A interface acompanha o Windows em 13 idiomas e usa inglês quando o idioma do sistema não está disponível. Mude **Idioma da interface** em **Idiomas** sem alterar os destinos.
 
-1. Em [Releases](https://github.com/PedroTuunelis/Traduz/releases), procure o anexo **Traduz-1.0.0-win-x64-portatil.zip**. Se ele ainda não estiver disponível, [compile a partir do código](#experimentar-a-partir-do-código). Os arquivos *Source code* contêm o código do projeto.
-2. Extraia os seis arquivos em uma pasta permanente. Confira a assinatura digital de **Traduz.exe** antes de abrir a distribuição portátil. O programa fica perto do relógio do Windows.
-3. Clique em **Continuar com ChatGPT** e autorize no navegador. Abra **Praticar atalho** para testar com duas frases locais, sem gastar cota.
-4. Selecione seu rascunho e aperte **Insert**. Revise o resultado antes de enviar. Para mudar a tecla ou o idioma, clique no ícone do Traduz.
+**Antes de traduzir**, confira se pode compartilhar a seleção e os termos correspondentes do glossário com a OpenAI. A cópia de recuperação pode ficar no Windows mesmo após o cancelamento. Confira a prévia inteira antes de confirmar. Revise nomes, números e prazos antes de enviar.
 
-O [guia rápido](GUIA.md) explica como configurar o glossário, recuperar o original e pausar o atalho.
-
-## Um atalho, dois usos
-
-| Selecione | O que acontece |
-| --- | --- |
-| Um rascunho no idioma principal | O Traduz usa o destino escolhido na bandeja. Se confirmar o campo e a seleção, substitui o trecho curto e de uma linha. |
-| Uma mensagem recebida em outro idioma, fora de um campo editável | O Traduz mostra a tradução no idioma principal. O texto da página permanece intacto. |
-| Várias linhas ou um campo incerto | Quando consegue validar o trecho, abre o painel para revisão. Se a seleção mudou, interrompe a operação. |
-
-A interface acompanha o idioma de exibição do Windows. Se ele não estiver entre as 13 opções, o Traduz usa inglês. Para mudar só os menus e avisos, abra **Preferências → Idiomas → Idioma da interface**, escolha uma opção e salve.
-
-Em **Preferências → Idiomas**, escolha um idioma principal e dois secundários entre [13 idiomas](Idiomas.cs). O padrão é português brasileiro com espanhol e inglês na bandeja. Se o texto estiver em qualquer outro idioma, o Traduz tenta identificá-lo e traduz para o principal.
-
-A substituição depende do tipo de campo. O Traduz nunca aciona o envio da mensagem. Para conferir nuances, compare versões, ajuste o tom ou traduza o resultado de volta ao idioma principal. Novos pedidos de IA usam o plano conectado.
-
-Durante um pedido, **Esc** ou **Cancelar** interrompe a espera. Em **Última tradução**, retome a comparação sem solicitar outra resposta. No texto do painel, **Ctrl + C** copia a seleção ou, se nada estiver selecionado, o texto inteiro daquele campo.
-
-## Experimentar a partir do código
-
-No Windows, abra um PowerShell na raiz de uma cópia revisada do projeto.
-
-```powershell
-.\Build.ps1
-.\bin\Traduz.exe
-```
-
-Depois de conectar sua conta, confira o idioma na bandeja. No Bloco de Notas, selecione “Podemos adiar a reunião para sexta?” e pressione **Insert** ou o atalho que você já configurou. Depois, selecione um trecho em outro idioma numa página e compare o comportamento.
-
-![Prática em duas etapas. O rascunho é substituído, a mensagem recebida permanece intacta](docs/pratica.png)
-
-A integração usa [Sign in with ChatGPT para projetos abertos](https://developers.openai.com/siwc/quickstart). A disponibilidade depende da conta. Consulte a [documentação do catálogo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference). Não é necessário instalar outra ferramenta de IA. Em um computador corporativo, confirme a autorização de TI.
-
-## Por dentro
-
-```mermaid
-flowchart LR
-  A[Atalho] --> B[Validar seleção]
-  B --> C{Resultado temporário?}
-  C -->|Sim| D[Verificar conta e seleção]
-  C -->|Não| E[Confirmar conta, modelo e seleção]
-  E --> F[Responses API]
-  F --> G[Conferir resposta e dados]
-  G --> H{Pode substituir?}
-  D --> H
-  H -->|Sim| I[Revalidar campo e inserir uma vez]
-  H -->|Não| J[Painel de revisão]
-  I -->|Edição recusada ou corte| J
-```
-
-- [Seleção](Selecao.cs) e [campo](Campo.cs) usam Windows UI Automation. Se o controle não expuser a seleção e a origem for compatível, o Traduz pode simular Ctrl + C uma vez e conferir [a nova cópia](CopiaRecente.cs). Quando só a cópia informa o texto, o Traduz pede sua confirmação antes de enviá-lo à OpenAI. O resultado aparece só no painel. A cópia pode entrar no histórico do Windows ou substituir o conteúdo anterior, mesmo após cancelar. A escrita usa entrada Unicode.
-- [Conta](Conta.cs) guarda a sessão por usuário do Windows. O [motor](Motor.cs) confere o catálogo e só aceita uma resposta final completa. Falhas não disparam novo pedido de tradução automaticamente.
-- [Testes](CONTRIBUTING.md) cobrem seleção, cancelamento, interface, autenticação simulada, respostas parciais e integração com WebView2. O [grafo](Grafo.ps1) reúne os resultados e impede o empacotamento completo se faltar uma etapa.
+[Privacidade](PRIVACIDADE.md) · [Suporte e sugestões](SUPORTE.md) · [Segurança](SECURITY.md) · [Tradução e contribuição](CONTRIBUTING.md) · [Próximos passos](PRODUCT.md) · [Design](DESIGN.md) · [MIT](LICENSE.txt)

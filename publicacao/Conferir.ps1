@@ -4,10 +4,18 @@ param()
 $ErrorActionPreference='Stop'
 $src=Split-Path -Parent $PSScriptRoot
 $exe=Join-Path $src 'bin\Traduz.exe'
-if((Get-Item -LiteralPath $exe).VersionInfo.CompanyName -ne 'Tuunelis'){throw 'Autoria inesperada no aplicativo.'}
-$versao=(Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+$info=(Get-Item -LiteralPath $exe).VersionInfo
+if ($info.CompanyName -cne 'Tuunelis' -or $info.ProductName -cne 'Traduz' -or $info.OriginalFilename -ine 'Traduz.exe') {
+    throw 'Autoria ou produto inesperado no aplicativo.'
+}
+$versao=$info.ProductVersion
 . (Join-Path $PSScriptRoot 'Versao.ps1')
-if ($versao -cne (Get-VersaoFonte ([IO.File]::ReadAllText((Join-Path $src 'Versao.cs'))))) {throw 'Versão do EXE divergente dos fontes.'}
+$fonteVersao=[IO.File]::ReadAllText((Join-Path $src 'Versao.cs'))
+$internas=[regex]::Matches($fonteVersao,'(?m)^\s*\[assembly:\s*AssemblyFileVersion\("([0-9]+(?:\.[0-9]+){3})"\)\]\s*$')
+if ($versao -cne (Get-VersaoFonte $fonteVersao) -or $internas.Count -ne 1 -or
+    $info.FileVersion -cne $internas[0].Groups[1].Value) {
+    throw 'Versão pública ou interna do EXE divergente dos fontes.'
+}
 foreach($nome in @('README.md','GUIA.md','PRIVACIDADE.md','SUPORTE.md','LICENSE.txt','NOTAS.md','CONTRIBUTING.md','SECURITY.md')){
   $texto=Get-Content -LiteralPath (Join-Path $src $nome) -Raw -Encoding UTF8
   if([string]::IsNullOrWhiteSpace($texto)){throw "Documento vazio em $nome"}
@@ -16,14 +24,14 @@ foreach($nome in @('README.md','GUIA.md','PRIVACIDADE.md','SUPORTE.md','LICENSE.
   foreach($link in [regex]::Matches($texto,'\]\(([^)]+)\)')){
     $alvo=$link.Groups[1].Value
     if($alvo.StartsWith('https://') -or $alvo.StartsWith('#')){continue}
-    if($alvo -match '(:|\.\.)' -or !(Test-Path -LiteralPath (Join-Path $src $alvo) -PathType Leaf)){throw "Link local inválido em $nome"}
+    if($alvo -match '(:|\.\.)' -or !(Test-Path -LiteralPath (Join-Path $src $alvo) -PathType Leaf)){throw "Link local inválido em $nome para $alvo"}
   }
 }
-$pastas=@('.','.impeccable','tests','publicacao','.github\workflows','.github\ISSUE_TEMPLATE')
+$pastas=@('.','.impeccable','tests','publicacao','docs','.github\workflows','.github\ISSUE_TEMPLATE')
 $padrao='[a-z]:[\\/]Users[\\/]|-----BEGIN [A-Z ]*PRIVATE KEY|(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{24,}|Bearer\s+[a-zA-Z0-9._-]{30,}'
 foreach($pasta in $pastas){
   foreach($f in (Get-ChildItem -LiteralPath (Join-Path $src $pasta) -File)){
-    if($f.Extension -notin '.cs','.ps1','.md','.yml','.csproj','.txt','.json'){continue}
+    if($f.Extension -notin '.cs','.ps1','.md','.yml','.csproj','.txt','.json','.html'){continue}
     if(Select-String -LiteralPath $f.FullName -Pattern $padrao -Quiet -Encoding UTF8){throw "Revise possível dado privado em $($f.Name)"}
   }
 }
