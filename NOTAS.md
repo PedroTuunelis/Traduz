@@ -1,6 +1,24 @@
-# Traduz 1.0.0-rc.14
+# Traduz 1.0.0
 
-Candidata de avaliação para Windows x64. O pacote de teste local não tem assinatura digital. Saia de outras cópias do Traduz antes de testar o atalho padrão.
+Traduza um rascunho ou leia uma mensagem com **Insert**. Escolha o idioma principal e dois destinos entre 13 opções. A prática é local. Traduções e pedidos de ajuste podem consumir a franquia ou os créditos da conta conectada.
+
+## O que mudou desde a RC14
+
+- O Traduz confere de novo a seleção depois de validar a conta. Se o editor perder o foco durante a inserção, abra **Última tradução** para comparar o original e o resultado antes de tentar de novo.
+- Quando a cópia é a única fonte do texto, você confere o trecho inteiro antes de enviá-lo ao ChatGPT. **Esc** cancela. A nova cópia pode permanecer na área de transferência.
+- As verificações de sentido usam o idioma detectado. O painel distingue avisos da tradução, da conferência e da correção, inclusive quando uma negação pode ter desaparecido.
+- **Última tradução** preserva a comparação em andamento. Com o foco em um dos textos, **Ctrl + C** copia a seleção ou o texto inteiro se nada estiver selecionado.
+- Ao percorrer idiomas com as setas, as opções intermediárias deixam de trocar os outros idiomas de lugar. Uma sessão recusada exige nova autorização, sem reenviar a tradução.
+
+## Antes de usar
+
+O programa requer Windows x64, .NET Framework 4.8, internet e uma conta elegível do ChatGPT. Para atualizar, feche a cópia anterior. O ZIP identificado como **teste-local** é uma compilação sem assinatura para avaliação. Consulte o [guia](GUIA.md) e as [orientações de privacidade](PRIVACIDADE.md).
+
+A detecção automática pode errar em textos curtos ou multilíngues. Os avisos sobre negações, prazos e unidades cobrem principalmente português, inglês e espanhol. Confira dados importantes antes de enviar. A entrada automática depende da acessibilidade e das permissões do editor.
+
+<details>
+<summary>Histórico das versões candidatas</summary>
+
 
 ## Mudanças da RC14
 
@@ -68,3 +86,5 @@ Com GPT-6.2 Sol em esforço baixo, foram concluídos 16 pedidos com exemplos fic
 O catálogo já estava carregado. A medição inclui a requisição e a validação da resposta, sem o tempo de seleção e edição. É uma amostra pequena em uma máquina. Um alerta indevido sobre a tradução de quinta-feira em francês foi corrigido e as respostas foram reavaliadas localmente.
 
 O laboratório usa controles Win32 e WebView2. A entrada de teclado para substituição é simulada. O comportamento final em cada versão de Slack, Teams, Codex, navegadores e Pesquisa do Windows requer teste no aplicativo. Campos protegidos, elevados ou sem suporte a acessibilidade podem recusar o atalho.
+
+</details>

@@ -7,8 +7,8 @@ using System.Runtime.InteropServices;
 
 namespace Traduz {
   internal sealed partial class Selecao {
-    internal static void SimularCopia(string caso){
-      Simular(false);CopiaRecente.caso=caso;CopiaRecente.envios=CopiaRecente.fechou=0;
+    internal static void SimularCopia(string caso,string texto="Mensagem 👋"){
+      Simular(false);CopiaRecente.caso=caso;CopiaRecente.texto=texto;CopiaRecente.envios=CopiaRecente.fechou=0;
       Campo.Simular=()=>new Campo{Id="copia",SolicitaCopia=true};
     }
     internal static void SimularGrupo(string caso,string texto){
@@ -22,7 +22,17 @@ namespace Traduz {
     internal static void CampoAtual(string valor){
       Simular(false);f.Valor=f.Trecho=valor;
     }
+    internal static void SimularSaida(string caso){
+      Simular(false);
+      if(caso=="parcial")EventosAceitos=3;
+      duranteEntrada=()=>{
+        if(caso=="título")titulo="alterado";
+        else hasFocus=false;
+        if(caso=="conta")Conta.Ativa="outra-conta";
+      };
+    }
     internal static void Simular(bool ler){
+      hasFocus=true;titulo="documento";duranteEntrada=null;Campo.SimularDepois=null;
       CopiaRecente.caso=null;
       estilo=ler?0:0x40000000;
       string original=ler?"¡Hola!":"Oi";
@@ -32,6 +42,7 @@ namespace Traduz {
   }
   sealed partial class TraduzApp {
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr EstiloJanela(IntPtr h,int indice);
     void Exigir(bool ok,string caso){if(!ok)throw new Exception(caso+" "+status.Text+" "+hint.Text);Console.WriteLine("OK "+caso);}
     async System.Threading.Tasks.Task Aguardar(Func<bool> pronto,[System.Runtime.CompilerServices.CallerLineNumber] int linha=0){
       var sw=Stopwatch.StartNew();
@@ -98,9 +109,60 @@ namespace Traduz {
         Selecao.CampoAtual("Bonjour!");Translate();await Aguardar(()=>!busy);
         Exigir(Selecao.Valor=="Ciao!"&&versoes.Idioma=="IT"&&recentes.Buscar("it-ja","Bonjour!")!=null,
           "mudar só o principal não reutiliza uma tradução inválida");
+        painel.Limpar();Esquecer();
+        perfil=new Perfil(historico:true,idiomas:new Linguas("PT","ES","EN"));
+        AtualizarPerfil();
+        engine.TestMode="bruto:DE>PT\nEm 2 horas.";
+        Selecao.Simular(true);
+        Campo.Simular=()=>new Campo{Id="abc",Editavel=false,Valor="In 2 Stunden.",Trecho="In 2 Stunden.",Inicio=0};
+        Translate();await Aguardar(()=>!busy);
+        chamadas=MotorTest.Pedidos;
+        painel.Limpar();Translate();await Aguardar(()=>!busy);
+        Exigir(versoes.IdiomaOrigem=="DE"&&MotorTest.Pedidos==chamadas,"histórico conserva a origem fora da bandeja");
+        engine.TestMode="resultado:PT\nDaqui a 2 horas.";
+        Variar("Profissional");await Aguardar(()=>!busy);
+        Exigir(versoes.Aviso==null&&versoes.Selecionada=="Daqui a 2 horas."&&MotorTest.Pedidos==chamadas+1,
+          "ajuste usa a origem alemã sem falso alerta de unidade");
       }finally{
         painel.Limpar();Esquecer();perfil=anterior;AtualizarPerfil();TrocarIdioma(lado);engine.TestMode=modo;
         System.IO.File.Delete(arquivo);
+      }
+    }
+    async System.Threading.Tasks.Task TestarSaida(TextBox editor){
+      string conta=Conta.Ativa;
+      foreach(string caso in new[]{"título","foco","parcial","conta","releitura final"}){
+        painel.Limpar();Esquecer();
+        if(caso!="título"){
+          Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
+          Exigir(recentes.Buscar("pt-es","Oi")!=null,"prepara o histórico · "+caso);
+        }
+        editor.Focus();await Aguardar(()=>editor.Focused);
+        int escritas=Selecao.Colagens,pedidos=MotorTest.Pedidos,leituras=0;
+        Selecao.SimularSaida(caso);
+        if(caso=="releitura final"){
+          var ler=Campo.Simular;
+          Campo.Simular=()=>{if(++leituras==4)Conta.Ativa="outra-conta";return ler();};
+        }
+        try{
+          Translate();await Aguardar(()=>!busy&&!warming);
+          bool trocou=caso=="conta"||caso=="releitura final";
+          Exigir(Selecao.Colagens==escritas+(caso=="releitura final"?0:1)&&!painel.Visible&&
+            MotorTest.Pedidos==pedidos+(caso=="título"?1:0)&&editor.Focused&&!hint.ContainsFocus&&hint.BotaoAjustar.IsEmpty&&
+            recentes.Buscar("pt-es","Oi")==null,"sem nova entrada, foco ou reuso · "+caso);
+          if(trocou){
+            Exigir(versoes==null&&!rever.Available&&recentes.Todos().Length==0&&
+              (caso!="releitura final"||leituras==4),"conta trocada descarta a revisão · "+caso);
+            continue;
+          }
+          Exigir(rever.Available&&versoes.InsercaoParcial&&versoes.Original=="Oi"&&versoes.Selecionada=="¡Hola!"&&
+            versoes.Aviso.Contains("não confirmada")&&hint.Text.Contains("Última tradução")&&
+            !hint.Text.Contains("Traduzido"),"aviso sem alegar sucesso · "+caso);
+          Reabrir(null,false);await Aguardar(()=>!busy);
+          bool original=false;
+          foreach(Control c in painel.Controls)if(c.Visible&&c.AccessibleName=="Original"&&c.Text=="Oi")original=true;
+          Exigir(original&&painel.Conteudo=="¡Hola!"&&painel.AccessibleDescription==versoes.Aviso&&Selecao.Colagens==escritas+1,
+            "Última tradução mostra os dois textos sem reinserir · "+caso);
+        }finally{Conta.Ativa=conta;Selecao.Simular(false);painel.Limpar();Esquecer();}
       }
     }
     async System.Threading.Tasks.Task Testar(){
@@ -258,6 +320,17 @@ namespace Traduz {
       Variar("reversa");await Aguardar(()=>!busy);
       Exigir(versoes.Conferencias.ContainsKey(0)&&versoes.Conferencias[0]=="Olá!"&&painel.Conteudo=="¡Hola!",
         "conferir em português preserva a versão selecionada");
+      Clicar("Ocultar conferência");
+      versoes.Conferencias.Clear();
+      engine.TestMode="resultado:PT\nNão diga oi.";
+      Variar("reversa");await Aguardar(()=>!busy);
+      string alerta=painel.AccessibleDescription;
+      int pedidosRevisao=MotorTest.Pedidos;
+      painel.Recolher();Reabrir(null,false);await Aguardar(()=>!busy&&!painel.Recolhida);
+      Exigir(alerta!=null&&alerta.Contains("negação")&&painel.AccessibleDescription==alerta&&
+        MotorTest.Pedidos==pedidosRevisao&&versoes.Conferencias.Count==0,
+        "Última tradução preserva conferência sinalizada sem repetir nem guardar no cache");
+      engine.TestMode="directions";
       Clicar("Ocultar conferência");Clicar("Ajustes");Clicar("Corrigir original");await Aguardar(()=>!busy);
       Exigir(versoes.OriginalCorrigido!=null&&painel.Visible&&Selecao.Colagens==anteriores+1,"correção de mensagem só aparece no painel");
       painel.Limpar();Selecao.CampoAtual("Oi 781");Translate();await Aguardar(()=>!busy);
@@ -270,6 +343,13 @@ namespace Traduz {
       toggle.PerformClick();
       Exigir(!paused&&hot.Registered,"retomar");
       await Aguardar(()=>!warming);
+      engine.TestMode="401";
+      int antesRecusa=MotorTest.Pedidos;
+      Selecao.Simular(false);Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(!Conta.Conectada&&!ready.WaitOne(0)&&!status.Text.Contains("Pronto para traduzir")&&
+        MotorTest.Pedidos==antesRecusa+1&&Selecao.Valor=="Oi","401 exige reconexão sem prontidão nem repetição");
+      Conta.Entrar(Conta.Ativa,CancellationToken.None);
+      Preparar(false);await Aguardar(()=>ready.WaitOne(0));
       engine.TestMode="limite";
       int insercoes=Selecao.Colagens;
       Selecao.Simular(false);Translate();await Aguardar(()=>!busy&&!warming);
@@ -313,11 +393,57 @@ namespace Traduz {
         "nova tentativa explícita produz uma substituição");
       Exigir(versoes.Original=="Oi"&&versoes.Textos[0]=="¡Hola!","original disponível para consulta após substituir");
       painel.Limpar();Esquecer();
+      using(var janela=new Form()){
+        var editor=new TextBox();
+        janela.Controls.Add(editor);janela.Show();editor.Focus();
+        await Aguardar(()=>editor.Focused);
+        foreach(int tipo in new[]{3,1,4}){
+          hint.Clear();
+          hint.Set(tipo,tipo==3?"Falha na leitura.":tipo==1?"Traduzindo…":"Traduzido","");
+          await Aguardar(()=>hint.Visible);
+          long estilo=EstiloJanela(hint.Handle,-20).ToInt64();
+          Exigir((estilo&0x08000008)==0x08000008&&editor.Focused&&!hint.ContainsFocus&&
+            SendMessage(hint.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3,
+            "aviso preserva foco do editor · "+tipo);
+        }
+        hint.Clear();
+        await TestarCopias(editor);
+        await TestarSaida(editor);
+      }
+      await TestarIdiomas();
+      await TestarRevisao();
+    }
+    async System.Threading.Tasks.Task TestarCopias(TextBox editor){
       int antesCopia=MotorTest.Pedidos,escritas=Selecao.Colagens;
       Selecao.SimularCopia("concorrente");Translate();await Aguardar(()=>!busy&&!warming);
       Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia&&!painel.Visible&&
         Selecao.Colagens==escritas,"cópia concorrente não é enviada nem inserida");
-      Selecao.SimularCopia("válida");Translate();await Aguardar(()=>!busy&&!warming);
+      Selecao.SimularCopia("outra janela");Translate();await Aguardar(()=>!busy&&!warming);
+      Exigir(Selecao.CopiasSolicitadas==1&&!hint.AguardaConfirmacao&&MotorTest.Pedidos==antesCopia&&
+        !painel.Visible,"outra janela do mesmo processo não expõe nem envia a cópia");
+      string prefixo="Podemos revisar a mensagem que eu escrevi para a equipe até amanhã? ";
+      foreach(string sufixo in new[]{"Sim.","Não.\nSó na sexta."}){
+        editor.Focus();await Aguardar(()=>editor.Focused);
+        string texto=prefixo+sufixo;
+        Selecao.SimularCopia("válida",texto);Translate();await Aguardar(()=>hint.AguardaConfirmacao);
+        Exigir(!hint.Text.Contains(prefixo)&&hint.AccessibleDescription.EndsWith("“"+texto+"”",StringComparison.Ordinal),
+          "prévia inclui sufixo distinto e quebras");
+        Exigir(MotorTest.Pedidos==antesCopia,"prévia sem chamada");
+        Exigir(editor.Focused&&!hint.ContainsFocus&&SendMessage(hint.Handle,0x21,IntPtr.Zero,IntPtr.Zero)==(IntPtr)3,
+          "prévia mantém foco no editor");
+        Cancelar();await Aguardar(()=>!busy&&!warming);
+        Exigir(!hint.AguardaConfirmacao&&!hint.AccessibleDescription.Contains(prefixo)&&
+          MotorTest.Pedidos==antesCopia&&Selecao.Colagens==escritas&&!painel.Visible,"cancelar prévia não envia texto");
+      }
+      foreach(string sufixo in new[]{new string('W',400),new string('\n',250)+"oculto","\u202eoculto","a\tb"}){
+        Selecao.SimularCopia("válida",prefixo+sufixo);Translate();await Aguardar(()=>!busy&&!warming);
+        Exigir(!hint.AguardaConfirmacao&&hint.Text.Contains("trecho menor")&&!hint.AccessibleDescription.Contains(prefixo)&&
+          MotorTest.Pedidos==antesCopia&&Selecao.Colagens==escritas&&!painel.Visible,"sem prévia íntegra, recusa com orientação");
+      }
+      Selecao.SimularCopia("válida");Translate();await Aguardar(()=>hint.AguardaConfirmacao);
+      Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia&&!painel.Visible&&
+        hint.AccessibleDescription.Contains("Mensagem 👋"),"só apresenta a nova cópia antes da confirmação");
+      Translate();await Aguardar(()=>!busy&&!warming);
       Exigir(Selecao.CopiasSolicitadas==1&&MotorTest.Pedidos==antesCopia+1&&painel.Visible&&
         versoes.Original=="Mensagem 👋"&&painel.Conteudo=="Olá!"&&Selecao.Colagens==escritas&&
         Selecao.Valor=="Oi","cópia nova traduzida uma vez e apenas no painel");
@@ -330,13 +456,24 @@ namespace Traduz {
         painel.Conteudo=="Olá!"&&Selecao.Colagens==escritas,"grupo externo só com cópia nova idêntica");
       painel.Limpar();Esquecer();
       foreach(var escala in new[]{1f,1.25f,1.5f,2f}){
-        string frase="“Você consegue revisar essa demanda até amanhã?”";
-        var tamanho=Aviso.Measure(escala,frase,true,(int)(425*escala));
+        string frase="“"+prefixo+"\nSim.”",outra="“"+prefixo+"\nNão.”";
+        var limite=new System.Drawing.Size((int)(425*escala),(int)(320*escala));
+        var tamanho=Aviso.MedirPrevia(escala,frase,limite);
+        Exigir(!tamanho.IsEmpty&&Aviso.MedirPrevia(escala,new string('W',200),limite).IsEmpty&&
+          Aviso.MedirPrevia(escala,frase,new System.Drawing.Size(limite.Width,(int)(60*escala))).IsEmpty&&
+          Aviso.MedirPrevia(escala,frase,new System.Drawing.Size((int)(240*escala),limite.Height)).IsEmpty,
+          "prévia recusa corte horizontal e vertical "+escala);
         using(var tela=new System.Drawing.Bitmap(tamanho.Width,tamanho.Height))
-        using(var desenho=System.Drawing.Graphics.FromImage(tela)){
-          Aviso.Draw(desenho,tamanho,escala,Visual.Theme.Current(),7,frase,"Insert",0);
+        using(var segunda=new System.Drawing.Bitmap(tamanho.Width,tamanho.Height)){
+          var tema=Visual.Theme.Current();
+          using(var g=System.Drawing.Graphics.FromImage(tela))Aviso.Draw(g,tamanho,escala,tema,7,frase,"Insert",0);
+          using(var g=System.Drawing.Graphics.FromImage(segunda))Aviso.Draw(g,tamanho,escala,tema,7,outra,"Insert",0);
+          int diferentes=0;
+          for(int y=tamanho.Height-(int)(35*escala);y<tamanho.Height;y++)
+            for(int x=(int)(57*escala);x<(int)(160*escala);x++)
+              if(tela.GetPixel(x,y)!=segunda.GetPixel(x,y))diferentes++;
           Exigir(tamanho.Width<=425*escala&&tamanho.Height>=72*escala&&tamanho.Height<200*escala&&
-            tela.GetPixel(tamanho.Width/2,tamanho.Height/2).A>0,"confirmação renderizada "+escala);
+            diferentes>15,"sufixos distintos desenhados na última linha "+escala);
         }
       }
       foreach(string caso in new[]{"cancelar","mudança","atalho","botão"}){
@@ -362,7 +499,8 @@ namespace Traduz {
           painel.Visible==aceitou&&(!aceitou||painel.Conteudo=="¡Hola!"),"confirmação sem escrita "+caso);
         painel.Limpar();Esquecer();
       }
-      await TestarIdiomas();
+    }
+    async System.Threading.Tasks.Task TestarRevisao(){
       Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
       var revisao=versoes;painel.Recolher();
       using(var editorIsolado=new Form()){

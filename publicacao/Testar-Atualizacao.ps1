@@ -67,6 +67,8 @@ try {
     Assert-Recusa { Assert-Avanco '1.0.0' '1.0.0-rc.10' } 'superior'
     Assert-Avanco '1.0.0-rc.9' '1.0.0-rc.10'
     Assert-Avanco '1.0.0-rc.10' '1.0.0'
+    Assert-Avanco '1.0.0-rc.14' '1.0.0'
+    Assert-Recusa { Assert-Avanco '1.0.0' '1.0.0' } 'superior'
     if ([IO.File]::Exists((Join-Path $temporario 'fora.md')) -or
         @(Get-ChildItem -LiteralPath $temporario -Directory).Count -ne 1) { throw 'Extração indevida ou temporários restantes.' }
     Assert-Inventario $instalacao $inicial

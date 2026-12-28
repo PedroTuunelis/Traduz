@@ -7,25 +7,25 @@ using System.Threading;
 namespace Traduz {
   // Execução manual e opcional. Não faz parte da suíte offline nem usa preferências reais.
   internal static class Amostra {
-    static readonly string[] trechos={
-      "Oi, tudo bem? Como foi seu final de semana?",
-      "Você consegue revisar a PR #482 até amanhã às 15h? Ainda não faça o deploy.",
-      "Podemos passar a reunião para quinta-feira às 14h?",
-      "Preciso confirmar com a equipe antes de prometer uma data.",
-      "Could you review the backlog before the next sprint? No rush.",
-      "Se a taxa ficar abaixo de 2,5%, avise @joana em #produto.",
-      "A entrega só será liberada se os testes passarem.",
-      "Não altere a PR-802. Espere a aprovação do time.",
-      "O orçamento é de 10 mil reais e o prazo é de 2 dias.",
-      "Acesse exemplo.pt e confira se o pedido #145 foi aprovado.",
-      "Consegue revisar o backlog antes da próxima sprint?",
-      "O deploy leva 2 horas. Não altere a configuração durante esse período.",
-      "A entrega está prevista para 15 de maio, mas ainda depende de aprovação.",
-      "Olá, equipe!\n\nPodem verificar o status da API?",
-      "¿Podemos aplazar la reunión hasta el viernes? No modifiques PR-802.",
-      "On a décalé la réunion à jeudi. Ça te va ?"
+    // Idioma principal, destino da bandeja, origem esperada, texto fictício.
+    static readonly string[][] casos={
+      new[]{"PT","ES","PT","Oi, tudo bem? Como foi seu final de semana?"},
+      new[]{"PT","ES","PT","Você consegue revisar a PR #482 até amanhã às 15h? Ainda não faça o deploy."},
+      new[]{"PT","EN","PT","Podemos passar a reunião para quinta-feira às 14h?"},
+      new[]{"PT","DE","EN","Do not approve the payment in the app."},
+      new[]{"PT","EN","ES","¿Podemos aplazar la reunión hasta el viernes? No modifiques PR-802."},
+      new[]{"PT","ES","PT","Se a taxa ficar abaixo de 2,5%, avise @joana em #produto."},
+      new[]{"PT","EN","PT","Olá, equipe!\n\nPodem verificar o status da API?"},
+      new[]{"PT","DE","FR","On a décalé la réunion à jeudi. Ça te va ?"},
+      new[]{"FR","JA","FR","Le document sera prêt demain à 10 h."},
+      new[]{"JA","EN","DE","Der Zug kommt um 14:30 Uhr an."},
+      new[]{"NL","DE","NL","Kun je de nieuwe versie vandaag nog nakijken?"},
+      new[]{"IT","ZH","IT","Conferma la consegna per il 15 maggio."},
+      new[]{"KO","AR","KO","회의는 내일 오후 3시에 시작합니다."},
+      new[]{"AR","HI","AR","هل يمكنك إرسال الملف غدًا؟"},
+      new[]{"HI","RU","HI","कृपया इस संदेश का उत्तर न दें।"},
+      new[]{"NL","ES","PL","Czy możemy przełożyć spotkanie na jutro?"}
     };
-    static readonly string[] destinos={"ES","ES","ES","EN","PT","ES","EN","ES","ES","ES","ES","ES","ES","ES","PT","PT"};
     public static int Main(string[] args){
       Console.OutputEncoding=new UTF8Encoding(false);
       if(args.Length!=1||(args[0]!="--catalogo"&&args[0]!="--autorizar-8"&&args[0]!="--autorizar-16"))return 2;
@@ -49,10 +49,12 @@ namespace Traduz {
           for(int i=0;i<quantidade;i++){
             controle.WriteByte((byte)(i+1));controle.Flush(true);
             var tempo=Stopwatch.StartNew();
-            var resposta=motor.Translate(trechos[i],CancellationToken.None,destinos[i]=="EN");
-            Console.WriteLine("{0} | {1} | {2} ms | {3} | {4} | primeiro {5} ms",i+1,motor.IdiomaResultado,tempo.ElapsedMilliseconds,
+            var caso=casos[i];
+            string destino=caso[2]==caso[0]?caso[1]:caso[0];
+            var resposta=motor.Translate(caso[3],CancellationToken.None,caso[0],caso[1]);
+            Console.WriteLine("{0} | {1} | {2} ms | {3} | {4} | primeiro {5} ms",i+1,motor.IdiomaOrigem+">"+motor.IdiomaResultado,tempo.ElapsedMilliseconds,
               motor.MotivoRevisao??"ok",resposta.Replace("\r","").Replace("\n"," / "),motor.FirstTextMs);
-            if(destinos[i]!=motor.IdiomaResultado||motor.Revisar)revisoes++;
+            if(caso[2]!=motor.IdiomaOrigem||destino!=motor.IdiomaResultado||motor.Revisar)revisoes++;
           }
           return revisoes==0?0:5;
         }

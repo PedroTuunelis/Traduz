@@ -18,11 +18,18 @@ namespace Traduz {
       public static string caso;
       public static int envios,fechou;
       public bool PodeRestaurar{get{return caso!="irrecuperável";}}
-      public static CopiaRecente Preparar(int id){return caso=="ocupada"||id!=315?null:new CopiaRecente();}
+      public static bool restaurar;
+      public static string texto="Mensagem 👋";
+      public static CopiaRecente Preparar(int id,IntPtr janela){
+        restaurar=false;
+        return caso=="ocupada"||id!=315||janela!=active?null:new CopiaRecente();
+      }
       public bool Pronta(){return caso!="outra cópia";}
       public bool Mudou{get{return envios==1&&caso!="sem cópia";}}
-      public string Ler(){return caso=="vazia"?"  ":"Mensagem 👋";}
-      public bool Conferir(){return caso!="concorrente";}
+      public string Ler(){return caso=="vazia"?"  ":caso=="outra janela"?null:texto;}
+      public bool Conferir(bool corroborada){
+        restaurar=corroborada&&caso!="concorrente";return caso!="concorrente";
+      }
       public void Dispose(){fechou++;}
     }
     static uint SendInput(uint n,KEY[] a,int size){
@@ -131,7 +138,7 @@ namespace Traduz {
       }
     }
     static async Task CopiaAlternativa(){
-      foreach(var caso in new[]{"válida","ocupada","irrecuperável","outra cópia","sem cópia","mudou","concorrente","vazia","senha","outro foco","desfazer","cancelada","tardio"}){
+      foreach(var caso in new[]{"válida","sem confirmar","outra janela","prévia cancelada","ocupada","irrecuperável","outra cópia","sem cópia","mudou","concorrente","vazia","senha","outro foco","desfazer","cancelada","tardio"}){
         PrepararCampo();
         CopiaRecente.caso=caso;CopiaRecente.envios=CopiaRecente.fechou=0;
         int consultas=0;
@@ -147,10 +154,14 @@ namespace Traduz {
           try{
             if(caso=="cancelada")d.Cancel();
             leitura=await d.CapturarAutomatico(caso=="desfazer");
+            Exigir(d.PrecisaConfirmar&&!CopiaRecente.restaurar,"cópia sem trecho exige prévia · "+caso);
+            if(caso=="prévia cancelada")d.Cancel();
+            if(caso!="sem confirmar")d.AutorizarPrevia();
             await d.ValidarParaEnvio();
             autorizado=true;
           }catch(TraduzError){}
-          bool acionou=caso=="válida"||caso=="sem cópia"||caso=="mudou"||caso=="concorrente"||caso=="vazia"||caso=="tardio";
+          bool acionou=caso=="válida"||caso=="sem confirmar"||caso=="outra janela"||caso=="prévia cancelada"||
+            caso=="sem cópia"||caso=="mudou"||caso=="concorrente"||caso=="vazia"||caso=="tardio";
           if(autorizado){
             Exigir(leitura&&d.SomenteLeitura&&d.Text=="Mensagem 👋","texto obtido da nova cópia");
             bool negou=false;
@@ -159,6 +170,17 @@ namespace Traduz {
           }
           Exigir(autorizado==(caso=="válida")&&CopiaRecente.envios==(acionou?1:0)&&
             (!acionou||CopiaRecente.fechou==1)&&pasteCount==0,"cópia protegida · "+caso);
+        }finally{CopiaRecente.caso=null;}
+      }
+      foreach(string trecho in new[]{"Mensagem 👋","Diferente"}){
+        PrepararCampo();CopiaRecente.caso="válida";CopiaRecente.envios=0;
+        Campo.Simular=()=>new Campo{SolicitaCopia=true,Id="A",Trecho=trecho,Valor=trecho,Inicio=0};
+        try{
+          var d=new Selecao();bool aceitou=false;
+          try{await d.CapturarAutomatico();await d.ValidarParaEnvio();aceitou=true;}catch(TraduzError){}
+          Exigir(aceitou==(trecho==CopiaRecente.texto)&&CopiaRecente.restaurar==aceitou&&
+            !d.PrecisaConfirmar&&CopiaRecente.envios==1&&pasteCount==0,
+            "só restaura cópia corroborada · "+(aceitou?"idêntica":"divergente"));
         }finally{CopiaRecente.caso=null;}
       }
     }

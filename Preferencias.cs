@@ -119,7 +119,7 @@ namespace Traduz {
       string[][] modelos=null;string aviso=null;
       try{modelos=await Task.Run(()=>Motor.ListarModelos(token),token);}
       catch(OperationCanceledException){return;}
-      catch(TraduzError ex){aviso=ex.Message;}
+      catch(TraduzError ex){ConferirAcessoCatalogo(ex);aviso=ex.Message;}
       catch(Exception){aviso="Modelos indisponíveis. Você pode ajustar as outras opções.";}
       if(!quit&&!token.IsCancellationRequested&&!janela.IsDisposed&&janela.Visible)
         janela.ReceberModelos(modelos,aviso,atual);

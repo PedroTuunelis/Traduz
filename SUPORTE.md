@@ -5,6 +5,9 @@
 | Atalho ocupado ou sem resposta | Confira o ícone perto do relógio e a opção de pausa. Feche outra cópia ou grave outra combinação pelo topo do menu. |
 | Não foi possível conferir a seleção | Selecione um trecho visível e solte as teclas. Evite mudar o foco até o resultado. Compare com um texto fictício no Bloco de Notas. |
 | A tradução abriu no painel | Confira se é uma mensagem, várias linhas ou um editor com limite. Com a versão desejada em foco, escolha **Copiar**. |
+| Prévia incompleta ou recusada | Selecione uma frase menor. Se o texto mostrado não for o que escolheu, pressione Esc e confira a área de transferência. |
+| Inserção não confirmada | Confira o editor antes de repetir o atalho. Em **Última tradução**, compare o original com a tradução e copie o texto necessário. |
+| A conta precisa de autorização | Abra **Conta ChatGPT**, confira a conta e use **Continuar com ChatGPT**. O pedido anterior não é repetido automaticamente. |
 | Cliquei fora | Use **Retomar** ou **Última tradução** no menu. A recuperação é temporária. |
 | Modelo indisponível | Confira a conta ativa e escolha uma combinação válida de modelo e esforço em **Preferências**. |
 | Login interrompido | Confira data, hora, conexão e navegador padrão. Reabra **Conta ChatGPT**. Em rede corporativa, consulte a TI. |

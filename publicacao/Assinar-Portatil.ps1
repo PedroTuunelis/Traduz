@@ -93,10 +93,8 @@ if ([IO.Path]::GetExtension($destino) -ine '.zip' -or [IO.Path]::GetExtension($c
 }
 if ($Acao -eq 'Criar' -and (Test-Path -LiteralPath $destino)) { throw 'O ZIP ja existe.' }
 $versaoCs = [IO.File]::ReadAllText((Get-ArquivoLocal (Join-Path $raiz 'Versao.cs')))
-if ($versaoCs -cnotmatch 'AssemblyInformationalVersion\("([0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+)"\)') {
-    throw 'Versao candidata ausente em Versao.cs.'
-}
-$versao = $Matches[1]
+. (Join-Path $PSScriptRoot 'Versao.ps1')
+$versao = Get-VersaoFonte $versaoCs
 $bytes = [IO.File]::ReadAllBytes($original)
 if ((Get-Soma $bytes) -ne $SHA256Validado) { throw 'Hash do build validado divergente.' }
 $leitura = [IO.File]::OpenRead($copia)

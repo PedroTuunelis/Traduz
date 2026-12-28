@@ -31,9 +31,13 @@ namespace Traduz {
     }
     internal void Guardar(string modo,Versoes lista){
       Expirar();
-      if(lista==null||String.IsNullOrWhiteSpace(lista.Original)||lista.Aviso!=null||
-         String.IsNullOrWhiteSpace(lista.Idioma))return;
+      if(lista==null||String.IsNullOrWhiteSpace(lista.Original)||String.IsNullOrWhiteSpace(lista.Idioma))return;
       var item=Buscar(modo,lista.Original);
+      // Uma inserção incerta também pode ter usado um acerto anterior.
+      if(lista.Aviso!=null||lista.InsercaoParcial){
+        if(item!=null)dados.Remove(item);
+        return;
+      }
       if(item!=null){item.Lista=lista;return;} // Preserva a expiração original.
       dados.Insert(0,new Item(modo,lista,agora(),++proximo));
       if(dados.Count>6)dados.RemoveAt(6);

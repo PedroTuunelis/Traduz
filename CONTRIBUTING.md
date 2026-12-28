@@ -1,6 +1,6 @@
 # Desenvolvimento
 
-O Traduz é um aplicativo WinForms em C# 5 para Windows x64 com .NET Framework 4.8. O script utiliza o compilador do Framework no Windows. O projeto MSBuild requer as referências de desenvolvimento da versão 4.8. Use uma pasta de trabalho local. Os testes não exigem credenciais, sessão aberta ou créditos.
+O Traduz é um aplicativo WinForms em C# 5 para Windows x64 com .NET Framework 4.8. O script utiliza o compilador do Framework no Windows. O projeto MSBuild requer as referências de desenvolvimento da versão 4.8. Use uma pasta de trabalho local. Os testes automatizados não exigem credenciais, sessão do ChatGPT ou créditos.
 
 ## Organização do repositório
 
@@ -51,11 +51,10 @@ A saída reúne `grafo.json`, `grafo.mmd` e um registro por etapa. A medição c
 
 - `Traduz.exe --conectar` abre somente a conta. `--verificar-rede` testa a descoberta de login e as chaves públicas da OpenAI. Não usa sessão nem texto. O código de saída zero confirma essa conexão.
 - `Traduz.exe --status` consulta a instância da edição pública. Os códigos 0, 1, 2 e 3 indicam, respectivamente, pronto, ocupado ou sem sessão pronta, atalho indisponível e instância ausente.
-- O programa de amostra é independente e só deve ser usado com consentimento do titular. A opção `--catalogo` consulta os modelos da conta já conectada. A opção `--autorizar-8` envia até oito exemplos fictícios e `--autorizar-16` envia até dezesseis, com possível consumo do plano ou créditos. A amostra exige Sol em esforço baixo e registra somente índices de tentativa em `bin\amostra.tentativas`. A execução para em erro e recusa reiniciar um lote já iniciado.
+- O programa de amostra é independente e só deve ser usado com consentimento do titular. A opção `--catalogo` consulta os modelos da conta já conectada. A opção `--autorizar-8` envia até oito exemplos fictícios e `--autorizar-16` envia até dezesseis, com possível consumo do plano ou créditos. A amostra verifica os idiomas de origem e destino, exige Sol em esforço baixo e registra somente índices de tentativa em `bin\amostra.tentativas`. A execução para em erro e recusa reiniciar um lote já iniciado.
 
 ```powershell
-$fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-& "$fx\csc.exe" /nologo /codepage:65001 /platform:x64 /r:System.Security.dll /r:System.Web.Extensions.dll /r:System.Net.Http.dll /main:Traduz.Amostra /out:bin\Amostra.exe Conta.cs Motor.cs Versao.cs tests\Amostra.cs
+.\Build.ps1 -Test
 .\bin\Amostra.exe --catalogo
 ```
 
@@ -63,4 +62,4 @@ $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 
 Ao corrigir uma falha, forneça um caso que reproduza o problema e um caso semelhante que deve continuar intacto. Use somente exemplos fictícios. Confira o comportamento em campo editável e em texto recebido, ao cancelar e ao mudar de janela. Preserve a regra de nunca simular Enter. Não adicione tokens, dados de clientes, binários ou pastas de configuração.
 
-Para preparar uma distribuição assinada depois de validar o candidato, siga [Assinatura e publicação](publicacao/ASSINATURA.md). Consulte também [Atualização com backup](publicacao/ATUALIZACAO.md). Alterações de versão também precisam atualizar a lista de arquivos em [Empacotar.ps1](Empacotar.ps1).
+Para preparar uma distribuição assinada depois de validar o candidato, siga [Assinatura e publicação](publicacao/ASSINATURA.md). Consulte também [Atualização com backup](publicacao/ATUALIZACAO.md). Defina a versão em [Versao.cs](Versao.cs) e atualize o README, as notas, a política de segurança e o exemplo de relato de falha. O empacotamento, a assinatura e a publicação leem a mesma versão. Ao adicionar arquivos, revise a lista explícita em [Empacotar.ps1](Empacotar.ps1). A verificação compara essa lista com o índice do Git.

@@ -16,8 +16,8 @@ function Assert-Arquivo([string]$Arquivo) {
   if(!(Test-Path -LiteralPath $Arquivo -PathType Leaf)){throw "Ausente: $Arquivo"}
 }
 function Get-Fontes {
-  $paths=foreach($path in @($src,"$src\tests","$src\publicacao","$src\.github\workflows","$src\.github\ISSUE_TEMPLATE","$src\docs")){
-    Get-ChildItem -LiteralPath $path -File | Where-Object Extension -in '.cs','.ico','.csproj','.ps1','.txt','.md','.png','.yml','.gitignore'
+  $paths=foreach($path in @($src,"$src\tests","$src\publicacao","$src\.github\workflows","$src\.github\ISSUE_TEMPLATE","$src\docs","$src\.impeccable")){
+    Get-ChildItem -LiteralPath $path -File | Where-Object Extension -in '.cs','.ico','.csproj','.ps1','.txt','.md','.png','.yml','.gitignore','.json'
   }
   return (($paths|Sort-Object FullName|ForEach-Object {(Get-FileHash -LiteralPath $_.FullName).Hash}) -join '')
 }

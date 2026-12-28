@@ -7,8 +7,9 @@ namespace Traduz {
   internal static class Conta {
     internal static string Ativa="teste-local";
     internal static string Rotulo{get{return Ativa==null?"Sem conexão":"Conta de demonstração";}}
-    internal static bool Consultar(out string ativa){ativa=Ativa;return ativa!=null;}
-    internal static bool Conectada{get{return Ativa!=null;}}
+    static string recusada;
+    internal static bool Consultar(out string ativa){ativa=Ativa;return Conectada;}
+    internal static bool Conectada{get{return Ativa!=null&&Ativa!=recusada;}}
     internal static Action AguardarToken {get;set;}
     internal static string Token(CancellationToken t,string esperada){
       t.ThrowIfCancellationRequested();
@@ -26,9 +27,22 @@ namespace Traduz {
     internal static void Entrar(string id,CancellationToken t){
       t.ThrowIfCancellationRequested();
       if(CancelarLogin)throw new OperationCanceledException();
-      Ativa=id??"teste-local";
+      Ativa=id??"teste-local";recusada=null;
     }
-    internal static void Sair(CancellationToken t){t.ThrowIfCancellationRequested();Ativa=null;}
+    internal static int Recusas;
+    internal static void RecusarAcesso(string esperada,string acesso,CancellationToken t){
+      t.ThrowIfCancellationRequested();
+      if(Ativa==esperada&&acesso=="simulacao-local"){
+        recusada=Ativa;
+        Interlocked.Increment(ref Recusas);
+      }
+    }
+    internal static IDisposable ProtegerInsercao(){return null;}
+    internal static void Sair(string esperada,CancellationToken t){
+      t.ThrowIfCancellationRequested();
+      if(esperada!=Ativa)throw new TraduzError("A conta mudou.");
+      Ativa=null;
+    }
   }
 }
 #endif

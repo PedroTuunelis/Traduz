@@ -11,18 +11,22 @@ namespace Traduz {
     const string Excluir="ExcludeClipboardContentFromMonitorProcessing";
     static volatile uint restaurada;
     readonly int pid;
+    readonly IntPtr alvo;
+    bool restaurar;
     uint inicio,recebida;
     IntPtr donoInicial,donoNovo;
     bool restauravel,vazia,pronta,tentou,encerrada;
     internal bool PodeRestaurar{get{return vazia||restauravel&&anterior!=null;}}
     char[] anterior,nova;
-    CopiaRecente(int processo){pid=processo;}
+    CopiaRecente(int processo,IntPtr janela){pid=processo;alvo=janela;}
 
 #if !COPIA_TEST
     [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr janela);
     [DllImport("user32.dll")] static extern bool CloseClipboard();
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr janela,uint tipo);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr janela);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr janela,out int processo);
     [DllImport("kernel32.dll",EntryPoint="SetLastError")] static extern void DefinirErro(uint codigo);
     [DllImport("user32.dll",SetLastError=true)] static extern uint EnumClipboardFormats(uint anterior);
@@ -123,9 +127,9 @@ namespace Traduz {
     static bool Estavel(uint seq,IntPtr dono){
       return seq!=0&&GetClipboardOwner()==dono&&GetClipboardSequenceNumber()==seq;
     }
-    internal static CopiaRecente Preparar(int pid){
-      if(pid<=0||Protegido(Processo(pid))||!OpenClipboard(IntPtr.Zero))return null;
-      var c=new CopiaRecente(pid);
+    internal static CopiaRecente Preparar(int pid,IntPtr janela){
+      if(pid<=0||janela==IntPtr.Zero||Protegido(Processo(pid))||!OpenClipboard(IntPtr.Zero))return null;
+      var c=new CopiaRecente(pid,janela);
       try{
         c.inicio=GetClipboardSequenceNumber();
         c.donoInicial=GetClipboardOwner();
@@ -156,9 +160,19 @@ namespace Traduz {
       }finally{CloseClipboard();}
     }
     internal bool Mudou {get{return !encerrada&&GetClipboardSequenceNumber()!=inicio;}}
+    bool JanelaCompativel(){
+      if(donoNovo==alvo)return true;
+      var raiz=GetAncestor(donoNovo,2); // GA_ROOT
+      // Alguns aplicativos usam uma janela auxiliar oculta para Ctrl+C.
+      // Uma janela visível diferente, mesmo do mesmo processo, é outra origem.
+      if(raiz==alvo)return true;
+      if(raiz!=donoNovo&&raiz!=IntPtr.Zero||IsWindowVisible(donoNovo))return false;
+      var proprietaria=GetAncestor(donoNovo,3); // GA_ROOTOWNER de uma auxiliar
+      return proprietaria==alvo||proprietaria==donoNovo||proprietaria==IntPtr.Zero;
+    }
     bool Origem(){
       bool texto,s,v;
-      return recebida!=inicio&&Estavel(recebida,donoNovo)&&Dono(donoNovo)==pid&&
+      return recebida!=inicio&&Estavel(recebida,donoNovo)&&Dono(donoNovo)==pid&&JanelaCompativel()&&
         Formatos(false,out texto,out s,out v)&&texto;
     }
     internal string Ler(){
@@ -180,9 +194,16 @@ namespace Traduz {
       char[] atual=Texto(true);
       try{return Igual(nova,atual)&&Origem();}finally{Apagar(atual);}
     }
-    internal bool Conferir(){
+    internal bool Conferir(bool corroborada=false){
+      restaurar=false;
       if(encerrada||nova==null||!OpenClipboard(IntPtr.Zero))return false;
-      try{return MesmaCopia();}finally{CloseClipboard();}
+      try{
+        if(!MesmaCopia())return false;
+        // Sem o trecho lido no editor, nem uma cópia estável prova autoria.
+        // Preserve-a mesmo se a pessoa vier a confirmar a prévia.
+        restaurar=corroborada;
+        return true;
+      }finally{CloseClipboard();}
     }
     // O Windows exige uma janela proprietária para SetClipboardData. HWND_MESSAGE
     // não recebe foco nem aparece na área de trabalho.
@@ -229,7 +250,7 @@ namespace Traduz {
     public void Dispose(){
       if(encerrada)return;
       encerrada=true;
-      try{if(nova!=null&&(vazia||anterior!=null))Restaurar();}
+      try{if(restaurar&&nova!=null&&(vazia||anterior!=null))Restaurar();}
       finally{Apagar(anterior);Apagar(nova);anterior=nova=null;}
     }
   }

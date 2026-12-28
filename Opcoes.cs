@@ -183,16 +183,21 @@ namespace Traduz {
       var lista=escolhas[posicao]=new ListaVisual(t,z);
       Lista(lista,nome,x,y,larguraLista);
       foreach(string codigo in codigos)lista.Items.Add(Linguas.Nome(codigo));
-      // Percorrer uma lista aberta não deve reordenar os outros campos a cada seta.
-      lista.SelectedIndexChanged+=(s,e)=>{if(!lista.DroppedDown)EscolherIdioma(posicao);};
-      lista.SelectionChangeCommitted+=(s,e)=>EscolherIdioma(posicao);
+      // Fechada, a lista confirma cada seta. Recalcule a troca a partir das
+      // posições iniciais até sair do campo ou abrir a lista para outra escolha.
+      Linguas inicio=null;
+      lista.KeyDown+=(s,e)=>{if(!lista.DroppedDown&&inicio==null)inicio=idiomas;};
+      lista.Leave+=(s,e)=>inicio=null;
+      lista.DropDown+=(s,e)=>inicio=null;
+      lista.SelectedIndexChanged+=(s,e)=>{if(!lista.DroppedDown)EscolherIdioma(posicao,inicio??idiomas);};
+      lista.SelectionChangeCommitted+=(s,e)=>{if(lista.DroppedDown)EscolherIdioma(posicao,idiomas);};
       // Ao cancelar com Esc, o ComboBox nativo mantém o último item percorrido.
       lista.DropDownClosed+=(s,e)=>ExibirIdiomas(idiomas);
     }
-    void EscolherIdioma(int posicao){
+    void EscolherIdioma(int posicao,Linguas origem){
       int indice=escolhas[posicao].SelectedIndex;
       if(sincronizando||indice<0)return;
-      var novos=idiomas.Trocar(posicao,codigos[indice]);
+      var novos=origem.Trocar(posicao,codigos[indice]);
       if(novos!=idiomas)ExibirIdiomas(novos);
     }
     void ExibirIdiomas(Linguas novos){

@@ -45,7 +45,7 @@ O SignTool confere a cópia. `Assinar-Portatil.ps1` cria e reconfere o ZIP na su
 
 ### Publicar somente após nova aprovação
 
-O responsável deve aprovar expressamente o texto completo de `ParaRevisao`, com destino, versão, tag, commit e SHA-256 do ZIP. Guarde essa aprovação fora do projeto. O texto vincula a decisão ao pacote e ao destino, mas não autentica quem aprovou. Nunca passe a saída de `Assinar` automaticamente para `Publicar`.
+Confira o título, o texto em `Notas`, o anexo e o canal indicado por `PreLancamento` no plano. O responsável deve aprovar expressamente o texto completo de `ParaRevisao`, com destino, versão, tag, commit e SHA-256 do ZIP. Guarde essa aprovação fora do projeto. O texto vincula a decisão ao pacote e ao destino, mas não autentica quem aprovou. Nunca passe a saída de `Assinar` automaticamente para `Publicar`.
 
 O repositório de destino em github.com precisa ter uma tag protegida já apontando para o commit aprovado. A automação aceita tag leve ou anotada diretamente sobre o commit. Use o GitHub CLI autenticado com acesso de escrita a conteúdo. Mantenha um único responsável pela operação.
 
@@ -54,7 +54,7 @@ $autorizacao = Read-Host 'Cole a linha PUBLICAR recebida na aprovacao'
 & .\publicacao\Publicar.ps1 -Acao Publicar @alvo -Aprovacao $autorizacao
 ```
 
-A automação repete as verificações, bloqueia qualquer versão ou rascunho já associado à tag e registra `assinado\tentativa.txt` antes de gravar no GitHub. Envia um rascunho e confere a tag, o nome e o SHA-256 do anexo antes de torná-lo **pré-lançamento**. Depois consulta o estado publicado e devolve o endereço. A operação envolve várias chamadas. Em caso de erro, confira versões, rascunhos, tag e anexos no GitHub. Não apague o registro nem repita a operação sem resolver a tentativa anterior. Nenhuma tentativa é desfeita ou repetida automaticamente.
+A automação repete as verificações, bloqueia qualquer versão ou rascunho já associado à tag e registra `assinado\tentativa.txt` antes de gravar no GitHub. Cria um rascunho e confere tag, canal, título, notas, nome e SHA-256 do anexo. Uma versão como `1.0.0` é publicada como estável e marcada como a mais recente. Uma versão com sufixo `-rc.N` continua como pré-lançamento. Após publicar, a automação confere de novo os dados e devolve o endereço. A operação envolve várias chamadas. Em caso de erro, confira versões, rascunhos, tag e anexos no GitHub. Não apague o registro nem repita a operação sem resolver a tentativa anterior. Nenhuma tentativa é desfeita ou repetida automaticamente.
 
 Consulte [gh release create](https://cli.github.com/manual/gh_release_create), [gh api](https://cli.github.com/manual/gh_api), [referências Git](https://docs.github.com/en/rest/git/refs) e [versões e anexos](https://docs.github.com/en/rest/releases/releases). Para testar as recusas locais sem credenciais, execute `publicacao\Testar-Fluxo.ps1`. Esse teste simula estados de entrega e não comprova a integração real com certificado, autoridade de carimbo ou GitHub.
 

@@ -10,7 +10,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$versao = '1.0.0-rc.14'
+. (Join-Path $PSScriptRoot 'publicacao/Versao.ps1')
+$versao = Get-VersaoFonte ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Versao.cs')))
 $portatil = "Traduz-$versao-teste-local-x64.zip"
 $fontes = "Traduz-$versao-fontes.zip"
 $manifesto = 'SHA256SUMS.txt'
@@ -29,12 +30,23 @@ $pacotes = [ordered]@{
     $portatil = @('bin/Traduz.exe') + $documentos
     $fontes = $codigo + @($testes | ForEach-Object { "tests/$_" }) + @(
         'Build.ps1', 'Empacotar.ps1', 'Traduz.csproj', 'Traduz.ico', 'README.md', 'PRODUCT.md', 'DESIGN.md', 'Grafo.ps1',
-        'publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
-        '.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
+        'publicacao/Versao.ps1','publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
+        'AGENTS.md','.impeccable/design.json','.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
         'docs/traduz.png','docs/conta.png','docs/pratica.png','CONTRIBUTING.md','SECURITY.md',
         'publicacao/Atualizar.ps1','publicacao/ATUALIZACAO.md','publicacao/Testar-Atualizacao.ps1',
         'publicacao/Editor.ps1','publicacao/Publicar.ps1','publicacao/Testar-Fluxo.ps1'
     ) + $documentos
+}
+
+# Confira a lista explícita também no CI, antes de gerar um ZIP incompleto.
+# Uma árvore extraída do ZIP de fontes pode ser compilada sem Git.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git')) {
+    $rastreados = @(& git.exe -C $PSScriptRoot ls-files --cached)
+    if ($LASTEXITCODE -ne 0) { throw 'Não foi possível consultar a lista de fontes do Git.' }
+    $diferencas = @(Compare-Object $rastreados $pacotes[$fontes] -CaseSensitive)
+    if ($diferencas.Count) {
+        throw "Revise a lista do ZIP de fontes em Empacotar.ps1. Diferenças com o Git em $($diferencas.InputObject -join ', ')."
+    }
 }
 
 # Arquivos novos precisam de revisão antes de entrar na lista de distribuição.

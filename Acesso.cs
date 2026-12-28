@@ -166,7 +166,7 @@ namespace Traduz {
       estado.Text=desconectar?"Encerrando a sessão…":"Conectando… Se o navegador abrir, conclua o acesso por lá e volte aqui.";
       string erro=null;
       try{
-        await Task.Run(()=>{if(desconectar)Conta.Sair(fonte.Token);else Conta.Entrar(id,fonte.Token);});
+        await Task.Run(()=>{if(desconectar)Conta.Sair(id,fonte.Token);else Conta.Entrar(id,fonte.Token);});
       }catch(OperationCanceledException){erro="Operação cancelada.";}
        catch(TraduzError e){erro=e.Message;}
        catch(Exception){erro="Não foi possível concluir o acesso. Tente novamente.";}

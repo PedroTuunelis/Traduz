@@ -184,7 +184,31 @@ namespace Traduz {
           "antes do envio "+caso);
       }
     }
+    sealed class GuardaTeste:IDisposable {
+      public bool Liberada;
+      public void Dispose(){Liberada=true;}
+    }
     static async Task Escrita(){
+      foreach(string caso in new[]{"mesma seleção","outra ocorrência","cancelamento","conta recusada"}){
+        PrepararCampo();f.Valor="Oi Oi";f.Inicio=3;
+        var s=new Selecao();await s.CapturarAutomatico();await s.ValidarParaEnvio();
+        int guardas=0;bool bloqueou=false,protegida=false;
+        var guarda=new GuardaTeste();
+        duranteEntrada=()=>{protegida=!guarda.Liberada;};
+        Campo.SimularDepois=()=>guarda.Liberada?Foto():null;
+        try{
+          await s.Exchange("Hola",null,()=>{
+            guardas++;
+            if(caso=="outra ocorrência")f.Inicio=0;
+            if(caso=="cancelamento")Campo.Simular=()=>{s.Cancel();return Foto();};
+            if(caso=="conta recusada")throw new TraduzError("A conta mudou.");
+          },()=>guarda);
+        }catch(TraduzError){bloqueou=true;}
+        bool aceita=caso=="mesma seleção";
+        Exigir(guardas==1&&guarda.Liberada&&protegida==aceita&&bloqueou!=aceita&&
+          s.Confirmado==aceita&&s.Gravando==aceita&&
+          pasteCount==(aceita?1:0)&&f.Valor==(aceita?"Oi Hola":"Oi Oi"),"guarda antes de inserir · "+caso);
+      }
       foreach(int limite in new[]{0,3,4}){
         PrepararCampo();Campo.LimiteSimulado=limite;
         try{
@@ -209,6 +233,33 @@ namespace Traduz {
       Exigir(pasteCount==1 && f.Valor=="Oi Hola!" && d.Confirmado && !d.Cancel(),"altera apenas a segunda ocorrência");
     }
     static async Task Conferencia(){
+      foreach(string caso in new[]{"quebra extra","duas fontes","original com quebra","quebra removida","quebra duplicada",
+          "contexto alterado","fontes discordam","edição posterior","quebra posterior","completo"}){
+        PrepararCampo();
+        string fim=caso=="original com quebra"||caso=="quebra removida"?"!\n":"!";
+        f.Inicio=2;f.Valor="A Oi"+fim;
+        var d=new Selecao();await d.CapturarAutomatico();await d.ValidarParaEnvio();
+        int lidas=0;
+        Campo.SimularDepois=()=>{
+          string parcial="A Hol"+fim;
+          var l=new Campo{Id=f.Id,Valor=parcial+"\r\n"};
+          lidas++;
+          if(caso=="duas fontes")l.ValorAlternativo=parcial;
+          if(caso=="quebra removida")l.Valor=parcial.TrimEnd('\n');
+          if(caso=="quebra duplicada")l.Valor+="\n";
+          if(caso=="contexto alterado")l.Valor="A Hol?\r\n";
+          if(caso=="fontes discordam")l.ValorAlternativo="A Ho!\n";
+          if(caso=="edição posterior"&&lidas>3)l.Valor="A Hol! x\n";
+          if(caso=="quebra posterior"&&lidas>3)l.Valor=parcial;
+          if(caso=="completo")l.Valor=f.Valor+"\r\n";
+          return l;
+        };
+        await d.Exchange("Hola");
+        var esperado=caso=="quebra extra"||caso=="duas fontes"||caso=="original com quebra"?Resultado.Truncado:
+          caso=="completo"?Resultado.Confirmado:Resultado.SemLeitura;
+        Exigir(d.ResultadoFinal==esperado&&pasteCount==1&&
+          (esperado!=Resultado.Truncado||lidas>=3),"corte no fim do documento · "+caso);
+      }
       foreach(string caso in new[]{"original","troca","provedores discordam","contexto alterado","quebra removida"}){
         PrepararCampo("Oi amigo");
         if(caso=="contexto alterado")f.Valor+=" !";

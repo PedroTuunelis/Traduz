@@ -278,6 +278,16 @@ namespace Traduz {
          OK(ler.Conteudo=="Hola","a inicial permanece acessível ao comparar a última alternativa");
          ler.Recolher();ler.Mostrar(lista,true,false);
          OK(!ler.Recolhida&&caixa.Focused&&ler.Conteudo=="Hola","abrir pelo menu também retoma a janela existente");
+         var segundo=(TextBox)ler.Controls[1];
+         int conferencias=0;
+         ler.Reversa+=()=>conferencias++;
+         ler.MostrarReversa("Olá!","Confira os identificadores.");
+         ler.Recolher();ler.Mostrar(lista,true,false);
+         OK(!ler.Recolhida&&caixa.Focused&&segundo.Visible&&segundo.Text=="Olá!"&&conferencias==0,
+            "reabrir a conferência pelo menu mantém ambos os textos sem novo pedido");
+         ler.Recolher();ler.Mostrar(new Versoes("Oi","Hola","ES"),true,false);
+         OK(!segundo.Visible&&segundo.TextLength==0&&segundo.AccessibleDescription==null&&ler.AccessibleDescription==null,
+            "outro conjunto com o mesmo conteúdo não herda a conferência");
          ler.Limpar();ler.Focar();
          OK(!ler.Visible,"foco não reabre um painel fechado");
          var parcial=new Versoes("Um\r\ndois","One\ntwo","EN"){InsercaoParcial=true};

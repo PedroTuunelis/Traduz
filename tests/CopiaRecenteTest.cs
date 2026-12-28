@@ -14,6 +14,13 @@ namespace Traduz {
   internal sealed partial class CopiaRecente {
     const int Alvo=102;
     static readonly IntPtr Janela=new IntPtr(222);
+    static readonly IntPtr Editor=new IntPtr(Alvo),Filho=new IntPtr(103),Auxiliar=new IntPtr(104);
+    static readonly IntPtr Outra=new IntPtr(105),AuxiliarExterna=new IntPtr(106);
+    static IntPtr GetAncestor(IntPtr janela,uint tipo){
+      if(tipo==3)return janela==AuxiliarExterna?Outra:janela;
+      Verificar(tipo==2,"consulta à raiz");return janela==Filho?Editor:janela;
+    }
+    static bool IsWindowVisible(IntPtr janela){return janela!=Auxiliar&&janela!=AuxiliarExterna;}
     static readonly Dictionary<IntPtr,uint> blocos=new Dictionary<IntPtr,uint>();
     static readonly List<string> nomes=new List<string>();
     static readonly List<uint> formatos=new List<uint>();
@@ -106,27 +113,27 @@ namespace Traduz {
       Verificar(ok&&!aberta&&blocos.Count==(dados==IntPtr.Zero?0:1),nome);Console.WriteLine("OK "+nome);
     }
     static CopiaRecente Iniciar(){
-      var c=Preparar(Alvo);
+      var c=Preparar(Alvo,Editor);
       Verificar(c!=null&&!c.Conferir()&&!c.Mudou&&c.Pronta()&&c.Ler()==null,"preparação");
       return c;
     }
     static void Bloqueios(){
       Colocar("antes");
-      ocupada=true;Exigir(Preparar(Alvo)==null,"área ocupada");ocupada=false;
-      falhaFormatos=true;Exigir(Preparar(Alvo)==null,"enumeração incompleta");falhaFormatos=false;
-      using(var c=Preparar(Alvo))Exigir(c!=null&&c.Pronta(),"erro residual do Win32 descartado");
+      ocupada=true;Exigir(Preparar(Alvo,Editor)==null,"área ocupada");ocupada=false;
+      falhaFormatos=true;Exigir(Preparar(Alvo,Editor)==null,"enumeração incompleta");falhaFormatos=false;
+      using(var c=Preparar(Alvo,Editor))Exigir(c!=null&&c.Pronta(),"erro residual do Win32 descartado");
       naoLer=true;
-      Exigir(Preparar(99)==null&&Preparar(0)==null,"gerenciador de senhas ou PID inválido");
-      Colocar("confidencial",99);Exigir(Preparar(Alvo)==null,"proprietário protegido");
-      Colocar("texto",11,15);Exigir(Preparar(Alvo)==null,"arquivo com texto");
-      Colocar(null,11,8);Exigir(Preparar(Alvo)==null,"imagem sem texto");
-      Colocar(null,11,RegisterClipboardFormat("HTML Format"));Exigir(Preparar(Alvo)==null,"HTML sem Unicode");
+      Exigir(Preparar(99,Editor)==null&&Preparar(0,Editor)==null&&Preparar(Alvo,IntPtr.Zero)==null,"gerenciador de senhas ou PID inválido");
+      Colocar("confidencial",99);Exigir(Preparar(Alvo,Editor)==null,"proprietário protegido");
+      Colocar("texto",11,15);Exigir(Preparar(Alvo,Editor)==null,"arquivo com texto");
+      Colocar(null,11,8);Exigir(Preparar(Alvo,Editor)==null,"imagem sem texto");
+      Colocar(null,11,RegisterClipboardFormat("HTML Format"));Exigir(Preparar(Alvo,Editor)==null,"HTML sem Unicode");
       naoLer=false;
       foreach(string marca in new[]{Excluir,"CanUploadToCloudClipboard","CanIncludeInClipboardHistory",
           "Clipboard Viewer Ignore","application/x-keepassxc","Bitwarden","1Password"}){
         uint f=RegisterClipboardFormat(marca);
         Colocar("antes",11,f);naoLer=true;
-        Verificar(Preparar(Alvo)==null,"marca anterior");
+        Verificar(Preparar(Alvo,Editor)==null,"marca anterior");
         naoLer=false;Colocar(null,0);
         using(var c=Iniciar()){
           Colocar("nova",Alvo,f);naoLer=true;
@@ -148,39 +155,57 @@ namespace Traduz {
         Verificar(c.Ler()==novaCopia&&c.Ler()==null,"texto no limite e leitura única");
         var lida=c.nova;
         formatos.Add(RegisterClipboardFormat("HTML Format"));
-        Verificar(c.Conferir(),"representação extra com sequência estável");
+        Verificar(c.Conferir(true),"representação extra com sequência estável");
         c.Dispose();c.Dispose();
         Exigir(Atual()=="Olá\r\n👋"&&!c.Conferir()&&Array.TrueForAll(velha,x=>x==0)&&
           Array.TrueForAll(lida,x=>x==0),"restauração e limpeza "+(formato??"simples"));
         using(var outra=Iniciar())Verificar(outra.anterior!=null,"próxima tentativa após restaurar");
       }
       Colocar(null,0);
-      using(var c=Iniciar()){Colocar("x");Verificar(c.Ler()=="x"&&c.Conferir(),"limite inferior");}
+      using(var c=Iniciar()){Colocar("x");Verificar(c.Ler()=="x"&&c.Conferir(true),"limite inferior");}
       Exigir(formatos.Count==0,"restauração de área vazia");
       Colocar("texto",11,RegisterClipboardFormat("HTML Format"),RegisterClipboardFormat("WebKit Smart Paste Format"),
         RegisterClipboardFormat("Chromium internal source URL"));
       using(var c=Iniciar()){
         Colocar("trecho",Alvo,RegisterClipboardFormat("HTML Format"));
-        Verificar(c.Ler()=="trecho"&&c.Conferir(),"seleção com formatação do Chromium");
+        Verificar(c.Ler()=="trecho"&&c.Conferir(true),"seleção com formatação do Chromium");
       }
       Exigir(Atual()=="texto","texto anterior recuperado com marcas redundantes do Chromium");
       foreach(string formato in new[]{"formato desconhecido","Chromium Web Custom MIME Data Format","Web Custom Format Map"}){
         Colocar("texto rico",11,RegisterClipboardFormat(formato));
         int antes=leituras;
-        using(var c=Preparar(Alvo)){
+        using(var c=Preparar(Alvo,Editor)){
           Verificar(c!=null&&!c.PodeRestaurar&&!c.Pronta()&&leituras==antes,"não ler formato opaco");
         }
         Exigir(Atual()=="texto rico","bloqueia antes de copiar sobre "+formato);
       }
       foreach(string invalido in new[]{new string('x',6001),"a\u0001","\ud812"}){
         Colocar(invalido,11);
-        using(var c=Preparar(Alvo))Verificar(c!=null&&!c.PodeRestaurar&&!c.Pronta(),"cópia anterior irrecuperável");
+        using(var c=Preparar(Alvo,Editor))Verificar(c!=null&&!c.PodeRestaurar&&!c.Pronta(),"cópia anterior irrecuperável");
         Exigir(Atual()==invalido,"preserva cópia irrecuperável de tamanho "+invalido.Length);
       }
     }
     static void Concorrencia(){
+      foreach(string caso in new[]{"outra janela","auxiliar externa","filho","auxiliar","sem corroboração","não conferida"}){
+        Colocar("antes",11);int antes=limpezas;
+        bool mesma=caso=="filho"||caso=="auxiliar";
+        using(var c=Iniciar()){
+          Colocar("nova");
+          if(caso=="outra janela"||caso=="auxiliar externa"){
+            dono=caso=="outra janela"?Outra:AuxiliarExterna;naoLer=true;
+            try{Verificar(c.Ler()==null&&!c.Conferir(true),"não ler outra janela do mesmo PID");}
+            finally{naoLer=false;}
+          }else{
+            if(caso=="filho")dono=Filho;
+            if(caso=="auxiliar")dono=Auxiliar;
+            Verificar(c.Ler()=="nova","leitura do editor");
+            if(caso!="não conferida")Verificar(c.Conferir(mesma),"cópia estável");
+          }
+        }
+        Exigir(limpezas==antes+(mesma?1:0)&&Atual()==(mesma?"antes":"nova"),"mesmo PID · "+caso);
+      }
       Colocar("antes",11);
-      using(var c=Preparar(Alvo)){
+      using(var c=Preparar(Alvo,Editor)){
         Colocar("concorrente");Exigir(!c.Pronta()&&c.Ler()==null,"mudança antes de Ctrl+C");
       }
       using(var c=Iniciar()){
@@ -196,7 +221,7 @@ namespace Traduz {
         Colocar("antes",11);
         int antes=limpezas;
         using(var c=Iniciar()){
-          Colocar("trecho");Verificar(c.Ler()=="trecho"&&c.Conferir(),"leitura estável");
+          Colocar("trecho");Verificar(c.Ler()=="trecho"&&c.Conferir(true),"leitura estável");
           switch(caso){
             case "sequência":Colocar("trecho");break;
             case "janela":dono=new IntPtr(88);break;

@@ -185,7 +185,7 @@ namespace Traduz {
     }
     static void Entrar(string conta=null) { Conta.Entrar(conta,SemCancelamento); }
     static string Acesso() { return Conta.Token(SemCancelamento,Conta.Ativa); }
-    static void Sair() { Conta.Sair(SemCancelamento); }
+    static void Sair() { Conta.Sair(Conta.Ativa,SemCancelamento); }
     static void Testar() {
       Exigir(!Conta.Conectada && Conta.Ativa==null && Conta.Listar().Count==0,"estado inicial");
       Erro(()=>Acesso(),"ChatGPT");
@@ -225,6 +225,13 @@ namespace Traduz {
       var b=Conta.Ativa;
       Exigir(navegador==n+2 && a!=b && Conta.Listar().Count==2 && Conta.Listar()[a]!=Conta.Listar()[b],"mesmo email e sub, registros distintos");
       Exigir(Acesso().StartsWith("sigilo-acesso-B"),"segunda conta");
+      Erro(()=>Conta.Sair(a,SemCancelamento),"mudou");
+      Conta.RecusarAcesso(a,antes,SemCancelamento);
+      Exigir(Conta.Conectada && Conta.Ativa==b && revogacoes==0,"troca de conta preserva a sessão mais recente");
+      using (Conta.ProtegerInsercao()) {
+        Erro(()=>{using(Conta.ProtegerInsercao()){}}, "operação");
+        Exigir(Conta.Ativa==b && Conta.Conectada,"guarda de escrita permite conferir a conta");
+      }
       Sair();
       Exigir(Conta.Ativa==null && !Conta.Conectada && Conta.Listar().Count==2 && revogacoes==1,"sair mantém o registro");
       Entrar(a);
@@ -284,6 +291,17 @@ namespace Traduz {
       Entrar(a);
       Exigir(Conta.Conectada && Conta.Ativa==a && Acesso().StartsWith("sigilo-acesso-A"),"outra conta mantida");
       simulacao.GetAwaiter().GetResult();
+
+      string acessoAtual=Acesso();
+      Conta.RecusarAcesso(a,antes,SemCancelamento);
+      Exigir(acessoAtual!=antes && Conta.Conectada && Acesso()==acessoAtual,"401 antigo preserva acesso renovado");
+      n=navegador;
+      Conta.RecusarAcesso(a,acessoAtual,SemCancelamento);
+      Erro(()=>Acesso(),"novamente");
+      Exigir(!Conta.Conectada && Conta.Ativa==a && navegador==n,"401 bloqueia reutilização sem abrir navegador");
+      Entrar(a);
+      simulacao.GetAwaiter().GetResult();
+      Exigir(Conta.Conectada && navegador==n+1 && Acesso()!=acessoAtual,"nova autorização explícita após 401");
 
       var cancelamento=new CancellationTokenSource();
       Conta.Abrir=endereco=>cancelamento.Cancel();

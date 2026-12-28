@@ -175,8 +175,15 @@ namespace Traduz {
       if(quit||!Conta.Conectada||limiteUso||preCarga!=null)return;
       var fonte=preCarga=new CancellationTokenSource();
       try{await Task.Run(()=>Motor.ListarModelos(fonte.Token),fonte.Token);}
+      catch(TraduzError ex){ConferirAcessoCatalogo(ex);}
       catch(Exception){ /* Consulta opcional. O próximo pedido pode consultar novamente. */ }
       finally{if(preCarga==fonte)preCarga=null;fonte.Dispose();}
+    }
+    void ConferirAcessoCatalogo(TraduzError ex){
+      // O catálogo também pode ser consultado por um motor temporário.
+      if(quit||ex.Status!=401||Conta.Conectada)return;
+      startupError="Abra Conta ChatGPT para entrar";
+      ready.Reset();UpdateTip();
     }
     void TrocarIdioma(bool novo){
       if(quit||novo==segundo)return;
@@ -332,6 +339,23 @@ namespace Traduz {
       return erro is TimeoutException||falha!=null&&!falha.LimiteUso&&
         (falha.Disconnected||falha.Status==408||falha.Status==502||falha.Status==503||falha.Status==504);
     }
+    bool ConferirAposInsercao(Selecao draft,Versoes resultado,string chave){
+      if(!engine.Ready){
+        Esquecer();
+        throw new TraduzError("A conta mudou. Confira a conexão com o ChatGPT.");
+      }
+      if(draft.SameTarget())return true;
+      // O editor pode mudar o título ao salvar. A entrada já foi enviada,
+      // mas não é seguro abrir o painel sobre a nova janela nem repetir.
+      guard.Stop();
+      var revisao=new Versoes(resultado.Original,resultado.Textos[0],resultado.Idioma,false,
+        resultado.TomInicial,resultado.Principal,resultado.IdiomaOrigem){
+        InsercaoParcial=true,Aviso="Inserção não confirmada. Compare os textos antes de enviar."
+      };
+      Lembrar(revisao,chave);
+      hint.Set(3,"Inserção não confirmada. Veja Última tradução no menu.","");
+      return false;
+    }
     async void Executar(Selecao repetir=null){
       if(quit||configurando||!hot.Registered)return;
       if(!busy&&!Conta.Conectada){AbrirConta();return;}
@@ -429,7 +453,7 @@ namespace Traduz {
         if(!draft.SameTarget())throw new TraduzError("Cancelado. Texto preservado.");
         hint.IdiomaResultado=idioma;
         var resultado=local?anterior.Lista.Reutilizar():
-          new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal){Aviso=aviso};
+          new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal,engine.IdiomaOrigem){Aviso=aviso};
         // Translate valida e prepara o motor internamente. Nada a reabrir aqui.
         if(lendo||aviso!=null){
           LerResultado(resultado,chave,finished,aviso!=null);return;
@@ -442,30 +466,31 @@ namespace Traduz {
           await draft.Exchange(translated,clock,()=>{
             token.ThrowIfCancellationRequested();
             if(!engine.Ready)throw new TraduzError("A conta mudou. Confira a conexão com o ChatGPT.");
-          });
+          },Conta.ProtegerInsercao);
         }
         catch(TraduzError){
           if(!quit&&draft.InsercaoParcial){
-            resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal);
+            if(!ConferirAposInsercao(draft,resultado,chave))return;
+            resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal,resultado.IdiomaOrigem);
             resultado.InsercaoParcial=true;
             resultado.Aviso="Inserção parcial. Compare os textos antes de enviar.";
             LerResultado(resultado,chave,finished);return;
           }
           if(quit||token.IsCancellationRequested||!draft.OferecerLeitura||draft.Gravando||
-             !draft.SameTarget()||Selecao.Down(27)||Selecao.KeysDown())throw;
+             !engine.Ready||!draft.SameTarget()||Selecao.Down(27)||Selecao.KeysDown())throw;
           LerResultado(resultado,chave,finished,true);return;
         }
         if(quit||token.IsCancellationRequested)return;
-        if(draft.ResultadoFinal==Resultado.Truncado&&draft.SameTarget()){
-          resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal){InsercaoParcial=true};
+        if(!ConferirAposInsercao(draft,resultado,chave))return;
+        if(draft.ResultadoFinal==Resultado.Truncado){
+          resultado=new Versoes(draft.Text,translated,idioma,false,perfil.Tom,principal,resultado.IdiomaOrigem){InsercaoParcial=true};
           resultado.Aviso="O editor cortou o texto. Revise antes de enviar.";
           LerResultado(resultado,chave,finished);return;
         }
-        if(draft.ResultadoFinal==Resultado.Inalterado&&draft.SameTarget()&&!Selecao.Down(27)){
+        if(draft.ResultadoFinal==Resultado.Inalterado&&!Selecao.Down(27)){
           // O controle manteve o original em várias leituras. Não tente escrever de novo.
           LerResultado(resultado,chave,draft.PasteMs,true);return;
         }
-        if(!draft.SameTarget()){hint.Clear();return;}
         Lembrar(resultado,chave);
         Report(clock.ElapsedMilliseconds,draft.ResultadoFinal);
       }catch(Exception ex){

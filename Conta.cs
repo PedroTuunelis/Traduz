@@ -125,7 +125,7 @@ namespace Traduz {
 
     // O bloqueio de arquivo funciona entre processos e sessões deste usuário do Windows.
     // Os getters da interface só consultam a última versão publicada e nunca fazem HTTP.
-    static FileStream Bloquear(CancellationToken token) {
+    static FileStream Bloquear(CancellationToken token,bool aguardar=true) {
       var acesso=new DirectorySecurity();
       acesso.SetAccessRuleProtection(true,false);
       using (var usuario=WindowsIdentity.GetCurrent()) {
@@ -141,10 +141,18 @@ namespace Traduz {
         try { return new FileStream(Path.Combine(Pasta,"sessao.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None); }
         catch (IOException ex) {
           if ((ex.HResult & 65535)!=32) throw;
-          if (tempo.ElapsedMilliseconds>=30000) throw new TraduzError("Outra operação de conta está em andamento. Aguarde e tente novamente.");
+          if (!aguardar || tempo.ElapsedMilliseconds>=30000) throw new TraduzError("Outra operação de conta está em andamento. Aguarde e tente novamente.");
           token.WaitHandle.WaitOne(60);
         }
       }
+    }
+
+    // A guarda cobre apenas a última validação e o envio da entrada Unicode.
+    // Se outra operação estiver salvando a conta, preserve a seleção sem esperar.
+    internal static IDisposable ProtegerInsercao() {
+      try { return Bloquear(CancellationToken.None,false); }
+      catch (TraduzError) { throw; }
+      catch (Exception) { throw new TraduzError(FalhaDados); }
     }
 
     static string Executar(CancellationToken token, Func<Cofre,string> acao) {
@@ -172,7 +180,7 @@ namespace Traduz {
       var cofre=Resumo();
       ativa=cofre.Atual;
       var conta=cofre.Selecionada;
-      return conta!=null && conta.Autorizada && (conta.Validade>Agora() || !String.IsNullOrEmpty(conta.Renovacao));
+      return conta!=null && conta.Autorizada && conta.Acesso!=null && (conta.Validade>Agora() || !String.IsNullOrEmpty(conta.Renovacao));
     }
     internal static bool Conectada { get { string ativa; return Consultar(out ativa); } }
     internal static Campos Listar() { return Resumo().Contas.ToDictionary(c=>c.Id,c=>c.Nome); }
@@ -184,7 +192,7 @@ namespace Traduz {
         // Outra instância pode ter trocado de conta enquanto o motor aguardava o bloqueio.
         if (conta.Id!=esperada) throw new TraduzError("A conta mudou. Confira a conexão com o ChatGPT.");
         if (!conta.Autorizada) throw new TraduzError(SemPlano);
-        if (!Renovar(cofre,conta,token)) throw new TraduzError(Reconectar);
+        if (conta.Acesso==null || !Renovar(cofre,conta,token)) throw new TraduzError(Reconectar);
         if (!conta.Autorizada) throw new TraduzError(SemPlano);
         token.ThrowIfCancellationRequested();
         return conta.Acesso;
@@ -199,7 +207,7 @@ namespace Traduz {
           cofre.Host="urn:uuid:"+Guid.NewGuid().ToString("D");
           Salvar(cofre);
         }
-        if (conta!=null && conta.Autorizada && Renovar(cofre,conta,token) && conta.Autorizada) {
+        if (conta!=null && conta.Acesso!=null && conta.Autorizada && Renovar(cofre,conta,token) && conta.Autorizada) {
           token.ThrowIfCancellationRequested();
           if (cofre.Atual!=id) { cofre.Atual=id; Salvar(cofre); }
           return null;
@@ -210,10 +218,25 @@ namespace Traduz {
       });
     }
 
-    internal static void Sair(CancellationToken token) {
+    // Um 401 tardio não pode invalidar outra conta ou uma sessão já renovada.
+    // Conserve o registro para reconectar pelo navegador ou revogar ao sair.
+    internal static void RecusarAcesso(string esperada,string acesso,CancellationToken token) {
+      Executar(token,cofre=>{
+        var conta=cofre.Selecionada;
+        if (conta!=null && conta.Id==esperada && conta.Acesso==acesso) {
+          conta.Acesso=null;
+          conta.Validade=0;
+          Salvar(cofre);
+        }
+        return null;
+      });
+    }
+
+    internal static void Sair(string esperada,CancellationToken token) {
       Executar(token,cofre=>{
         var conta=cofre.Selecionada;
         if (conta==null) return null;
+        if (conta.Id!=esperada) throw new TraduzError("A conta mudou. Confira a conta selecionada antes de sair.");
         bool confirmado=String.IsNullOrEmpty(conta.Renovacao);
         if (!confirmado) {
           var dados=new Campos {{"token",conta.Renovacao},{"token_type_hint","refresh_token"},{"client_id",conta.Cliente}};

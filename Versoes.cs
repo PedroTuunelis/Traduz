@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace Traduz {
   // Cada conjunto é local e temporário. Nunca serializar o histórico.
   internal sealed class Versoes {
-    internal readonly string Original,Idioma,Principal;
+    internal readonly string Original,Idioma,Principal,IdiomaOrigem;
     internal readonly List<string> Textos=new List<string>(),Rotulos=new List<string>();
     internal int Atual;
     internal string Selecionada{get{return Textos[Atual];}}
@@ -24,14 +24,15 @@ namespace Traduz {
     internal readonly Dictionary<int,string> Conferencias=new Dictionary<int,string>();
     int alternativas;
     internal readonly string TomInicial;
-    internal Versoes(string original,string inicial,string idioma,bool semTroca=false,string tom="Natural",string principal="PT"){
+    internal Versoes(string original,string inicial,string idioma,bool semTroca=false,string tom="Natural",string principal="PT",string idiomaOrigem=null){
       Original=original;Idioma=idioma;OriginalMantido=semTroca;Principal=principal;
       TomInicial=tom;
+      IdiomaOrigem=idiomaOrigem??(idioma==principal?null:principal);
       Rotulos.Add("Inicial");Textos.Add(inicial);
     }
     // A tentativa nova não altera o tom nem o aviso de uma revisão ainda aberta.
     internal Versoes Reutilizar(){
-      var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial,Principal);
+      var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial,Principal,IdiomaOrigem);
       for(int i=1;i<Textos.Count;i++){nova.Textos.Add(Textos[i]);nova.Rotulos.Add(Rotulos[i]);}
       nova.alternativas=alternativas;nova.OriginalCorrigido=OriginalCorrigido;
       foreach(var item in alertas)nova.alertas.Add(item.Key,item.Value);
@@ -127,7 +128,7 @@ namespace Traduz {
         string trecho=lista.Textos[indice];
         if(limiteUso)throw new TraduzError("Limite atingido. Abra Gerenciar uso no menu.");
         string texto=await Task.Run(()=>corrigir?engine.Especial(lista.Original,"corrigir",token):reversa?engine.Conferir(trecho,lista.Principal,token,lista.Idioma):
-          engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token,lista.Idioma==lista.Principal?null:lista.Principal));
+          engine.Variar(lista.Original,lista.Textos[0],anteriores,lista.Idioma,estilo,token,lista.IdiomaOrigem));
         if(!quit&&!token.IsCancellationRequested&&lista==versoes&&painel.Visible){
           if(corrigir){
             revisao=texto;
@@ -147,8 +148,8 @@ namespace Traduz {
         if(!quit){
           if(engine.ContaMudou){painel.Limpar();Esquecer();hint.Set(3,"A conta mudou. Reinicie o Traduz.","");}
           if(lista==versoes&&painel.Visible){
-            if(revisao!=null&&corrigir)painel.MostrarCorrecao(revisao,engine.Revisar);
-            else if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.Revisar);
+            if(revisao!=null&&corrigir)painel.MostrarCorrecao(revisao,engine.MotivoRevisao);
+            else if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.MotivoRevisao);
             else painel.Atualizar(erro);
           }
           FinalizarPedido(false);

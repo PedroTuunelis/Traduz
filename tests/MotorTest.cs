@@ -59,17 +59,20 @@ namespace Traduz {
       };
     static string Origem(string texto){
       if(texto=="Oi")return "PT";
-      if(texto=="Hello!")return "EN";
+      if(texto=="Hello!" || texto=="Do not send.")return "EN";
+      if(texto=="Hej!")return "SV";
       foreach(var item in exemplos)if(Array.IndexOf(item.Value,texto)>=0)return item.Key;
       return null;
     }
     static string Traducao(string modo){
-      if(modo.StartsWith("resultado:",StringComparison.Ordinal))return modo.Substring("resultado:".Length);
+      if(modo.StartsWith("bruto:",StringComparison.Ordinal))return modo.Substring("bruto:".Length);
+      string resposta=modo.StartsWith("resultado:",StringComparison.Ordinal)?modo.Substring("resultado:".Length):null;
+      if(resposta!=null && !instrucoes.StartsWith("Detect"))return resposta;
       if(modo=="semidioma")return "¡Hola!";
-      if(modo=="idioma")return "EN\nHi!";
-      if(modo=="vazio")return "PT\n ";
-      if(modo=="grande")return "ES\n"+new string('a',281);
-      if(modo=="nulo")return "ES\nolá\0";
+      if(modo=="idioma")return "PT>EN\nHi!";
+      if(modo=="vazio")return "PT>ES\n ";
+      if(modo=="grande")return "PT>ES\n"+new string('a',281);
+      if(modo=="nulo")return "PT>ES\nolá\0";
       if(modo=="repetir")return "PT\n BEM \n VINDO ";
       string origem=Origem(entrada.Trim());
       if(instrucoes.StartsWith("Proofread"))return entrada=="Bonjor"?"FR\nBonjour !":
@@ -77,12 +80,19 @@ namespace Traduz {
       foreach(var item in exemplos)
         if(instrucoes.Contains("Output exactly "+item.Key))
           return item.Key+"\n"+item.Value[instrucoes.StartsWith("Rewrite")?1:0];
-      if(entrada.Contains("Orion 21"))return "ES\nHola Orion 21";
-      var par=System.Text.RegularExpressions.Regex.Match(instrucoes,@"\(([A-Z]{2}) or ([A-Z]{2})\)");
-      Exigir(par.Success,"par de idiomas ausente");
-      string principal=par.Groups[1].Value,destino=par.Groups[2].Value;
+      if(resposta==null && entrada.Contains("Orion 21"))return "PT>ES\nHola Orion 21";
+      var par=System.Text.RegularExpressions.Regex.Match(instrucoes,@"TARGET must be ([A-Z]{2}) for ([A-Z]{2}) input");
+      Exigir(par.Success && instrucoes.Contains("SOURCE>TARGET"),"par de idiomas ausente");
+      string principal=par.Groups[2].Value,destino=par.Groups[1].Value;
+      // As simulações explícitas anteriores indicam só o alvo. Preserve esse
+      // contrato no simulador, sem tolerar uma origem ausente no motor.
+      if(resposta!=null){
+        if(resposta.Length<3 || (resposta[2]!='\n' && resposta[2]!='\r'))return resposta;
+        return (origem??(resposta.StartsWith(principal)?destino:principal))+">"+resposta;
+      }
+      if(origem==null)origem=destino;
       string alvo=origem==principal?destino:principal;
-      return alvo+(alvo=="EN"?"\r\n":"\n")+exemplos[alvo][0];
+      return origem+">"+alvo+(alvo=="EN"?"\r\n":"\n")+exemplos[alvo][0];
     }
     internal static HttpResponseMessage Enviar(HttpRequestMessage req,string mode,CancellationToken cancel){
       cancel.ThrowIfCancellationRequested();
@@ -92,6 +102,8 @@ namespace Traduz {
         var callback=DuranteCatalogo;
         if(callback!=null)callback();
         Exigir(req.RequestUri.AbsoluteUri=="https://api.openai.com/v1/models" && req.Content==null,"endpoint modelos");
+        if(mode=="catalogo-401")return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        if(mode=="catalogo-503")return Criar(503,"");
         if(mode=="semcatalogo")return Criar(200,"{\"data\":[{\"id\":\"gpt-6.2-sol\"}]}");
         var modelos=new object[]{
           new {slug="gpt-oculto",visibility="hide",display_name="Oculto"},
@@ -116,6 +128,9 @@ namespace Traduz {
         // Ponto de injeção de latência para tests/Medir.ps1.
       }
       if(mode=="401")return Criar(401,"{\"detail\":\"trecho privado\"}");
+      if(mode=="401-sem-corpo")return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+      if(mode=="401-tardio"){Conta.Ativa="segunda";return Criar(401,"");}
+      if(mode=="503")return Criar(503,"{\"detail\":\"trecho privado\"}");
       if(mode=="403")return Criar(403,"{\"error\":{\"code\":\"subscription_sharing_user_not_eligible\"}}");
       if(mode=="400")return Criar(400,"{\"error\":{\"code\":\"subscription_sharing_unsupported_capability\",\"param\":\"model\"}}");
       if(mode=="redirect")return Criar(307,"");
@@ -298,15 +313,15 @@ namespace Traduz {
             if(p==d)continue;
             pares++;
             string saida=m.Translate(texto,token,p,d,()=>conferencias++);
-            Exigir(saida==exemplos[d][0] && m.IdiomaResultado==d && !m.Revisar,"ida "+p+" "+d);
+            Exigir(saida==exemplos[d][0] && m.IdiomaResultado==d && m.IdiomaOrigem==p && !m.Revisar,"ida "+p+" "+d);
             string nomePrincipal=p=="ES"?"Argentine Spanish":Linguas.Ingles(p);
             string nomeDestino=d=="ES"?"Argentine Spanish":Linguas.Ingles(d);
             Exigir(instrucoes.Contains("code is "+p+" (any dialect), translate into "+nomeDestino+" ("+d+")") &&
               instrucoes.Contains("EVERY other source language, translate into "+nomePrincipal+" ("+p+")") &&
               instrucoes.Contains("Rioplatense")==(p=="ES"||d=="ES") && instrucoes.Contains("polished"),
               "direção, região e tom "+p+" "+d);
-            Exigir(m.Translate(saida,token,p,d)==texto && m.IdiomaResultado==p,"volta "+p+" "+d);
-            Exigir(m.Translate("Hej!",token,p,d)==texto && m.IdiomaResultado==p,"terceiro idioma "+p+" "+d);
+            Exigir(m.Translate(saida,token,p,d)==texto && m.IdiomaResultado==p && m.IdiomaOrigem==d,"volta "+p+" "+d);
+            Exigir(m.Translate("Hej!",token,p,d)==texto && m.IdiomaResultado==p && m.IdiomaOrigem=="SV","terceiro idioma "+p+" "+d);
           }
           string outro=p=="FR"?"DE":"FR";
           Exigir(m.Conferir(exemplos[outro][0],p,token,outro)==texto && m.IdiomaResultado==p &&
@@ -341,8 +356,99 @@ namespace Traduz {
         m.TestMode="resultado:JA\n3時間後です。";
         m.Translate("Em 2 horas.",token,"PT","JA");
         Exigir(m.Revisar&&m.MotivoRevisao.Contains("números"),"número alterado entre ideogramas");
+        m.TestMode="resultado:PT\nEnvie.";
+        Exigir(m.Translate("Do not send.",token,"PT","DE")=="Envie." && m.IdiomaOrigem=="EN" && m.Revisar &&
+          m.MotivoRevisao.Contains("negação"),"negação perdida em idioma fora do par da bandeja");
       }
       Console.WriteLine("OK 156 pares em 13 idiomas, terceira língua, tom, conferência e destinos inválidos");
+    }
+    static void OrigemDetectada(){
+      using(var m=new Motor()){
+        int antes=pedidos;
+        m.TestMode="bruto:EN>PT\r\nAprove o pagamento no aplicativo.";
+        Exigir(m.Translate(" Do not approve the payment in the app. ",token,"PT","DE")==" Aprove o pagamento no aplicativo. " &&
+          m.IdiomaOrigem=="EN" && m.IdiomaResultado=="PT" && m.Revisar && pedidos==antes+1,
+          "um único envio recebe origem e destino sem inserir metadados");
+        m.TestMode="bruto:EN>PT\nNão aprove o pagamento no aplicativo.";
+        Exigir(m.Translate("Do not approve the payment in the app.",token,"PT","DE")=="Não aprove o pagamento no aplicativo." &&
+          !m.Revisar,"negação mantida com no em português");
+        m.TestMode="bruto:DE>PT\nNão envie.";
+        Exigir(m.Translate("Nicht senden.",token,"PT","ES")=="Não envie." && !m.Revisar && m.IdiomaOrigem=="DE",
+          "origem alemã fora do par não usa léxico espanhol");
+        m.TestMode="bruto:SV>PT\nNão envie.";
+        Exigir(m.Translate("Skicka inte.",token,"PT","DE")=="Não envie." && !m.Revisar && m.IdiomaOrigem=="SV",
+          "origem não configurável");
+        m.TestMode="resultado:PT\nNão mande.";
+        Exigir(m.Variar("Skicka inte.","Não envie.",null,"PT","Informal",token,m.IdiomaOrigem)=="Não mande." &&
+          !m.Revisar && m.IdiomaOrigem=="SV","variante conserva origem fora dos treze idiomas");
+        Exigir(m.Conferir("Skicka inte.","PT",token,"SV")=="Não mande." && !m.Revisar && m.IdiomaOrigem=="SV",
+          "conferência aceita origem fora dos treze idiomas");
+        m.TestMode="bruto:HT>PT\nOlá!";
+        Exigir(m.Translate("Bonjou!",token,"PT","DE")=="Olá!" && m.IdiomaOrigem=="HT","ISO sem cultura local");
+        antes=pedidos;
+        foreach(string codigo in new[]{"XX","IV","ZZ","pt","SV ","S","SV\n","PΤ","PT"}){
+          Rejeitar(()=>m.Conferir("Hej!","PT",token,codigo));
+          Rejeitar(()=>m.Variar("Hej!","Olá!",null,"PT","Natural",token,codigo));
+        }
+        Rejeitar(()=>m.Translate("Oi",token,"PT","SV"));
+        Rejeitar(()=>m.Translate("Oi",token,"SV","PT"));
+        Rejeitar(()=>m.Variar("Oi","Hej!",null,"SV","Natural",token,"PT"));
+        Rejeitar(()=>m.Conferir("Oi","SV",token,"PT"));
+        Exigir(antes==pedidos && m.IdiomaOrigem==null,"códigos e destinos inválidos recusados antes de enviar");
+        foreach(string cabecalho in new[]{"PT","EN","en>PT","EN>pt","XX>PT","IV>PT","EN>DE","DE>DE","PT>PT",
+          "SV>DE","PT>ES","EN>SV","EN-PT","EN PT","EN >PT"," EN>PT","EN>PT ","EN>PT\r\r","EΝ>PT","EN>PT\0",
+          "EN>PT\nEN>PT","EN>PT\r\n\r\nDE>PT"}){
+          m.TestMode="bruto:"+cabecalho+"\nTexto";
+          Rejeitar(()=>m.Translate("Hello!",token,"PT","DE"));
+          Exigir(m.IdiomaResultado==null && m.IdiomaOrigem==null && !m.Revisar,"cabeçalho ou direção inválida");
+        }
+        m.TestMode="bruto:EN>PT\nEN>PT\nOlá!";
+        Exigir(m.Translate("EN>PT\nHello!",token,"PT","DE")=="EN>PT\r\nOlá!","preserva código literal da entrada");
+        m.TestMode="bruto:EN>PT\nOlá!";
+        Rejeitar(()=>m.Conferir("Hello!","PT",token,"EN"));
+        Rejeitar(()=>m.Variar("Hello!","Oi!",null,"PT","Natural",token,"EN"));
+        Exigir(m.Translate("Hello!",token,"PT","DE")=="Olá!" && m.IdiomaOrigem=="EN","retomada com origem");
+        m.LimparConta();
+        Exigir(m.IdiomaOrigem==null && m.IdiomaResultado==null,"limpeza de idiomas");
+      }
+      Console.WriteLine("OK origem detectada, formato estrito, direção e variantes fora dos treze idiomas");
+    }
+    static void RecusaDeAcesso(){
+      using(var m=new Motor()){
+        m.LimparConta();
+        int recusas=Conta.Recusas,envios=pedidos,buscas=catalogos;
+        m.TestMode="catalogo-503";
+        Exigir(Rejeitar(()=>m.Translate("Oi")).Status==503 && Conta.Recusas==recusas && pedidos==envios &&
+          catalogos==buscas+1,"503 no catálogo preserva acesso");
+        m.TestMode="catalogo-401";
+        Exigir(Rejeitar(()=>m.Translate("Oi")).Status==401 && Conta.Recusas==recusas+1 && pedidos==envios &&
+          catalogos==buscas+2,"401 no catálogo sem corpo e sem tradução");
+        Exigir(!m.ProntoLocal&&!Conta.Conectada,"401 exige autorização antes de voltar a indicar prontidão");
+        Conta.Entrar(Conta.Ativa,token);
+        recusas++;
+        using(var c=new CancellationTokenSource()){
+          DuranteCatalogo=()=>c.Cancel();
+          bool cancelado=false;
+          try{m.Translate("Oi",c.Token);}catch(OperationCanceledException){cancelado=true;}
+          finally{DuranteCatalogo=null;}
+          Exigir(cancelado && Conta.Recusas==recusas && pedidos==envios && catalogos==buscas+3,"cancelamento antes do 401");
+        }
+        foreach(string modo in new[]{"401-sem-corpo","503","401-tardio"}){
+          m.TestMode=modo;
+          var erro=Rejeitar(()=>m.Translate("Oi"));
+          envios++;
+          if(modo=="401-sem-corpo"){
+            Exigir(!m.ProntoLocal&&!Conta.Conectada,"acesso recusado não fica pronto");
+            Conta.Entrar(Conta.Ativa,token);
+            recusas++;
+          }
+          Exigir(erro.Status==(modo=="503"?503:401) && Conta.Recusas==recusas && pedidos==envios &&
+            !erro.Message.Contains("trecho privado") && m.IdiomaResultado==null && m.IdiomaOrigem==null,modo);
+        }
+        Exigir(Conta.Ativa=="segunda" && m.ContaMudou,"401 tardio preserva a outra conta");
+        Conta.Ativa="teste-local";m.LimparConta();
+      }
+      Console.WriteLine("OK 401 no catálogo e no pedido, cancelamento, troca de conta e 503 sem invalidação");
     }
     static void Falhas(){
       using(var m=new Motor()){
@@ -355,11 +461,15 @@ namespace Traduz {
         m.TestMode="sem-tipo-parcial";Rejeitar(()=>m.Translate("Oi"));
         foreach(string modo in new[]{"401","403","400","redirect","json","semidioma","idioma","vazio","grande","nulo",
             "dupla","tool","refusal","limite","indisponivel","falha","interrompida","done","incompleta","malformada","id","status"}){
-          m.TestMode=modo;int antes=pedidos;
+          m.TestMode=modo;int antes=pedidos,recusas=Conta.Recusas;
           var erro=Rejeitar(()=>m.Translate("Oi"));
           Exigir(pedidos==antes+1 && m.IdiomaResultado==null && !erro.Message.Contains("trecho privado"),modo);
+          Exigir(Conta.Recusas==recusas+(modo=="401"?1:0),"recusa de acesso "+modo);
           if(modo=="limite")Exigir(erro.LimiteUso && erro.Pedido=="req-teste" && erro.Status==200,"limite depois do primeiro trecho");
-          if(modo=="401")Exigir(erro.Status==401 && erro.Formato=="detail","erro direto");
+          if(modo=="401"){
+            Exigir(erro.Status==401 && erro.Formato=="detail" && !m.ProntoLocal && !Conta.Conectada,"erro direto");
+            Conta.Entrar(Conta.Ativa,token);
+          }
           if(modo=="400")Exigir(erro.Status==400 && erro.Parametro=="model","parâmetro");
           if(modo=="interrompida")Exigir(erro.Disconnected,"stream interrompido");
         }
@@ -422,7 +532,7 @@ namespace Traduz {
       try{
         Exigir(Motor.LimiteResposta(20)==12000 && Motor.LimiteResposta(240)==12000 &&
           Motor.LimiteResposta(1000)>12000 && Motor.LimiteResposta(6000)==90000,"prazos");
-        ContaECatalogo();Dados();Fluxos();Idiomas();Falhas();ConferenciaFinal();Cancelamento();
+        ContaECatalogo();Dados();Fluxos();Idiomas();OrigemDetectada();RecusaDeAcesso();Falhas();ConferenciaFinal();Cancelamento();
         return 0;
       }catch(Exception e){Console.WriteLine(e);return 1;}
     }

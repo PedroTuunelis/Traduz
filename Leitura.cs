@@ -409,10 +409,13 @@ namespace Traduz {
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key){
       if(key==Keys.Escape){if(escSolto)Escape();return true;}
-      if(lista!=null&&!Recolhida){
-        // O RichEdit não deve levar as cores da comparação para o editor.
-        if(texto.Focused&&(key==(Keys.Control|Keys.C)||key==(Keys.Control|Keys.Insert))){
-          Copiar(copiar,Campo.Normal(texto.SelectedText).Replace("\n","\r\n"));return true;
+      if(lista!=null&&!Recolhida&&(key==(Keys.Control|Keys.C)||key==(Keys.Control|Keys.Insert))){
+        // Preserve a seleção e copie só texto simples, inclusive no RichEdit.
+        TextBoxBase campo=texto.Focused?(TextBoxBase)texto:comparado.Focused?comparado:null;
+        if(campo!=null){
+          var botao=campo==texto?copiar:corrigido?copiarCorrecao:Parcial?copiarOriginal:copiar;
+          string valor=campo.SelectionLength>0?campo.SelectedText:campo.Text;
+          Copiar(botao,Campo.Normal(valor).Replace("\n","\r\n"));return true;
         }
       }
       return base.ProcessCmdKey(ref msg,key);
@@ -422,11 +425,17 @@ namespace Traduz {
       Recolhida=false;Cancelar();vigia.Stop();feedback.Stop();Animar(null);
       lista=null;Conteudo=null;pendente=false;recado=progresso=null;
       Hide();texto.Clear();texto.ClearUndo();comparado.Clear();comparado.ClearUndo();
-      AccessibleDescription=texto.AccessibleName=null;
+      AccessibleDescription=texto.AccessibleName=texto.AccessibleDescription=null;
+      comparado.AccessibleName=comparado.AccessibleDescription=null;
       comparacao.Resumo=comparacao.Rotulo=null;comparacao.AccessibleName="";comparacao.Text="";
       if(Fechou!=null)Fechou();
     }
     internal void Mostrar(Versoes dados,bool ajustes,bool proteger){
+      // A conta já foi conferida em Reabrir. Retome a comparação em andamento
+      // sem reconstruir os campos nem reutilizá-la para outra versão.
+      if(ajustes&&!proteger&&Visible&&lista==dados&&ultimaVersao==dados.Atual&&Comparando&&!Parcial&&!pendente){
+        veioDoAviso=false;ultimaAcao=null;Focar();return;
+      }
       origem=GetForegroundWindow();
       var local=Ancora.Capturar(proteger);
       var a=local.Area;
@@ -522,11 +531,13 @@ namespace Traduz {
       }
       return mudou;
     }
-    internal void Atualizar(string erro=null,bool conferir=false){
+    internal void Atualizar(string erro=null){
       pendente=corrigido=false;progresso=null;
       comparado.Clear();comparado.ClearUndo();
+      comparado.AccessibleName=comparado.AccessibleDescription=null;
       if(lista==null)return;
-      recado=erro??(conferir?"Confira números e nomes.":lista.Aviso);
+      recado=erro??lista.Aviso;
+      texto.AccessibleDescription=lista.Aviso;
       if(Parcial){
         if(String.IsNullOrEmpty(recado))recado="Inserção parcial. Compare os textos antes de enviar.";
         CompararTexto(lista.Original,"Original",EscritaOriginal(lista.Original));
@@ -549,20 +560,23 @@ namespace Traduz {
         ultimaVersao=lista.Atual;
       }
     }
-    internal void MostrarReversa(string resultado,bool conferir=false){
+    internal void MostrarReversa(string resultado,string motivo=null){
       if(!Reversivel)return;
-      SegundoTexto(resultado,conferir,false);
+      SegundoTexto(resultado,motivo,false);
     }
-    internal void MostrarCorrecao(string resultado,bool revisar=false){
+    internal void MostrarCorrecao(string resultado,string motivo=null){
       if(lista==null||Parcial||lista.Correcao)return;
-      SegundoTexto(resultado,revisar,true);
+      SegundoTexto(resultado,motivo,true);
     }
-    void SegundoTexto(string resultado,bool revisar,bool correcao){
+    void SegundoTexto(string resultado,string motivo,bool correcao){
       if(String.IsNullOrWhiteSpace(resultado)){
         Atualizar(correcao?"Não consegui corrigir o original.":"Não consegui conferir esta versão.");return;
       }
       pendente=false;progresso=null;corrigido=correcao;
-      recado=revisar?"Confira números e nomes.":lista.Aviso;
+      recado=String.IsNullOrEmpty(lista.Aviso)?null:"Tradução · "+lista.Aviso;
+      if(!String.IsNullOrEmpty(motivo))
+        recado=(recado==null?"":recado+"\r\n")+(correcao?"Correção · ":"Conferência · ")+motivo;
+      comparado.AccessibleDescription=motivo;
       if(correcao)CompararTexto(resultado,"Original corrigido",EscritaOriginal(resultado));
       else CompararTexto(resultado,"Conferência em "+Linguas.Texto(lista.Principal),lista.Principal);
       RestaurarBotoes();
@@ -753,7 +767,7 @@ namespace Traduz {
         cabecalho=D(compacto?44:55);Navegacao(w,x,comparar);
 
         int aviso=String.IsNullOrEmpty(recado)?0:
-          Math.Min(D(compacto?46:88),Medida(recado,rotulo,largura).Height+D(compacto?7:14));
+          Math.Min(D(compacto&&!Comparando?46:88),Medida(recado,rotulo,largura).Height+D(compacto?7:14));
         int resumo=amostra?D(compacto?34:51):0;
         int entrada=D(compacto?6:centralizada?26:14);
         // A luz junto ao rodapé precisa terminar fora dos dois campos opacos.

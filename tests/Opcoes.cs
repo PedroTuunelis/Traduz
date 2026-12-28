@@ -36,6 +36,13 @@ namespace Traduz {
       var fim=Message.Create(lista.Handle,0x100,(IntPtr)terminar,(IntPtr)1);
       if(!lista.PreProcessMessage(ref fim))SendMessage(lista.Handle,0x100,fim.WParam,fim.LParam);
     }
+    static void PercorrerFechada(ComboBox lista,string item){
+      lista.Focus();
+      int passos=lista.Items.IndexOf(item)-lista.SelectedIndex;
+      for(int i=0;i<Math.Abs(passos);i++)
+        SendMessage(lista.Handle,0x100,(IntPtr)(passos<0?Keys.Up:Keys.Down),(IntPtr)1);
+      Exigir(!lista.DroppedDown&&lista.Text==item,"lista fechada até "+item);
+    }
     static void Previa(Opcoes f,string nome){
       using(var b=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(b,f.ClientRectangle);b.Save(nome+".png");}
     }
@@ -165,6 +172,17 @@ namespace Traduz {
               foreach(string codigo in Linguas.Codigos)
                 if(!lista.Items.Contains(Linguas.Nome(codigo)))throw new Exception("Falta "+codigo+" em "+lista.Name);
             }
+            PercorrerFechada(principal,"Francês");
+            primeiro.Focus();
+            var franceses=f.NovoPerfil().Idiomas;
+            Exigir(franceses.Principal=="FR"&&franceses.Primeiro=="ES"&&franceses.Segundo=="EN"&&
+              primeiro.Text=="Espanhol"&&segundo.Text=="Inglês","atravessa inglês sem trocar os secundários");
+            PercorrerFechada(principal,"Inglês");
+            segundo.Focus();
+            Exigir(principal.Text=="Inglês"&&primeiro.Text=="Espanhol"&&segundo.Text=="Francês"&&
+              f.NovoPerfil().Idiomas.Segundo=="FR","lista fechada troca as posições ao parar em inglês");
+            segundo.SelectedItem="Inglês";principal.SelectedItem="Português";
+            Exigir(f.NovoPerfil().Idiomas.PadraoOriginal,"volta às posições iniciais");
             PercorrerLista(principal,"Espanhol",Keys.Escape);
             Exigir(!principal.DroppedDown&&principal.Text=="Português"&&primeiro.Text=="Espanhol"&&
               segundo.Text=="Inglês"&&f.NovoPerfil().Idiomas.PadraoOriginal,"Esc na lista preserva as três posições");
@@ -238,8 +256,10 @@ namespace Traduz {
       using(var f=new Leitura()){
         int pedidos=0;
         f.Reversa+=()=>{pedidos++;f.Esperar("Conferindo…");};
-        var lista=new Versoes("Olá!","Hello!","EN"){Aviso="Confira os números."};
+        var lista=new Versoes("Olá!","Hello!","EN");
         lista.Adicionar("Informal","Hi!");
+        lista.Aviso="Confira os links, contatos e menções.";
+        const string motivo="Confira se a negação foi mantida.";
         f.Mostrar(lista,true,false);
         ConferirLayout(f);
         var pt=(TextBox)f.Controls[1];
@@ -253,20 +273,34 @@ namespace Traduz {
         Exigir(f.AccessibleDescription==lista.Aviso&&pedidos==0&&!f.Esperando,"Ctrl + R não pede uma conferência");
         AcaoPainel(f,"Conferir em português");
         Exigir(pedidos==1&&f.Esperando,"conferência explícita");
-        f.MostrarReversa("Oi!",true);
-        Exigir(pt.Visible&&pt.ReadOnly&&pt.Text=="Oi!"&&f.Conteudo=="Hi!"&&f.AccessibleDescription.Contains("nomes"),
-          "a conferência preserva a tradução e o alerta");
+        f.MostrarReversa("Oi!",motivo);
+        string avisos="Tradução · "+lista.Aviso+"\r\nConferência · "+motivo;
+        Exigir(pt.Visible&&pt.ReadOnly&&pt.Text=="Oi!"&&f.Conteudo=="Hi!"&&f.AccessibleDescription==avisos&&
+          f.Controls[0].AccessibleDescription==lista.Aviso&&pt.AccessibleDescription==motivo,
+          "a conferência preserva a tradução e distingue os dois motivos");
+        f.Recolher();f.Mostrar(lista,true,false);
+        Exigir(pt.Visible&&pt.Text=="Oi!"&&f.AccessibleDescription==avisos&&pedidos==1,
+          "reabrir preserva os dois avisos e não repete a conferência");
         ConferirLayout(f);
         Combinar(f,Keys.Alt|Keys.Left);Combinar(f,Keys.Control|Keys.PageUp);
         Exigir(pt.Visible&&f.Conteudo=="Hi!","atalhos antigos não trocam a versão");
         AcaoPainel(f,"Anterior");
-        Exigir(!pt.Visible&&pt.TextLength==0&&f.Conteudo=="Hello!","mudar de versão limpa a conferência");
+        Exigir(!pt.Visible&&pt.TextLength==0&&pt.AccessibleDescription==null&&f.AccessibleDescription==null&&
+          f.Conteudo=="Hello!","mudar de versão limpa a conferência e os avisos");
+        AcaoPainel(f,"Próxima");
+        Exigir(f.AccessibleDescription==lista.Aviso&&!pt.Visible,"voltar restaura só o aviso da tradução");
         foreach(float escala in new[]{1f,1.25f,1.5f,1.75f,2f}){
           var pequena=new Rectangle(-1024,-100,1024,520);
           f.PrepararLista(lista,pequena,escala,true);
-          f.MostrarReversa(new string('x',1800),true);
+          f.MostrarReversa(new string('x',1800),motivo);
           ConferirLayout(f);
-          Exigir(pequena.Contains(f.Bounds)&&pt.ScrollBars==ScrollBars.Vertical,"conferência em tela baixa "+escala);
+          var campos=BindingFlags.Instance|BindingFlags.NonPublic;
+          var faixa=(Rectangle)typeof(Leitura).GetField("mensagem",campos).GetValue(f);
+          var fonte=(Font)typeof(Leitura).GetField("rotulo",campos).GetValue(f);
+          int altura=TextRenderer.MeasureText(avisos,fonte,new Size(faixa.Width,10000),Visual.Flags|TextFormatFlags.WordBreak).Height;
+          Exigir(pequena.Contains(f.Bounds)&&pt.ScrollBars==ScrollBars.Vertical&&pt.Height>=pt.Font.Height&&
+            f.AccessibleDescription==avisos&&altura<=faixa.Height&&faixa.Top>=pt.Bottom&&f.ClientRectangle.Contains(faixa),
+            "conferência e dois avisos sem corte em tela baixa "+escala);
         }
         f.Limpar();
         foreach(var dados in new[]{new Versoes("Hello","Olá","PT"),new Versoes("ola","Olá","ES"){Correcao=true}}){

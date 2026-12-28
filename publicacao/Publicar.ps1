@@ -10,10 +10,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $raiz = Split-Path -Parent $PSScriptRoot
-if ([IO.File]::ReadAllText("$raiz\Versao.cs") -cnotmatch 'AssemblyInformationalVersion\("([0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+)"\)') {
-    throw 'Versao candidata ausente.'
-}
-$versao = $Matches[1]
+. (Join-Path $PSScriptRoot 'Versao.ps1')
+$versao = Get-VersaoFonte ([IO.File]::ReadAllText("$raiz\Versao.cs"))
+$candidata = $versao.Contains('-rc.')
+$titulo = "Traduz $versao"
 $nomeZip = "Traduz-$versao-win-x64-portatil.zip"
 
 function Assert-Relatorio($Relatorio, $Plano) {
@@ -107,9 +107,14 @@ function New-Assinatura {
 }
 
 function Invoke-GitHub {
-    $saida = & $gh @args
-    if ($LASTEXITCODE) { throw 'Falha no GitHub. Confira a tag e os rascunhos antes de qualquer nova tentativa.' }
-    $saida
+    # A API devolve JSON UTF-8 mesmo em consoles configurados para outra pagina.
+    $anterior = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $saida = & $gh @args
+        if ($LASTEXITCODE) { throw 'Falha no GitHub. Confira a tag e os rascunhos antes de qualquer nova tentativa.' }
+        $saida
+    } finally { [Console]::OutputEncoding = $anterior }
 }
 
 function Assert-TagRemota {
@@ -130,15 +135,53 @@ function Get-Lancamentos {
     }
 }
 
+function Get-NotasLancamento {
+    $base = "https://github.com/$Repositorio/blob/$Tag"
+    @(
+        "Tradutor portátil para Windows x64. Selecione uma frase e pressione **Insert** para traduzir."
+        ""
+        "Baixe **$nomeZip**, extraia os seis arquivos e abra **Traduz.exe**. Os arquivos de código-fonte são destinados à compilação."
+        ""
+        "Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. Os pedidos podem usar franquia ou créditos. A prática funciona localmente."
+        ""
+        "[Guia rápido]($base/GUIA.md) · [O que mudou]($base/NOTAS.md) · [Privacidade]($base/PRIVACIDADE.md) · [Suporte]($base/SUPORTE.md)"
+        ""
+        "SHA-256 do ZIP portátil"
+        ""
+        "    $somaZip"
+    ) -join "`n"
+}
+
 function Assert-Lancamento($Registro, [bool]$Rascunho) {
-    if ($Registro.tag_name -cne $Tag -or $Registro.draft -ne $Rascunho -or $Registro.prerelease -ne $true -or
+    if ($Registro.tag_name -cne $Tag -or $Registro.draft -ne $Rascunho -or $Registro.prerelease -ne $candidata -or
+        $Registro.name -cne $titulo -or ($Registro.body -replace '\r\n',"`n") -cne (Get-NotasLancamento) -or
         $Registro.assets.Count -ne 1 -or $Registro.assets[0].name -cne $nomeZip -or
         $Registro.assets[0].state -cne 'uploaded' -or $Registro.assets[0].digest -ne "sha256:$somaZip") {
         throw 'Estado remoto ou ZIP divergente. Confira a versao no GitHub.'
     }
 }
 
-function Publish-Candidata {
+function Send-Lancamento {
+    # O ZIP e as notas ainda precisam ser conferidos no rascunho antes do PATCH.
+    $opcoes = @('release','create',$Tag,$dados.Zip,'--repo',"github.com/$Repositorio",'--verify-tag','--target',$Commit,
+                '--draft','--title',$titulo,'--notes',(Get-NotasLancamento))
+    if ($candidata) { $opcoes += '--prerelease' }
+    Invoke-GitHub @opcoes | Out-Null
+    $ids = @(Get-Lancamentos)
+    if ($ids.Count -ne 1) { throw 'Rascunho remoto ambiguo.' }
+    $alvo = "$api/releases/$($ids[0])"
+    Assert-Lancamento (Invoke-GitHub api --hostname github.com $alvo | ConvertFrom-Json) $true
+    Assert-TagRemota
+    $pre = $candidata.ToString().ToLowerInvariant()
+    $maisRecente = (!$candidata).ToString().ToLowerInvariant()
+    Invoke-GitHub api --hostname github.com $alvo --method PATCH -F draft=false -F "prerelease=$pre" -f "make_latest=$maisRecente" | Out-Null
+    $final = Invoke-GitHub api --hostname github.com $alvo | ConvertFrom-Json
+    Assert-Lancamento $final $false
+    Assert-TagRemota
+    $final.html_url
+}
+
+function Publish-Versao {
     $gh = (Get-Command gh.exe -CommandType Application).Source
     $api = "repos/$Repositorio"
     $repo = Invoke-GitHub api --hostname github.com $api | ConvertFrom-Json
@@ -151,21 +194,11 @@ function Publish-Candidata {
         $bytes = [Text.Encoding]::ASCII.GetBytes($Aprovacao)
         $registro.Write($bytes,0,$bytes.Length)
     } finally { $registro.Dispose() }
-    Invoke-GitHub release create $Tag $dados.Zip --repo "github.com/$Repositorio" --verify-tag --target $Commit --draft --prerelease --latest=false --title "Traduz $versao" --notes "Tuunelis | MIT | Windows x64 | SHA-256 $somaZip" | Out-Null
-    $ids = @(Get-Lancamentos)
-    if ($ids.Count -ne 1) { throw 'Rascunho remoto ambiguo.' }
-    $alvo = "$api/releases/$($ids[0])"
-    Assert-Lancamento (Invoke-GitHub api --hostname github.com $alvo | ConvertFrom-Json) $true
-    Assert-TagRemota
-    Invoke-GitHub api --hostname github.com $alvo --method PATCH -F draft=false -F prerelease=true -f make_latest=false | Out-Null
-    $final = Invoke-GitHub api --hostname github.com $alvo | ConvertFrom-Json
-    Assert-Lancamento $final $false
-    Assert-TagRemota
-    $final.html_url
+    Send-Lancamento
 }
 
 if ($Acao -eq 'Plano') {
-    return [pscustomobject]@{ Acao='Plano'; Versao=$versao; Tag="v$versao"; Anexo=$nomeZip; Publica=$false }
+    return [pscustomobject]@{ Acao='Plano'; Versao=$versao; Tag="v$versao"; Anexo=$nomeZip; PreLancamento=$candidata; Publica=$false }
 }
 if ($Acao -eq 'Publicar' -and !$Aprovacao) { throw 'Falta aprovacao explicita da publicacao.' }
 if ($Repositorio -notmatch '\A[a-z0-9][a-z0-9-]{0,38}/[a-z0-9_-][a-z0-9_.-]{0,99}\z' -or
@@ -202,10 +235,11 @@ try {
     $resultado = & "$PSScriptRoot\Assinar-Portatil.ps1" -Acao Verificar @dados
     $somaZip = $resultado.SHA256Zip
     if ($Acao -eq 'Assinar') {
+        $resultado | Add-Member -NotePropertyName Notas -NotePropertyValue (Get-NotasLancamento)
         $resultado | Add-Member -NotePropertyName ParaRevisao -NotePropertyValue ($prefixo + $somaZip) -PassThru
         return
     }
     if ($Aprovacao -cne ($prefixo + $somaZip)) { throw 'SHA-256 do ZIP diferente da aprovacao.' }
     if (Test-Path -LiteralPath "$entrega\tentativa.txt") { throw 'Tentativa anterior. Confira o GitHub.' }
-    Publish-Candidata
+    Publish-Versao
 } finally { $trava.Dispose() }

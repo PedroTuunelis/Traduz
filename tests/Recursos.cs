@@ -71,6 +71,13 @@ namespace Traduz {
       agora=300000;Ok(dados.Buscar("pt-es","Oi")==null,"prazo não prolongado ao reutilizar");
       dados.Guardar("es",new Versoes("10","100","ES"){Aviso="Confira"});
       Ok(dados.Todos().Length==0,"não guardar divergência");
+      dados.Guardar("pt-es",Criar("Oi"));dados.Guardar("pt-es",Criar("Outra"));dados.Guardar("pt-en",Criar("Oi"));
+      dados.Guardar("pt-es",new Versoes("Oi","Hola","ES"){Aviso="Inserção não confirmada."});
+      Ok(dados.Buscar("pt-es","Oi")==null&&dados.Buscar("pt-es","Outra")!=null&&
+        dados.Buscar("pt-en","Oi")!=null,"aviso descarta só o acerto correspondente");
+      dados.Guardar("pt-es",new Versoes("Outra","Otra","ES"){InsercaoParcial=true});
+      Ok(dados.Buscar("pt-es","Outra")==null&&dados.Todos().Length==1,"inserção parcial não pode ser reutilizada");
+      dados.Limpar();
       for(int i=0;i<10;i++)dados.Guardar("es",Criar(i.ToString()));
       Ok(dados.Todos()[0].Id!=dados.Todos()[1].Id,"resultados no mesmo instante têm identificadores distintos");
       Ok(dados.Todos().Length==6&&dados.Buscar("es","3")==null&&dados.Todos()[0].Lista.Original=="9","seis itens, mais recente primeiro");

@@ -352,10 +352,28 @@ namespace Traduz {
     internal void Confirmar(){if(AguardaConfirmacao)Confirmou=true;}
     internal void PedirConfirmacao(string trecho,string tecla){
       Confirmou=false;
-      string amostra=trecho.Replace('\n',' ').Replace('\r',' ').Replace('\t',' ').Trim();
-      var partes=new System.Globalization.StringInfo(amostra);
-      if(partes.LengthInTextElements>56)amostra=partes.SubstringByTextElements(0,55)+"…";
-      Set(7,"“"+amostra+"”",tecla);
+      Set(7,"“"+trecho+"”",tecla);
+    }
+    internal static Size MedirPrevia(float escala,string texto,Size limite){
+      // A confirmação vale para todo o trecho. Não omita quebras, sufixos ou
+      // palavras largas. Recuse controles que o desenho não reproduz.
+      for(int i=0;i<texto.Length;i++){
+        var c=texto[i];
+        if(Char.IsSurrogate(c)&&!Char.IsSurrogatePair(texto,i))return Size.Empty;
+        if(Char.IsControl(c)&&c!='\n'||c=='\u2028'||c=='\u2029'||
+          System.Globalization.CharUnicodeInfo.GetUnicodeCategory(texto,i)==System.Globalization.UnicodeCategory.Format&&
+          c!='\u200c'&&c!='\u200d')return Size.Empty;
+        if(Char.IsSurrogate(c))i++;
+      }
+      int largura=Math.Min(limite.Width,(int)(398*escala));
+      int livre=largura-(int)Math.Ceiling(202*escala);
+      if(livre<(int)(125*escala))return Size.Empty;
+      using(var fonte=Visual.Face(15*escala,true)){
+        var bloco=TextRenderer.MeasureText(texto,fonte,new Size(livre,Int32.MaxValue),Visual.Flags|TextFormatFlags.WordBreak);
+        int altura=Math.Max((int)(72*escala),bloco.Height+(int)(47*escala));
+        if(bloco.Width>livre||bloco.Height<=0||altura>limite.Height)return Size.Empty;
+        return new Size(largura,altura);
+      }
     }
     internal void OferecerNovaTentativa(string texto,Action tentar){
       repetir=tentar;Set(6,texto,"");
@@ -388,11 +406,13 @@ namespace Traduz {
     }
     protected override bool ShowWithoutActivation{get{return true;}}
     protected override CreateParams CreateParams{
-      get{var cp=base.CreateParams;cp.ExStyle|=0x08000080;if(!Interativo)cp.ExStyle|=0x20;else cp.ExStyle&=~0x20;return cp;}
+      // O WinForms 4.8 chama SetFocus ao mostrar um Form com TopMost=true,
+      // mesmo com ShowWithoutActivation. Crie o HWND já no topo e sem ativar.
+      get{var cp=base.CreateParams;cp.ExStyle|=0x08000088;if(!Interativo)cp.ExStyle|=0x20;else cp.ExStyle&=~0x20;return cp;}
     }
     public Aviso(){
       FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
-      ShowInTaskbar=false;DoubleBuffered=true;TopMost=true;AutoScaleMode=AutoScaleMode.None;
+      ShowInTaskbar=false;DoubleBuffered=true;AutoScaleMode=AutoScaleMode.None;
       // Avisos passivos são janelas em camadas e usam WS_EX_TRANSPARENT.
       Opacity=.996;
       SetStyle(ControlStyles.Selectable,false);
@@ -469,6 +489,15 @@ namespace Traduz {
     public void Set(int type,string title,string timing,Stopwatch source){
       if(type!=6)repetir=null;
       bool novo=state!=1||!Visible||source!=operacao;
+      if(!Visible||type==1&&novo)ancora=Ancora.Capturar();
+      var a=ancora.Area;float scale=Visual.Zoom(new Point(a.Left+1,a.Top+1));
+      int margin=(int)(20*scale);
+      var size=Size.Empty;
+      if(type==7){
+        size=MedirPrevia(scale,title,new Size(a.Width-2*margin,a.Height-2*margin));
+        if(size.IsEmpty)
+          throw new TraduzError("Não consigo mostrar a seleção inteira. Selecione um trecho menor ou mais simples.");
+      }
       tick.Stop();state=type;label=title;value=timing??"";clock.Restart();operacao=source;Text=type==7?"Traduz · Confirmar seleção":"Traduz · "+title;
       AccessibleName=Text;
       AccessibleDescription=type==6?"Tentar de novo com a mesma seleção. Esc para fechar.":type==1?"Pressione Esc para cancelar.":type==4?"Ajustar versões e tons. Esc para fechar.":value;
@@ -476,14 +505,11 @@ namespace Traduz {
       if(IsHandleCreated)UpdateStyles();
       if(type==7)AccessibleDescription="Traduzir no painel com "+value+". Esc para cancelar. "+title;
       if(Changed!=null)Changed(type,type==7?"Confirmar seleção":title);
-      if(!Visible||type==1&&novo)ancora=Ancora.Capturar();
-      var a=ancora.Area;float scale=Visual.Zoom(new Point(a.Left+1,a.Top+1));
       if(z!=scale){
         DisposeFonts();z=scale;
         body=Visual.Face(15*z,true);small=Visual.Face(13*z,false);num=Visual.Face(14*z,true);
       }
-      int margin=(int)(20*z);
-      var size=Measure(z,label,ComBotao||value!="",Math.Min((int)(425*z),a.Width-2*margin));
+      if(type!=7)size=Measure(z,label,ComBotao||value!="",Math.Min((int)(425*z),a.Width-2*margin));
       theme=Visual.Theme.Current();BackColor=theme.screen;
       Bounds=ancora.Posicionar(size.Width,size.Height,margin);
       if(Region==null||regionSize!=size){
@@ -582,7 +608,7 @@ namespace Traduz {
           Visual.Label(g,stamp,num,accent,new Rectangle(right-span,0,span,h),TextFormatFlags.Right|TextFormatFlags.SingleLine);right-=span;
         }
       }
-      Visual.Label(g,versoes?"Tradução disponível":text,f,t.ink,new Rectangle(x,(int)(32*z),Math.Max(1,right-x),h-(int)(45*z)),h<=(int)(72*z)?single:TextFormatFlags.WordBreak);
+      Visual.Label(g,versoes?"Tradução disponível":text,f,t.ink,new Rectangle(x,(int)(32*z),Math.Max(1,right-x),h-(int)(45*z)),kind!=7&&h<=(int)(72*z)?single:TextFormatFlags.WordBreak);
     }
     void DisposeFonts(){
       if(body!=null){body.Dispose();small.Dispose();num.Dispose();}

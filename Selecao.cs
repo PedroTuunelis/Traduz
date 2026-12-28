@@ -46,7 +46,8 @@ namespace Traduz {
     internal bool PrecisaConfirmar {get;private set;}
     internal void AutorizarPrevia(){
       Check();
-      if(!PrecisaConfirmar||!Recuperada||!SomenteLeitura||campo.Trecho!=Text)
+      if(!PrecisaConfirmar||!Recuperada||!SomenteLeitura||String.IsNullOrWhiteSpace(Text)||
+         campo.Trecho!=null&&campo.Trecho!=Text)
         throw CopiaIndisponivel();
       PrecisaConfirmar=false;
     }
@@ -138,7 +139,7 @@ namespace Traduz {
     }
     string CopiarAgora(Campo origem,Stopwatch tempo){
       if(!PermiteCopia())throw CopiaIndisponivel();
-      using(var c=CopiaRecente.Preparar(pid)){
+      using(var c=CopiaRecente.Preparar(pid,win)){
         if(c==null||!c.PodeRestaurar){
           if(origem.Trecho!=null)return null;
           if(c==null)throw CopiaIndisponivel();
@@ -151,10 +152,10 @@ namespace Traduz {
           if(c.Mudou){
             var texto=c.Ler();
             if(texto!=null){
-              if(!origem.ConfirmarOrigem(pid,win,focus)||!c.Conferir()||!SameTarget()||
-                 Down(27)||String.IsNullOrWhiteSpace(texto))throw CopiaIndisponivel();
               string novo=Campo.SelecaoNormal(texto);
-              if(origem.Trecho!=null&&origem.Trecho!=novo)throw CopiaIndisponivel();
+              if(String.IsNullOrWhiteSpace(novo)||origem.Trecho!=null&&origem.Trecho!=novo||
+                 !origem.ConfirmarOrigem(pid,win,focus)||!SameTarget()||Down(27)||
+                 !c.Conferir(origem.Trecho!=null))throw CopiaIndisponivel();
               return novo;
             }
           }
@@ -235,6 +236,19 @@ namespace Traduz {
       InsercaoParcial=count>0&&count<keys.Length;
       if(count!=keys.Length)throw new TraduzError(count==0?"O Windows bloqueou a inserção.":"Inserção parcial. Revise o texto.");
     }
+    static string PrefixoGravado(Campo origem,string lido,string traducao,int contexto){
+      lido=Campo.Normal(lido);
+      // Teste o comprimento observado e, se necessário, desconte só a quebra
+      // extra do provedor. TrechoGravado ainda exige todo o contexto original.
+      int tamanho=lido.Length-contexto;
+      for(int extra=0;extra<=(lido.EndsWith("\n",StringComparison.Ordinal)?1:0);extra++){
+        int parte=tamanho-extra;
+        if(parte<0||parte>=traducao.Length)continue;
+        var trecho=origem.TrechoGravado(lido,traducao.Substring(0,parte));
+        if(trecho!=null)return trecho;
+      }
+      return null;
+    }
     async Task<Resultado> VerificarEscrita(Campo origem,string traducao){
       if(origem==null||String.IsNullOrEmpty(origem.Id))return Resultado.SemLeitura;
       string alvo=origem.Esperado(traducao);
@@ -242,7 +256,7 @@ namespace Traduz {
       // Só reler, nunca repetir a entrada. A confirmação independe de a
       // seleção continuar exposta pelo editor depois da substituição.
       var tempo=Stopwatch.StartNew();
-      int originais=0,cortes=0;
+      int originais=0,cortes=0,contexto=alvo.Length-traducao.Length;
       string ultimo=null;
       foreach(int instante in new[]{35,95,200,365,610}){
         // Não acumular latência do editor entre as verificações.
@@ -271,10 +285,9 @@ namespace Traduz {
         }
         originais=Campo.Equivalente(atual.Valor,origem.Valor) &&
           (atual.ValorAlternativo==null || Campo.Equivalente(atual.ValorAlternativo,origem.Valor))?originais+1:0;
-        int parte=traducao.Length-(alvo.Length-atual.Valor.Length);
-        if(originais==0&&parte>=0&&parte<traducao.Length&&
-           (atual.ValorAlternativo==null||Campo.Equivalente(atual.ValorAlternativo,atual.Valor))&&
-           Campo.Equivalente(atual.Valor,origem.Esperado(traducao.Substring(0,parte)))){
+        var parte=originais==0?PrefixoGravado(origem,atual.Valor,traducao,contexto):null;
+        if(parte!=null&&(atual.ValorAlternativo==null||
+           PrefixoGravado(origem,atual.ValorAlternativo,traducao,contexto)==parte)){
           cortes=ultimo==atual.Valor?cortes+1:1;ultimo=atual.Valor;
         }else{cortes=0;ultimo=null;}
       }
@@ -316,7 +329,7 @@ namespace Traduz {
           tempo.Restart();
           string trecho=await ComPrazo(()=>CopiarAgora(atual,tempo),1150);
           Check();
-          PrecisaConfirmar=trecho==null;
+          PrecisaConfirmar=trecho==null||atual.Trecho==null;
           campo=atual;SomenteLeitura=true;Text=trecho??TextoSelecionado(atual);
           return true;
         }
@@ -346,7 +359,18 @@ namespace Traduz {
         throw new TraduzError("A seleção mudou. Selecione de novo.");
       if(!campo.Mesmo(atual)||!PermiteEscrita())SomenteLeitura=true;
     }
-    public async Task Exchange(string translation,Stopwatch clock=null,Action antesDeInserir=null){
+    async Task ConferirDestino(){
+      Campo atual;
+      try{atual=await Ler();}
+      catch(TraduzError){
+        Check();
+        throw Incerto("Não consegui confirmar o destino. Confira a tradução.");
+      }
+      if(!campo.Mesmo(atual)||!atual.Editavel||Text!=atual.Trecho||!PermiteEscrita())
+        throw Incerto("O campo ou a seleção mudou. Confira a tradução.");
+    }
+    public async Task Exchange(string translation,Stopwatch clock=null,Action antesDeInserir=null,
+        Func<IDisposable> protegerConta=null){
       Check();
       if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
       if(SomenteLeitura||!Linha(translation))
@@ -357,18 +381,18 @@ namespace Traduz {
           throw Incerto("O texto pode ultrapassar o limite do campo.");
       }
       if(clock==null)clock=Stopwatch.StartNew();
-      Campo atual;
-      try{atual=await Ler();}
-      catch(TraduzError){
-        Check();
-        throw Incerto("Não consegui confirmar o destino. Confira a tradução.");
+      await ConferirDestino();
+      // A validação do cofre pode demorar. Mantenha a conta estável só até
+      // enviar os eventos e releia o intervalo após a consulta mais lenta.
+      using(var guarda=protegerConta==null?null:protegerConta()){
+        if(antesDeInserir!=null){
+          antesDeInserir();
+          await ConferirDestino();
+          // Sem bloqueio real, a conta ainda pode ter mudado durante a leitura.
+          if(protegerConta!=null&&guarda==null)antesDeInserir();
+        }
+        Inserir(translation);
       }
-      // A inserção usa apenas Unicode. A cópia alternativa fica restrita à leitura.
-      if(!campo.Mesmo(atual)||!atual.Editavel||Text!=atual.Trecho||!PermiteEscrita())
-        throw Incerto("O campo ou a seleção mudou. Confira a tradução.");
-      // A leitura do editor pode ter aguardado um provedor de acessibilidade lento.
-      if(antesDeInserir!=null)antesDeInserir();
-      Inserir(translation);
       enviada=translation;
       Aplicado=true;PasteMs=clock.ElapsedMilliseconds;
       ResultadoFinal=await VerificarEscrita(campo,translation);

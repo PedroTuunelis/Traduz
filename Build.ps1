@@ -27,6 +27,9 @@ try {
     if ($LASTEXITCODE) {throw 'Falha ao compilar testes do motor.'}
     & "$bin\MotorTest.exe"
     if ($LASTEXITCODE) {throw 'Falha no motor.'}
+    # Só compilar a amostra. O uso de uma conta exige uma execução explícita separada.
+    & "$fx\csc.exe" @refs /main:Traduz.Amostra "/out:$bin\Amostra.exe" Conta.cs Motor.cs Idiomas.cs Versao.cs tests\Amostra.cs
+    if ($LASTEXITCODE) {throw 'Falha ao compilar a amostra opcional.'}
     & "$fx\csc.exe" @refs /d:CONTA_TEST /main:Traduz.ContaTest "/out:$bin\ContaTest.exe" Conta.cs Idiomas.cs Motor.cs tests\ContaTest.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar simulação de conta.'}
     & "$bin\ContaTest.exe"

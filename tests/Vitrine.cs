@@ -245,10 +245,14 @@ namespace Traduz {
         foreach(Control c in tela.Controls)if(c.Visible&&c is Button)
           Exigir(!c.Text.StartsWith("Copiar"),"Cópia indevida durante a revisão.");
         Botao(tela,"Recolher").PerformClick();
-        tela.MostrarCorrecao("Dá para mudar a reunião\npara sexta-feira à tarde?",true);
+        tela.MostrarCorrecao("Dá para mudar a reunião\npara sexta-feira à tarde?","Confira os dias e prazos.");
         Exigir(tela.Recolhida&&!tela.Esperando,"Uma resposta não deve expandir o painel sozinha.");
         Botao(tela,"Retomar").PerformClick();Conferir(tela);
         Exigir(correcoes==1&&lista.Atual==1&&tela.Conteudo==lista.Textos[1],"Retomar deve preservar a tradução e a correção.");
+        tela.Recolher();tela.Mostrar(lista,true,false);
+        Exigir(tela.Controls[1].Visible&&tela.Controls[1].AccessibleDescription=="Confira os dias e prazos."&&
+          tela.AccessibleDescription=="Correção · Confira os dias e prazos."&&correcoes==1,
+          "Reabrir a correção deve manter o motivo e o resultado sem novo pedido.");
         Botao(tela,"Copiar correção").PerformClick();
         Exigir(Clipboard.Copia=="Dá para mudar a reunião\r\npara sexta-feira à tarde?","Cópia da correção incorreta.");
         Botao(tela,"Copiar tradução").PerformClick();
@@ -270,6 +274,39 @@ namespace Traduz {
         Console.WriteLine("OK Leitura: versões e ações");
       }
     }
+    static void CopiarPorTeclado(TextBoxBase campo){
+      Exigir(campo.Focus()&&campo.Focused,"Campo de leitura sem foco.");
+      var processar=campo.GetType().GetMethod("ProcessCmdKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+      foreach(Keys tecla in new[]{Keys.C,Keys.Insert}){
+        var msg=Message.Create(campo.Handle,0x100,(IntPtr)tecla,(IntPtr)1);
+        foreach(int tamanho in new[]{0,5}){
+          campo.Select(1,tamanho);
+          Clipboard.Copia=null;
+          string esperado=Campo.Normal(tamanho==0?campo.Text:campo.SelectedText).Replace("\n","\r\n");
+          Exigir((bool)processar.Invoke(campo,new object[]{msg,Keys.Control|tecla})&&Clipboard.Copia==esperado&&
+            campo.Focused&&campo.SelectionStart==1&&campo.SelectionLength==tamanho,
+            "Falha na cópia de "+campo.AccessibleName+" com Ctrl + "+tecla+" e seleção "+tamanho);
+        }
+      }
+    }
+    static void TestarCopia(){
+      using(var tela=new Leitura()){
+        var lista=new Versoes("Oi\ntudo bem?","Hi\nhow are you?","EN");
+        tela.Mostrar(lista,true,false);
+        var principal=(RichTextBox)tela.Controls[0];
+        var segundo=(TextBox)tela.Controls[1];
+        CopiarPorTeclado(principal);
+        tela.MostrarReversa("Olá\ncomo vai?");
+        CopiarPorTeclado(segundo);
+        Exigir(principal.SelectionLength==5,"A conferência alterou a seleção da tradução.");
+        tela.MostrarCorrecao("Oi,\ntudo bem?");
+        CopiarPorTeclado(segundo);
+        tela.Mostrar(new Versoes(lista.Original,lista.Selecionada,"EN"){InsercaoParcial=true},true,false);
+        CopiarPorTeclado(segundo);
+        tela.Limpar();
+        Console.WriteLine("OK Leitura: cópia simulada com Ctrl+C e Ctrl+Insert nos dois campos, com e sem seleção");
+      }
+    }
     static void Comparar(){
       const string inicio="Café ☕\nàs dez em São Paulo.";
       const string outra="Café ☕\r\nàs onze em São Paulo.";
@@ -288,7 +325,7 @@ namespace Traduz {
           tela.PrepararLista(dados,area,escala,true);tela.Show();
           Conferir(tela);
           Exigir(area.Contains(tela.Bounds)&&caixa.Text==Campo.Normal(outra),"Comparação fora do monitor.");
-          tela.MostrarCorrecao(new string('x',1800),true);Conferir(tela);
+          tela.MostrarCorrecao(new string('x',1800),"Confira se a negação foi mantida.");Conferir(tela);
           Exigir(area.Contains(tela.Bounds)&&((TextBox)tela.Controls[1]).ScrollBars==ScrollBars.Vertical,
             "Correção longa sem rolagem ou fora do monitor.");
           Botao(tela,"Ocultar correção").PerformClick();Conferir(tela);
@@ -399,6 +436,7 @@ namespace Traduz {
       return Isolado.Run(()=>{
         Application.EnableVisualStyles();
         string pasta=args.Length==0?null:Directory.CreateDirectory(args[0]).FullName;
+        TestarCopia();
         TestarConta(pasta);
         TestarPainel(pasta);
         Comparar();
