@@ -32,7 +32,7 @@ $pacotes = [ordered]@{
         'Build.ps1', 'Empacotar.ps1', 'Traduz.csproj', 'Traduz.ico', 'README.md', 'PRODUCT.md', 'DESIGN.md', 'Grafo.ps1',
         'publicacao/Versao.ps1','publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
         'AGENTS.md','.impeccable/design.json','.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
-        'docs/index.html','docs/demo.gif','docs/traduz-en.png','docs/pratica-en.png','docs/COMPATIBILITY.md',
+        'docs/index.html','docs/download.svg','docs/baixar.svg','docs/demo.gif','docs/traduz-en.png','docs/pratica-en.png','docs/COMPATIBILITY.md',
         'docs/traduz.png','docs/conta.png','docs/pratica.png','CONTRIBUTING.md','SECURITY.md',
         'publicacao/Atualizar.ps1','publicacao/ATUALIZACAO.md','publicacao/Testar-Atualizacao.ps1',
         'publicacao/Editor.ps1','publicacao/Publicar.ps1','publicacao/Testar-Fluxo.ps1'

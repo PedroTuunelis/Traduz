@@ -183,38 +183,51 @@ function Get-Lancamentos {
 
 function Get-NotasLancamento {
     $base = "https://github.com/$Repositorio/blob/$Tag"
+    $download = "https://github.com/$Repositorio/releases/download/$Tag"
     @(
         if ($semAssinatura) {
             "**UNSIGNED / SEM ASSINATURA DIGITAL**"
             ""
-            "No Authenticode signature. A matching hash checks the file, not the publisher. Verify SHA-256 through a trusted independent channel before extraction. If unsure, stop. Do not bypass Windows warnings."
+        }
+        "## Traduz for Windows"
+        ""
+        "Select a sentence and press **Insert**. Translate a draft in place or read a reply in a separate panel. Try two local examples before signing in."
+        ""
+        "**[Download for Windows x64]($download/$nomeZip)** · [Quick guide]($base/GUIA.md) · [What's new]($base/NOTAS.md) · [Compatibility]($base/docs/COMPATIBILITY.md)"
+        ""
+        "Requires .NET Framework 4.8. [Verify the ZIP]($base/publicacao/ATUALIZACAO.md), extract all six files into one folder and open **Traduz.exe**. Online translation requires an eligible ChatGPT account and may use your allowance or credits. [Privacy]($base/PRIVACIDADE.md)"
+        ""
+        if ($semAssinatura) {
+            "The executable has no Authenticode signature. Compare the hash with a trusted independent copy before opening it. A match checks the file but cannot identify the publisher. Do not bypass Windows warnings."
             ""
-            "Sem assinatura Authenticode. O hash confere o arquivo, mas não identifica o editor. Confirme o SHA-256 por uma via independente e confiável antes de extrair. Na dúvida, pare. Respeite os avisos do Windows."
+        }
+        "## Traduz para Windows"
+        ""
+        "Selecione uma frase e aperte **Insert**. Traduza um rascunho no próprio editor ou leia a resposta em um painel separado. Pratique com dois exemplos locais antes de entrar na conta."
+        ""
+        "**[Baixar para Windows x64]($download/$nomeZip)** · [Guia rápido]($base/GUIA.md) · [Novidades]($base/NOTAS.md) · [Compatibilidade]($base/docs/COMPATIBILITY.md)"
+        ""
+        "Requer .NET Framework 4.8. [Confira o ZIP]($base/publicacao/ATUALIZACAO.md), extraia os seis arquivos em uma pasta e abra **Traduz.exe**. A tradução online exige uma conta elegível do ChatGPT e pode consumir franquia ou créditos. [Privacidade]($base/PRIVACIDADE.md)"
+        ""
+        if ($semAssinatura) {
+            "O executável está sem assinatura Authenticode. Compare o hash com uma referência independente e confiável. O hash confere o arquivo, mas não identifica o editor. Respeite os avisos do Windows."
             ""
-            "Windows x64 · .NET Framework 4.8. Extract all six files from **$nomeZip**. Online translation requires an eligible ChatGPT account and can use quota or credits."
+        }
+        "## SHA-256"
+        ""
+        "[**$nomeZip**]($download/$nomeZip)"
+        ""
+        "    $somaZip"
+        if ($semAssinatura) {
             ""
-            "Source / Fontes · **$nomeFontes** · SHA-256"
+            "[**$nomeFontes**]($download/$nomeFontes) · Source code / Código-fonte"
             ""
             "    $($anexos[$nomeFontes])"
             ""
-            "SHA256SUMS.txt · SHA-256"
+            "[**$manifesto**]($download/$manifesto)"
             ""
             "    $($anexos[$manifesto])"
-            ""
-            "[Verify and update / Conferir e atualizar]($base/publicacao/ATUALIZACAO.md)"
-            ""
         }
-        "Tradutor portátil para Windows x64. Selecione uma frase e pressione **Insert** para traduzir."
-        ""
-        "Baixe **$nomeZip**, extraia os seis arquivos e abra **Traduz.exe**. Os arquivos de código-fonte são destinados à compilação."
-        ""
-        "Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. Os pedidos podem usar franquia ou créditos. A prática funciona localmente."
-        ""
-        "[Guia rápido]($base/GUIA.md) · [O que mudou]($base/NOTAS.md) · [Privacidade]($base/PRIVACIDADE.md) · [Suporte]($base/SUPORTE.md)"
-        ""
-        if ($semAssinatura) { "Portable ZIP / ZIP portátil · SHA-256" } else { "SHA-256 do ZIP portátil" }
-        ""
-        "    $somaZip"
     ) -join "`n"
 }
 

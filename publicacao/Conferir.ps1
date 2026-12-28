@@ -31,7 +31,7 @@ $pastas=@('.','.impeccable','tests','publicacao','docs','.github\workflows','.gi
 $padrao='[a-z]:[\\/]Users[\\/]|-----BEGIN [A-Z ]*PRIVATE KEY|(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{24,}|Bearer\s+[a-zA-Z0-9._-]{30,}'
 foreach($pasta in $pastas){
   foreach($f in (Get-ChildItem -LiteralPath (Join-Path $src $pasta) -File)){
-    if($f.Extension -notin '.cs','.ps1','.md','.yml','.csproj','.txt','.json','.html'){continue}
+    if($f.Extension -notin '.cs','.ps1','.md','.yml','.csproj','.txt','.json','.html','.svg'){continue}
     if(Select-String -LiteralPath $f.FullName -Pattern $padrao -Quiet -Encoding UTF8){throw "Revise possível dado privado em $($f.Name)"}
   }
 }

@@ -159,6 +159,10 @@ function Test-SemAssinatura {
         if ($preparo.ParaRevisao -cne ($prefixo + $somaManifesto) -or $preparo.Notas -cnotmatch 'UNSIGNED / SEM ASSINATURA' -or
             $linhas.Count -ne 2 -or $linhas[0] -ne "$($somas[$nomeTeste])  $nomeZip" -or
             $linhas[1] -ne "$($somas[$nomeFontes])  $nomeFontes") { throw 'Manifesto ou aviso incorreto.' }
+        foreach ($arquivo in $preparo.Anexos.Keys) {
+            $url = "https://github.com/$Repositorio/releases/download/$Tag/$arquivo"
+            if (!$preparo.Notas.Contains("]($url)")) { throw "Link de download ausente em $arquivo." }
+        }
         $publicar = $true
         $script:envio = $null
         function Publish-Versao { Send-Lancamento }
