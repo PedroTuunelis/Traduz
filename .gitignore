@@ -1,21 +1,34 @@
+# Compilação e arquivos locais da IDE
 bin/
 obj/
 .vs/
 *.user
 *.suo
+*.pdb
+*.exe
+*.dll
+
+# Pacotes, cópias e saídas de validação
+*.zip
+*.7z
+*.bundle
+*.log
+*.tmp
+resultados*/
+*.exe.WebView2/
+
+# Certificados, configuração e sessão local
 *.pfx
 *.p12
 *.pem
 *.key
-*.log
-*.exe
-*.dll
-*.zip
 .env*
+contas.dat
+sessao.lock
+idioma.txt
+teste-idioma-*.txt
 *.tentativas
-resultados*/
 *.perfil
 *.atalho
 *.boasvindas
 *.pratica
-*.exe.WebView2/

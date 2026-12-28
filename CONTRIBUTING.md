@@ -2,6 +2,14 @@
 
 O Traduz é um aplicativo WinForms em C# 5 para Windows x64 com .NET Framework 4.8. O script utiliza o compilador do Framework no Windows. O projeto MSBuild requer as referências de desenvolvimento da versão 4.8. Use uma pasta de trabalho local. Os testes não exigem credenciais, sessão aberta ou créditos.
 
+## Organização do repositório
+
+- A raiz contém o aplicativo, o projeto MSBuild e os scripts de compilação e empacotamento.
+- `tests/` reúne os testes e as medições. Os exemplos visuais do README ficam em `docs/`.
+- `publicacao/` contém as verificações e as ferramentas de assinatura, atualização e entrega. O fluxo em `.github/workflows/` testa o projeto sem publicar uma versão.
+
+Mantenha uma única cópia de trabalho. Use o histórico do Git para consultar versões anteriores e grave os testes em `resultados-*/`. Guarde instaladores, backups e dados da conta fora do repositório.
+
 ## Começar
 
 ```powershell
