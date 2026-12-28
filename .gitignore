@@ -32,3 +32,10 @@ teste-idioma-*.txt
 *.atalho
 *.boasvindas
 *.pratica
+
+# Dados e materiais locais
+auth.json
+credentials.json
+__pycache__/
+*.pyc
+/comercial/
