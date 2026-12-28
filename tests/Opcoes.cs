@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
@@ -13,7 +14,7 @@ namespace Traduz {
     static RadioButton Opcao(Opcoes tela,string nome){
       foreach(Control grupo in tela.Controls)
         foreach(Control item in grupo.Controls)
-          if(item is RadioButton&&item.Text==nome)return (RadioButton)item;
+          if(item is RadioButton&&item.Name==nome)return (RadioButton)item;
       throw new Exception(nome);
     }
     // Chama apenas o pré-processamento da janela isolada. Sem enviar teclas ao Windows.
@@ -60,9 +61,11 @@ namespace Traduz {
         Exigir(!carregando.Controls["Modelo"].Enabled&&carregando.Modelo=="gpt-sol","preferências antes da rede");
         Opcao(carregando,"Informal").Checked=true;
         ((ComboBox)carregando.Controls["Idioma principal"]).SelectedItem="Árabe";
+        ((ComboBox)carregando.Controls["Idioma da interface"]).SelectedItem=UI.NomeOpcao("FR");
         carregando.ReceberModelos(dados,null,perfil);
         Exigir(carregando.Controls["Modelo"].Enabled&&carregando.Esforco=="low"&&Opcao(carregando,"Informal").Checked&&
-          carregando.NovoPerfil().Idiomas.Principal=="AR","carregar modelos preserva o tom e os idiomas em edição");
+          carregando.NovoPerfil().Idiomas.Principal=="AR"&&carregando.NovoPerfil().Interface=="FR",
+          "carregar modelos preserva o tom e os idiomas em edição");
       }
       using(var f=new Opcoes("Profissional","ChatGPT","gpt-sol","low",dados,null,inicial,
         tecla=>{recebida=tecla;return ++chamadas==1?"Este atalho já está em uso. Escolha outro.":null;})){
@@ -163,6 +166,13 @@ namespace Traduz {
             var principal=(ComboBox)f.Controls["Idioma principal"];
             var primeiro=(ComboBox)f.Controls["Primeiro idioma secundário"];
             var segundo=(ComboBox)f.Controls["Segundo idioma secundário"];
+            var idiomaUI=(ComboBox)f.Controls["Idioma da interface"];
+            Exigir(idiomaUI.Visible&&idiomaUI.TabStop&&idiomaUI.TabIndex>segundo.TabIndex&&
+              idiomaUI.DropDownStyle==ComboBoxStyle.DropDownList&&idiomaUI.AccessibleName==idiomaUI.Name&&
+              !String.IsNullOrWhiteSpace(idiomaUI.AccessibleDescription)&&idiomaUI.Items.Count==14&&
+              idiomaUI.SelectedIndex==0&&f.NovoPerfil().Interface=="auto","a interface começa no idioma do Windows");
+            foreach(string codigo in UI.Codigos)
+              if(!idiomaUI.Items.Contains(UI.NomeOpcao(codigo)))throw new Exception("Falta a opção de interface "+codigo);
             Exigir(principal.Visible&&primeiro.Visible&&segundo.Visible&&principal.Text=="Português"&&
               primeiro.Text=="Espanhol"&&segundo.Text=="Inglês"&&principal.TabIndex<primeiro.TabIndex&&
               primeiro.TabIndex<segundo.TabIndex,"principal e dois secundários na ordem do menu");
@@ -195,6 +205,20 @@ namespace Traduz {
             principal.SelectedItem="Japonês";primeiro.SelectedItem="Francês";segundo.SelectedItem="Alemão";
             Exigir(salvos==0&&perfil.Idiomas.PadraoOriginal&&primeiro.AccessibleDescription.Contains("francês ou alemão"),
               "a orientação acompanha os idiomas antes de salvar, sem alterar o perfil");
+            segundo.Focus();
+            Exigir(f.SelectNextControl(segundo,true,true,false,false)&&idiomaUI.Focused,"Tab leva do último destino à interface");
+            PercorrerLista(idiomaUI,UI.NomeOpcao("FR"),Keys.Escape);
+            Exigir(!idiomaUI.DroppedDown&&f.NovoPerfil().Interface=="auto"&&f.DialogResult==DialogResult.None,
+              "Esc cancela a troca de interface sem fechar a janela");
+            PercorrerLista(idiomaUI,UI.NomeOpcao("FR"),Keys.Enter);
+            var manual=f.NovoPerfil();
+            Exigir(manual.Interface=="FR"&&manual.Idiomas.Principal=="JA"&&manual.Idiomas.Primeiro=="FR"&&
+              manual.Idiomas.Segundo=="DE"&&perfil.Interface=="auto"&&UI.Codigo=="PT"&&salvos==0,
+              "a interface pode coincidir com um destino sem trocar posições nem antecipar o salvamento");
+            PercorrerFechada(idiomaUI,UI.NomeOpcao("auto"));
+            Exigir(f.NovoPerfil().Interface=="auto"&&f.NovoPerfil().Idiomas==manual.Idiomas,
+              "voltar a seguir o Windows preserva todos os idiomas de tradução");
+            idiomaUI.SelectedItem=UI.NomeOpcao("JA");
             Exigir(!termos.Visible&&Combinar(f,Keys.Control|Keys.Tab)&&termos.Visible,"Ctrl + Tab abre Tradução");
             ConferirLayout(f);
             Exigir(f.NovoPerfil().Glossario==perfil.Glossario&&f.NovoPerfil().Formalidade&&
@@ -226,7 +250,7 @@ namespace Traduz {
             }
             Exigir(opcoes==3,"Sistema contém só modo discreto, histórico e inicialização");
             var p=f.NovoPerfil();
-            Exigir(p.Idiomas.Principal=="JA"&&p.Idiomas.Primeiro=="FR"&&p.Idiomas.Segundo=="DE",
+            Exigir(p.Interface=="JA"&&p.Idiomas.Principal=="JA"&&p.Idiomas.Primeiro=="FR"&&p.Idiomas.Segundo=="DE",
               "três idiomas personalizados preservados entre as seções");
             Exigir(p.Valido&&p.Discreto&&p.Iniciar&&!p.Historico&&p.Formalidade&&
               p.Glossario=="CLI\nAPI"&&p.Regiao=="Argentina"&&p.Contexto=="Tecnologia e produto","opções independentes entre abas");
@@ -323,7 +347,7 @@ namespace Traduz {
         var legado=Perfil.Ler(arquivo);
         Exigir(legado.Valido&&legado.Tom=="Direto"&&legado.Esforco=="medium"&&!legado.Iniciar&&!legado.Discreto&&
           !legado.Historico&&!legado.Formalidade&&legado.Glossario==""&&legado.Contexto=="Geral"&&legado.Regiao=="Neutro"&&
-          legado.Idiomas.PadraoOriginal,
+          legado.Idiomas.PadraoOriginal&&legado.Interface=="auto",
           "perfil legado mantém as novas opções desligadas");
         File.WriteAllText(arquivo,"v2|ChatGPT|gpt-6.2-sol|medium|Direto|Neutro|Geral|10101|");
         var anterior=Perfil.Ler(arquivo);
@@ -332,7 +356,7 @@ namespace Traduz {
           "perfil antigo descarta apenas o bit dos atalhos extras");
         string lista="Ç | API\r\n"+new string('朝',592);
         var novo=new Perfil(regiao:"Espanha",contexto:"Atendimento",glossario:lista,discreto:true,iniciar:true,
-          idiomas:new Linguas("ZH","NL","HI"));
+          idiomas:new Linguas("ZH","NL","HI"),idiomaInterface:"NL");
         Exigir(novo.Valido&&novo.Glossario.Length==600&&novo.Salvar(arquivo),"glossário Unicode no limite");
         var lido=Perfil.Ler(arquivo);
         Exigir(lido.Valido&&lido.Regiao=="Espanha"&&lido.Contexto=="Atendimento"&&lido.Glossario==novo.Glossario&&
@@ -341,7 +365,11 @@ namespace Traduz {
           var salvo=f.NovoPerfil();
           Exigir(f.Controls["Idioma principal"].Text=="Chinês"&&f.Controls["Primeiro idioma secundário"].Text=="Holandês"&&
             f.Controls["Segundo idioma secundário"].Text=="Hindi"&&salvo.Idiomas.Principal=="ZH"&&
-            salvo.Idiomas.Primeiro=="NL"&&salvo.Idiomas.Segundo=="HI","reabre e mantém os três idiomas sem catálogo");
+            salvo.Idiomas.Primeiro=="NL"&&salvo.Idiomas.Segundo=="HI"&&salvo.Interface=="NL"&&
+            f.Controls["Idioma da interface"].Text==UI.NomeOpcao("NL"),"reabre e mantém a interface e os três idiomas sem catálogo");
+          ((ComboBox)f.Controls["Idioma da interface"]).SelectedIndex=0;
+          Exigir(f.NovoPerfil().Salvar(arquivo)&&Perfil.Ler(arquivo).Interface=="auto"&&
+            Perfil.Ler(arquivo).Idiomas.Primeiro=="NL","salvar o modo automático conserva os destinos personalizados");
         }
         Exigir(!new Perfil(regiao:"inválida").Valido&&!new Perfil(contexto:"inválido").Valido&&
           !new Perfil(glossario:lista+"x").Salvar(arquivo)&&!new Perfil(glossario:"API\t").Valido&&
@@ -396,7 +424,73 @@ namespace Traduz {
         }finally{Conta.Ativa=ativa;}
       }finally{File.Delete(arquivo);}
     }
+    static void ConferirTextos(Opcoes f,float zoom,List<string> cortes){
+      foreach(Control c in f.Controls){
+        if(f.Visible&&!c.Visible)continue;
+        if(c is Label&&c.GetPreferredSize(new Size(c.Width,0)).Height>c.Height)
+          cortes.Add("Orientação cortada em "+UI.Codigo+" "+zoom+": "+c.Text+" ("+
+            c.GetPreferredSize(new Size(c.Width,0)).Height+" > "+c.Height+")");
+        if(c is Comando&&TextRenderer.MeasureText(c.Text,c.Font,Size.Empty,Visual.Flags).Width>c.Width)
+          cortes.Add("Botão cortado em "+UI.Codigo+" "+zoom+": "+c.Text);
+        if(c is CheckBox){
+          int largura=c.Width-(int)Math.Round(73*zoom);
+          using(var detalhe=Visual.Face(13.5f*zoom,false)){
+            int h=TextRenderer.MeasureText(c.AccessibleDescription,detalhe,new Size(largura,10000),Visual.Flags|TextFormatFlags.WordBreak).Height;
+            if(h+(int)Math.Round(29*zoom)>c.Height||TextRenderer.MeasureText(c.Text,c.Font,Size.Empty,Visual.Flags).Width>largura)
+              cortes.Add("Opção de sistema cortada em "+UI.Codigo+" "+zoom+": "+c.Text);
+          }
+        }
+        if(c is ComboBox)foreach(string nome in ((ComboBox)c).Items)
+          if(TextRenderer.MeasureText(nome,c.Font,Size.Empty,Visual.Flags).Width>c.Width-(int)Math.Round(38*zoom))
+            cortes.Add("Opção cortada em "+UI.Codigo+" "+zoom+": "+nome);
+        if(c is Panel)foreach(Control filho in c.Controls){
+          if(!c.ClientRectangle.Contains(filho.Bounds))throw new Exception("Fora do grupo "+filho.Text);
+          int texto=TextRenderer.MeasureText(filho.Text,filho.Font,Size.Empty,Visual.Flags).Width;
+          int margem=c.AccessibleName==UI.T("Tom inicial")?(int)Math.Round(31*zoom):0;
+          if(texto>filho.Width-margem)cortes.Add("Texto cortado "+filho.Text);
+        }
+      }
+    }
+    static void InterfaceLocalizada(){
+      string anterior=UI.Codigo;
+      var cortes=new List<string>();
+      try{
+        foreach(string codigo in UI.Codigos){
+          if(codigo=="auto")continue;
+          UI.Definir(codigo);
+          var perfil=new Perfil(tom:"Profissional",regiao:"Espanha",contexto:"Negócios",
+            glossario:"Geral\nSalvar",idiomas:new Linguas("PT","NL","DE"),idiomaInterface:codigo);
+          string[][] dados={new[]{"ChatGPT",perfil.Modelo,"Natural","low,medium,default"}};
+          using(var f=new Opcoes(new Rectangle(0,0,1024,768),1,perfil.Tom,perfil.Conta,perfil.Modelo,
+            perfil.Esforco,dados,null,perfil:perfil)){
+            var idioma=(ComboBox)f.Controls["Idioma da interface"];
+            var regiao=(ComboBox)f.Controls["Espanhol"];
+            var contexto=(ComboBox)f.Controls["Contexto"];
+            var tom=Opcao(f,"Profissional");
+            ConferirTextos(f,1,cortes);
+            Exigir(idioma.Text==UI.NomeOpcao(codigo)&&idioma.AccessibleName==UI.T("Idioma da interface")&&
+              regiao.Text==UI.T("Espanha")&&contexto.Text==UI.T("Negócios")&&tom.Checked&&
+              tom.AccessibleName==UI.T("Profissional")&&tom.Text==tom.AccessibleName&&
+              f.Controls["Esforço"].Text==UI.T("Baixo"),"rótulos e nomes acessíveis em "+codigo);
+            Opcao(f,"Direto").Checked=true;
+            regiao.SelectedItem=UI.T("México");contexto.SelectedItem=UI.T("Atendimento");
+            var atualizado=f.NovoPerfil();
+            Exigir(atualizado.Valido&&atualizado.Interface==codigo&&atualizado.Tom=="Direto"&&
+              atualizado.Regiao=="México"&&atualizado.Contexto=="Atendimento"&&atualizado.Esforco=="low"&&
+              atualizado.Glossario==perfil.Glossario&&atualizado.Idiomas==perfil.Idiomas,
+              "valores internos e termos intactos em "+codigo);
+            f.GravarAtalho();
+            f.Controls["Glossário"].Text=new string('x',601);
+            Exigir(f.Controls["EstadoGlossario"].Text==UI.T("Use no máximo 600 caracteres.")&&
+              f.Controls["Atalho"].Text==UI.T("Pressione as teclas…"),"validação e gravação em "+codigo);
+            ConferirTextos(f,1,cortes);
+          }
+        }
+        if(cortes.Count!=0)throw new Exception(String.Join(Environment.NewLine,cortes));
+      }finally{UI.Definir(anterior);}
+    }
     static void Escalas(){
+      var cortes=new List<string>();
       string[][] dados={new[]{"ChatGPT","gpt-mini","Mini","medium,high"}};
       var ampla=new Rectangle(-2560,-80,2560,1440);
       var baixa=new Rectangle(-1024,-80,1024,480);
@@ -410,36 +504,24 @@ namespace Traduz {
           foreach(string aba in new[]{"Geral","Idiomas","Tradução","Sistema"}){
             Opcao(f,aba).Checked=true;
             ConferirLayout(f,esperada);
-            if(aba=="Idiomas")foreach(Control c in f.Controls){
-              if(!c.Visible)continue;
-              if(c is Label&&c.GetPreferredSize(new Size(c.Width,0)).Height>c.Height)
-                throw new Exception("Orientação cortada em "+escala+": "+c.Text);
-              if(c is ComboBox)foreach(string nome in ((ComboBox)c).Items)
-                if(TextRenderer.MeasureText(nome,c.Font,Size.Empty,Visual.Flags).Width>c.Width-(int)Math.Round(38*zoom))
-                  throw new Exception("Idioma cortado em "+escala+": "+nome);
-            }
-            foreach(Control c in f.Controls)if(c is Panel&&c.Visible)foreach(Control filho in c.Controls){
-              if(!c.ClientRectangle.Contains(filho.Bounds))throw new Exception("Fora do grupo "+filho.Text);
-              int texto=TextRenderer.MeasureText(filho.Text,filho.Font,Size.Empty,Visual.Flags).Width;
-              if(texto>filho.Width)throw new Exception("Texto cortado "+filho.Text);
-            }
+            ConferirTextos(f,zoom,cortes);
           }
           Exigir(area.Contains(f.Bounds)&&f.Controls["Atalho"].Top==(int)Math.Round(140*zoom)&&
             f.Controls["Atalho"].TabIndex<f.Controls["Modelo"].TabIndex,
             "quatro seções na área útil, escala "+escala);
         }
       }
+      if(cortes.Count!=0)throw new Exception(String.Join(Environment.NewLine,cortes));
     }
     public static int Main(string[] args){
-      return Isolado.Run(()=>{
-        Application.EnableVisualStyles();
-        Perfis();
-        Abas(args.Length>0);
-        Conferencia();
-        Escalas();
-        Testar(true,args.Length>0);
-        Testar(false,args.Length>0);
-      });
+      // Cada grupo usa o próprio desktop e o mesmo limite de tempo de Isolado.
+      UI.Definir("PT");
+      foreach(Action teste in new Action[]{Perfis,()=>Abas(args.Length>0),Conferencia,
+        ()=>Testar(true,args.Length>0),()=>Testar(false,args.Length>0),InterfaceLocalizada,Escalas}){
+        int resultado=Isolado.Run(()=>{Application.EnableVisualStyles();teste();});
+        if(resultado!=0)return resultado;
+      }
+      return 0;
     }
   }
 }

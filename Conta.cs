@@ -19,7 +19,7 @@ using Campos = System.Collections.Generic.Dictionary<string,string>;
 
 namespace Traduz {
   // Cliente público local. https://developers.openai.com/siwc/token-sharing-open-source/sign-in
-  internal static class Conta {
+  internal static partial class Conta {
     const string Emissor = "https://auth.openai.com";
     const string Recurso = "https://api.openai.com/v1";
     const string Dinamico = "dynamic_agent_client";
@@ -561,7 +561,9 @@ namespace Traduz {
       }
       return args;
     }
+    static partial void LocalizarRetorno(ref string mensagem);
     static void Responder(NetworkStream fluxo,string status,string mensagem,string local) {
+      LocalizarRetorno(ref mensagem);
       byte[] texto=Utf8.GetBytes(mensagem);
       string cab="HTTP/1.1 "+status+"\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\n"+
         "Content-Length: "+texto.Length+"\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"+

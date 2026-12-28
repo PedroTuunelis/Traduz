@@ -106,7 +106,7 @@ namespace Traduz {
       }
       // Mesmo em pausa, confira se o novo atalho está livre antes de gravar.
       int id=Reservar(nova);
-      if(id==0){erro=nova+" está em uso ou indisponível.";return false;}
+      if(id==0){erro=UI.T("{atalho} está em uso ou indisponível.").Replace("{atalho}",nova.ToString());return false;}
       try{
         if(!Preferencia.Gravar(Caminho,((int)nova.Combinacao).ToString(CultureInfo.InvariantCulture))){
           erro="Não consegui salvar o atalho.";return false;

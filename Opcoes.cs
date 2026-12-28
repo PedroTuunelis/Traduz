@@ -14,7 +14,7 @@ namespace Traduz {
     readonly Visual.Theme t=Visual.Theme.Current();
     readonly float z;
     readonly Font titulo,corpo,detalhe,valor;
-    readonly ComboBox modelos,niveis,regiao,contexto;
+    readonly ComboBox modelos,niveis,regiao,contexto,idiomaInterface;
     readonly ComboBox[] escolhas=new ComboBox[3];
     readonly string[] codigos=Linguas.Codigos;
     readonly Label leitura,escrita;
@@ -45,7 +45,7 @@ namespace Traduz {
       :this(Rectangle.Empty,0,tom,provedor,modelo,esforco,catalogo,aviso,atalho,salvarAtalho,perfil){}
     internal Opcoes(Rectangle area,float escala,string tom,string provedor,string modelo,string esforco,
                     string[][] catalogo,string aviso,Tecla atalho=null,Func<Tecla,string> salvarAtalho=null,Perfil perfil=null){
-      Text="Traduz · Preferências";AutoScaleMode=AutoScaleMode.None;
+      Text="Traduz · "+UI.T("Preferências");AutoScaleMode=AutoScaleMode.None;
       FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
       DoubleBuffered=true;BackColor=t.bg;ForeColor=t.fg;
       if(area.IsEmpty){
@@ -61,21 +61,21 @@ namespace Traduz {
       Tom=Array.IndexOf(new[]{"Natural","Profissional","Informal","Direto"},tom)>=0?tom:"Natural";
       Provedor="ChatGPT";
       abas=Grupo("Seções",56,secoes,"Geral",v=>Exibir(Array.IndexOf(secoes,v)));
-      abas.AccessibleDescription="Ctrl + Tab troca de seção.";
+      abas.AccessibleDescription=UI.T("Ctrl + Tab troca de seção.");
       int inicio=Controls.Count;
       modelos=new ListaVisual(t,z);niveis=new ListaVisual(t,z);
-      var conta=Descricao(conectada?"ChatGPT conectado":"ChatGPT desconectado",398,40);
+      var conta=Descricao(conectada?UI.T("ChatGPT conectado"):UI.T("ChatGPT desconectado"),398,40);
       conta.Name="Plano";conta.Font=detalhe;conta.ForeColor=t.sub;
       conta.Bounds=R(43,398,252,40);conta.TextAlign=ContentAlignment.MiddleLeft;
       if(conectada){
-        gerenciar=Botao("Gerenciar uso",318,398,138,true);
+        gerenciar=Botao(UI.T("Gerenciar uso"),318,398,138,true);
         gerenciar.Name="GerenciarUso";
         gerenciar.Click+=(s,e)=>TraduzApp.GerenciarUso();
       }
       Lista(modelos,"Modelo",22,310,266);
       Lista(niveis,"Esforço",302,310,156);
-      estadoModelo=Descricao("",353,40);estadoModelo.Name="EstadoModelo";
-      var tons=Grupo("Tom inicial",239,new[]{"Natural","Profissional","Informal","Direto"},Tom,v=>Tom=v);
+      estadoModelo=Descricao("",350,46);estadoModelo.Name="EstadoModelo";
+      var tons=Grupo("Tom inicial",242,new[]{"Natural","Profissional","Informal","Direto"},Tom,v=>Tom=v);
       modelos.SelectedIndexChanged+=(s,e)=>AtualizarEsforcos();
       niveis.SelectedIndexChanged+=(s,e)=>{
         Validar();
@@ -88,59 +88,73 @@ namespace Traduz {
       gravar.Click+=(s,e)=>{if(gravando)CancelarGravacao();else GravarAtalho();};
       gravar.Leave+=(s,e)=>CancelarGravacao();
       Deactivate+=(s,e)=>CancelarGravacao();
-      restaurar=Botao("Restaurar "+Tecla.Padrao,316,linhaAtalho+1,142,true);
+      restaurar=Botao(UI.F("Restaurar {0}",Tecla.Padrao),316,linhaAtalho+1,142,true);
+      restaurar.Width=Math.Max(restaurar.Width,TextRenderer.MeasureText(restaurar.Text,corpo,Size.Empty,Visual.Flags).Width+D(12));
+      restaurar.Left=D(458)-restaurar.Width;
       restaurar.Name="Restaurar";
       restaurar.Click+=(s,e)=>{AtalhoEscolhido=Tecla.Padrao;ExibirAtalho(false);};
-      dica=Descricao("",linhaAtalho+44,25);dica.Name="DicaAtalho";
+      dica=Descricao("",linhaAtalho+42,41);dica.Name="DicaAtalho";
       // Tab acompanha a ordem visual mesmo se a lista de modelos ainda estiver carregando.
       gravar.TabIndex=1;restaurar.TabIndex=2;tons.TabIndex=3;
       modelos.TabIndex=4;niveis.TabIndex=5;if(gerenciar!=null)gerenciar.TabIndex=6;
       Guardar(Geral,inicio);
       inicio=Controls.Count;
       if(perfil==null)perfil=new Perfil();
-      var ordem=StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"),true);
+      var ordem=StringComparer.Create(UI.Cultura,true);
       Array.Sort(codigos,(a,b)=>ordem.Compare(Linguas.Nome(a),Linguas.Nome(b)));
-      ListaIdioma(0,"Idioma principal",22,150,436);
-      leitura=Descricao("",194,42);
-      ListaIdioma(1,"Primeiro idioma secundário",22,272,211);
-      ListaIdioma(2,"Segundo idioma secundário",247,272,211);
-      escrita=Descricao("",316,62);
-      Descricao("Se escolher um idioma já usado, os dois trocam de lugar.",400,43);
+      ListaIdioma(0,"Idioma principal",22,136,436);
+      leitura=Descricao("",175,40);
+      ListaIdioma(1,"Primeiro idioma secundário",22,242,211);
+      ListaIdioma(2,"Segundo idioma secundário",247,242,211);
+      escrita=Descricao("",280,60);
+      Descricao(UI.T("Se escolher um idioma já usado, os dois trocam de lugar."),340,44);
       ExibirIdiomas(perfil.Idiomas);
+      // A interface é independente das três posições de tradução, inclusive ao usar o mesmo idioma.
+      idiomaInterface=new ListaVisual(t,z);
+      Lista(idiomaInterface,"Idioma da interface",22,408,436);
+      idiomaInterface.AccessibleDescription=UI.T("Muda o idioma do Traduz ao salvar. Não altera as traduções.");
+      foreach(string codigo in UI.Codigos)idiomaInterface.Items.Add(UI.NomeOpcao(codigo));
+      idiomaInterface.SelectedIndex=Math.Max(0,Array.IndexOf(UI.Codigos,perfil.Interface));
+      int confirmado=idiomaInterface.SelectedIndex;
+      idiomaInterface.DropDown+=(s,e)=>confirmado=idiomaInterface.SelectedIndex;
+      idiomaInterface.SelectionChangeCommitted+=(s,e)=>confirmado=idiomaInterface.SelectedIndex;
+      idiomaInterface.DropDownClosed+=(s,e)=>idiomaInterface.SelectedIndex=confirmado;
       Guardar(Idiomas,inicio);
       inicio=Controls.Count;
       regiao=new ListaVisual(t,z);contexto=new ListaVisual(t,z);
       Lista(regiao,"Espanhol",22,139,156);Lista(contexto,"Contexto",192,139,266);
-      regiao.AccessibleDescription="Variante usada ao traduzir para o espanhol.";
-      regiao.Items.AddRange(Perfil.Regioes);regiao.SelectedItem=perfil.Regiao;
-      contexto.Items.AddRange(Perfil.Contextos);contexto.SelectedItem=perfil.Contexto;
-      automatico=Marcar("Ajustar a formalidade ao contexto","Só para traduções no tom Natural.",180,65,perfil.Formalidade);
-      glossario=new CaixaTermos{Name="Glossário",AccessibleName="Termos a preservar, um por linha",Multiline=true,
+      regiao.AccessibleDescription=UI.T("Variante usada ao traduzir para o espanhol.");
+      foreach(string item in Perfil.Regioes)regiao.Items.Add(UI.T(item));
+      regiao.SelectedIndex=Array.IndexOf(Perfil.Regioes,perfil.Regiao);
+      foreach(string item in Perfil.Contextos)contexto.Items.Add(UI.T(item));
+      contexto.SelectedIndex=Array.IndexOf(Perfil.Contextos,perfil.Contexto);
+      automatico=Marcar(UI.T("Ajustar a formalidade ao contexto"),UI.T("Só para traduções no tom Natural."),180,65,perfil.Formalidade);
+      glossario=new CaixaTermos{Name="Glossário",AccessibleName=UI.T("Termos a preservar, um por linha"),Multiline=true,
         ScrollBars=ScrollBars.None,AcceptsReturn=true,WordWrap=true,MaxLength=0,
         BorderStyle=BorderStyle.None,Font=valor,TabIndex=Controls.Count,ForeColor=t.fg,
-        BackColor=SystemInformation.HighContrast?t.bg:t.hover,Bounds=R(33,287,414,89),
+        BackColor=SystemInformation.HighContrast?t.bg:t.hover,Bounds=R(33,287,414,86),
         Text=perfil.Glossario.Replace("\n","\r\n")};
       Controls.Add(glossario);
       glossario.GotFocus+=(s,e)=>Invalidate();glossario.LostFocus+=(s,e)=>Invalidate();
-      estadoGlossario=Descricao("",393,22);estadoGlossario.Name="EstadoGlossario";
-      Descricao("Do glossário, só os termos da seleção chegam ao ChatGPT.",417,25);
+      estadoGlossario=Descricao("",384,25);estadoGlossario.Name="EstadoGlossario";
+      Descricao(UI.T("Do glossário, só os termos da seleção chegam ao ChatGPT."),409,43);
       glossario.TextChanged+=(s,e)=>Validar();
       Guardar(Traducao,inicio);
       inicio=Controls.Count;
-      discreto=Marcar("Modo discreto","Oculta o aviso de sucesso e mantém os avisos de erro.",102,112,perfil.Discreto);
-      historico=Marcar("Reutilizar traduções recentes","Guarda até seis traduções na memória por cinco minutos. Ao sair, o Traduz apaga a lista.",220,110,perfil.Historico);
-      iniciar=Marcar("Iniciar com o Windows","Mostra o Traduz perto do relógio ao entrar no Windows.",336,112,perfil.Iniciar);
+      discreto=Marcar(UI.T("Modo discreto"),UI.T("Oculta o aviso de sucesso e mantém os avisos de erro."),102,112,perfil.Discreto);
+      historico=Marcar(UI.T("Reutilizar traduções recentes"),UI.T("Guarda até seis traduções na memória por cinco minutos. Ao sair, o Traduz apaga a lista."),220,110,perfil.Historico);
+      iniciar=Marcar(UI.T("Iniciar com o Windows"),UI.T("Mostra o Traduz perto do relógio ao entrar no Windows."),336,112,perfil.Iniciar);
       Guardar(Sistema,inicio);
-      var cancelar=Botao("Cancelar",232,rodape+10,102);
+      var cancelar=Botao(UI.T("Cancelar"),232,rodape+10,102);
       cancelar.DialogResult=DialogResult.Cancel;CancelButton=cancelar;
-      salvar=Botao("Salvar",342,rodape+10,116,false,true);
+      salvar=Botao(UI.T("Salvar"),342,rodape+10,116,false,true);
       AcceptButton=salvar;
       salvar.Click+=(s,e)=>{
         string erro=salvarAtalho==null?null:salvarAtalho(AtalhoEscolhido);
         if(!String.IsNullOrEmpty(erro)){Ir(Geral);ExibirAtalho(false,erro);gravar.Focus();return;}
         DialogResult=DialogResult.OK;
       };
-      fechar=new Acao(this){Text="Fechar",AccessibleName="Fechar",Bounds=R(422,9,38,38),TabIndex=Controls.Count};
+      fechar=new Acao(this){Text=UI.T("Fechar"),AccessibleName=UI.T("Fechar"),Bounds=R(422,9,38,38),TabIndex=Controls.Count};
       Controls.Add(fechar);
       fechar.DialogResult=DialogResult.Cancel;
       ClientSize=new Size(D(largura),D(altura));
@@ -167,7 +181,7 @@ namespace Traduz {
       Invalidate();
     }
     Label Descricao(string texto,int y,int h){
-      var l=new Label{Font=detalhe,Bounds=R(20,y,440,h),Text=texto,ForeColor=t.sub,UseMnemonic=false,AutoEllipsis=true};
+      var l=new Label{RightToLeft=Escrita.Direcao(UI.Codigo),Font=detalhe,Bounds=R(20,y,440,h),Text=texto,ForeColor=t.sub,UseMnemonic=false,AutoEllipsis=true};
       Controls.Add(l);return l;
     }
     CheckBox Marcar(string texto,string detalhe,int y,int h,bool ativo){
@@ -176,8 +190,9 @@ namespace Traduz {
       Controls.Add(c);return c;
     }
     internal Perfil NovoPerfil(){
-      return new Perfil(Provedor,Modelo,Esforco,Tom,regiao.Text,contexto.Text,glossario.Text,
-        automatico.Checked,discreto.Checked,historico.Checked,iniciar.Checked,idiomas);
+      return new Perfil(Provedor,Modelo,Esforco,Tom,Perfil.Regioes[regiao.SelectedIndex],
+        Perfil.Contextos[contexto.SelectedIndex],glossario.Text,automatico.Checked,discreto.Checked,
+        historico.Checked,iniciar.Checked,idiomas,UI.Codigos[idiomaInterface.SelectedIndex]);
     }
     void ListaIdioma(int posicao,string nome,int x,int y,int larguraLista){
       var lista=escolhas[posicao]=new ListaVisual(t,z);
@@ -208,9 +223,9 @@ namespace Traduz {
         escolhas[1].SelectedIndex=Array.IndexOf(codigos,novos.Primeiro);
         escolhas[2].SelectedIndex=Array.IndexOf(codigos,novos.Segundo);
         string principal=Linguas.Texto(novos.Principal);
-        leitura.Text="Textos em outros idiomas são traduzidos para o "+principal+".";
-        escrita.Text="Para traduzir do "+principal+", escolha "+Linguas.Texto(novos.Primeiro)+" ou "+
-          Linguas.Texto(novos.Segundo)+" no menu do Traduz, perto do relógio.";
+        leitura.Text=UI.F("Textos em outros idiomas são traduzidos para o {0}.",principal);
+        escrita.Text=UI.F("Para traduzir do {0}, escolha {1} ou {2} no menu do Traduz, perto do relógio.",
+          principal,Linguas.Texto(novos.Primeiro),Linguas.Texto(novos.Segundo));
         escolhas[0].AccessibleDescription=leitura.Text;
         escolhas[1].AccessibleDescription=escolhas[2].AccessibleDescription=escrita.Text;
       }finally{sincronizando=false;}
@@ -228,15 +243,16 @@ namespace Traduz {
     }
     void ExibirAtalho(bool capturar,string erro=null){
       gravando=capturar;
-      gravar.Text=gravando?"Pressione as teclas…":AtalhoEscolhido.ToString();
-      gravar.AccessibleName=(gravando?"Gravar atalho, ":"Alterar atalho de tradução, ")+gravar.Text;
+      gravar.Text=gravando?UI.T("Pressione as teclas…"):AtalhoEscolhido.ToString();
+      gravar.AccessibleName=gravando?UI.F("Gravar atalho, {0}",gravar.Text):UI.F("Alterar atalho de tradução, {0}",gravar.Text);
       bool padrao=AtalhoEscolhido.Combinacao==Tecla.Padrao.Combinacao;
       restaurar.Enabled=!padrao;
       restaurar.Visible=pagina==Geral&&!padrao;
-      gravar.Bounds=R(22,linhaAtalho,padrao?436:286,42);
+      gravar.Bounds=R(22,linhaAtalho,436,42);
+      if(!padrao)gravar.Width=restaurar.Left-D(8)-gravar.Left;
       dica.ForeColor=erro!=null?t.gold:t.sub;
-      dica.Text=erro??(gravando?"Use Insert ou combine uma tecla com Ctrl ou Alt. Esc cancela.":
-        padrao?"Insert fica reservado enquanto o atalho está ativo.":"Selecione as teclas para mudar a combinação.");
+      dica.Text=erro!=null?UI.T(erro):gravando?UI.T("Use Insert ou combine uma tecla com Ctrl ou Alt. Esc cancela."):
+        padrao?UI.T("Insert fica reservado enquanto o atalho está ativo."):UI.T("Selecione as teclas para mudar a combinação.");
       gravar.AccessibleDescription=dica.Text;
       Validar();
     }
@@ -315,18 +331,18 @@ namespace Traduz {
       Esforco=niveis.SelectedIndex<0?null:ids[niveis.SelectedIndex];
       bool pronto=Modelo!=null&&Esforco!=null;
       string mensagem;
-      if(!conectada)mensagem="Para entrar, abra Conta ChatGPT no menu do Traduz.";
-      else if(!modelos.Enabled)mensagem=String.IsNullOrWhiteSpace(aviso)?"Não foi possível carregar os modelos. Tente novamente.":aviso;
-      else if(Modelo==null)mensagem="Escolha um modelo e o esforço para salvar.";
-      else if(Esforco==null)mensagem="Escolha o esforço para este modelo.";
-      else if(Esforco=="default")mensagem="Este modelo usa o esforço padrão do ChatGPT.";
-      else mensagem=Esforco=="low"?"Esforço baixo prioriza respostas rápidas.":"Um esforço maior pode aumentar o tempo de resposta.";
+      if(!conectada)mensagem=UI.T("Para entrar, abra Conta ChatGPT no menu do Traduz.");
+      else if(!modelos.Enabled)mensagem=String.IsNullOrWhiteSpace(aviso)?UI.T("Não foi possível carregar os modelos. Tente novamente."):UI.T(aviso);
+      else if(Modelo==null)mensagem=UI.T("Escolha um modelo e o esforço para salvar.");
+      else if(Esforco==null)mensagem=UI.T("Escolha o esforço para este modelo.");
+      else if(Esforco=="default")mensagem=UI.T("Este modelo usa o esforço padrão do ChatGPT.");
+      else mensagem=Esforco=="low"?UI.T("Esforço baixo prioriza respostas rápidas."):UI.T("Um esforço maior pode aumentar o tempo de resposta.");
       estadoModelo.Text=mensagem;
-      estadoModelo.ForeColor=!pronto||conectada&&!modelos.Enabled&&aviso!="Consultando modelos…"?t.gold:t.sub;
+      estadoModelo.ForeColor=!pronto||conectada&&!modelos.Enabled&&mensagem!=UI.T("Consultando modelos…")?t.gold:t.sub;
       AccessibleDescription=modelos.AccessibleDescription=niveis.AccessibleDescription=mensagem;
       string termos=Perfil.Normalizar(glossario.Text),falha=Perfil.ErroGlossario(termos);
       glossarioValido=falha==null;
-      estadoGlossario.Text=falha??(termos.Length+" / "+Perfil.LimiteGlossario+" caracteres");
+      estadoGlossario.Text=falha!=null?UI.T(falha):UI.F("{0} / {1} caracteres",termos.Length,Perfil.LimiteGlossario);
       estadoGlossario.ForeColor=falha==null?t.sub:t.gold;
       glossario.AccessibleDescription=estadoGlossario.Text;
       salvar.Enabled=!gravando&&glossarioValido&&pronto;
@@ -334,40 +350,46 @@ namespace Traduz {
     }
     internal static string Nome(string id){
       switch(id){
-        case "none":return "Nenhum";
-        case "minimal":return "Mínimo";
-        case "low":return "Baixo";
-        case "medium":return "Médio";
-        case "high":return "Alto";
-        case "xhigh":return "Extra alto";
-        case "ultra":return "Ultra";
-        case "max":return "Máximo";
-        case "default":return "Padrão";
+        case "none":return UI.T("Nenhum");
+        case "minimal":return UI.T("Mínimo");
+        case "low":return UI.T("Baixo");
+        case "medium":return UI.T("Médio");
+        case "high":return UI.T("Alto");
+        case "xhigh":return UI.T("Extra alto");
+        case "ultra":return UI.T("Ultra");
+        case "max":return UI.T("Máximo");
+        case "default":return UI.T("Padrão");
         default:return id;
       }
     }
     // O Windows continua responsável por teclado, acessibilidade e lista aberta.
     // Aplicar o tema à face fechada também quando impressa em um bitmap.
     void Lista(ComboBox c,string nome,int x,int y,int w){
-      c.Name=c.AccessibleName=nome;c.TabIndex=Controls.Count;c.Font=valor;
+      c.Name=nome;c.AccessibleName=UI.T(nome);c.TabIndex=Controls.Count;c.Font=valor;
       c.Bounds=R(x,y,w,34);
       Controls.Add(c);
     }
     Panel Grupo(string nome,int y,string[] itens,string atual,Action<string> mudar){
       bool secao=nome=="Seções";
-      var grupo=new Panel{AccessibleName=nome,AccessibleRole=AccessibleRole.Grouping,
-        Bounds=secao?R(10,y,370,42):R(14,y,452,40),TabIndex=Controls.Count};
+      var grupo=new Panel{AccessibleName=UI.T(nome),AccessibleRole=AccessibleRole.Grouping,
+        Bounds=secao?R(10,y,456,42):R(14,y,452,40),TabIndex=Controls.Count};
       Controls.Add(grupo);
-      int[] bordas=secao?new[]{10,75,164,268,367}:new[]{14,120,250,365,466};
+      // Reserve espaço para cada rótulo antes de distribuir a sobra entre os controles.
+      int livre=grupo.Width,x=0;
+      var medidas=new int[itens.Length];
+      for(int i=0;i<itens.Length;i++){
+        medidas[i]=TextRenderer.MeasureText(UI.T(itens[i]),corpo,Size.Empty,Visual.Flags).Width+(secao?0:D(31));
+        livre-=medidas[i];
+      }
+      if(secao)livre=Math.Min(livre,D(30)*itens.Length);
       foreach(string item in itens){
-        // Arredonde as bordas no mesmo sistema de coordenadas em DPI fracionário.
         int i=grupo.Controls.Count;
-        var limites=R(bordas[i],y,bordas[i+1]-bordas[i],secao?42:40);
-        limites.Offset(-grupo.Left,-grupo.Top);
-        var b=new Escolha(this){Text=item,AccessibleName=item,Font=corpo,TabIndex=grupo.Controls.Count,Checked=item==atual,
-          Bounds=limites};
+        int extra=livre/(itens.Length-i);
+        var b=new Escolha(this){Name=item,Text=UI.T(item),AccessibleName=UI.T(item),Font=corpo,TabIndex=i,Checked=item==atual,
+          Bounds=new Rectangle(x,0,medidas[i]+extra,grupo.Height)};
+        livre-=extra;x+=b.Width;
         grupo.Controls.Add(b);
-        b.CheckedChanged+=(s,e)=>{if(b.Checked)mudar(b.Text);};
+        b.CheckedChanged+=(s,e)=>{if(b.Checked)mudar(b.Name);};
       }
       return grupo;
     }
@@ -378,7 +400,7 @@ namespace Traduz {
     // Preserve o CheckBox nativo para Espaço, leitores de tela e a ordem de foco.
     protected override void OnMouseDown(MouseEventArgs e){
       base.OnMouseDown(e);
-      if(pagina==Traducao&&R(22,277,436,109).Contains(e.Location))glossario.Focus();
+      if(pagina==Traducao&&R(22,277,436,106).Contains(e.Location))glossario.Focus();
     }
     // EM_LINESCROLL mantém o texto, a seleção e o histórico de desfazer.
     sealed class CaixaTermos:TextBox{
@@ -528,15 +550,17 @@ namespace Traduz {
           Visual.Label(g,Text,Font,realce,new Rectangle(pai.D(31),0,Width-pai.D(39),Height),TextFormatFlags.SingleLine);
         }else{
           int fim=Combinacao.Desenhar(g,new Rectangle(pai.D(2),0,Width-pai.D(40),Height),t,Font,Text,z,sobre&&pressionado);
-          bool nome=fim+pai.D(102)<Width;
-          int x=nome?Width-pai.D(82):Width-pai.D(29);
+          string alterar=UI.T("Alterar");
+          int rotulo=TextRenderer.MeasureText(g,alterar,Font,Size.Empty,Visual.Flags).Width+pai.D(30);
+          bool nome=fim+rotulo+pai.D(20)<Width;
+          int x=nome?Width-rotulo:Width-pai.D(29);
           using(var p=Visual.Stroke(realce,1.5f*z)){
             float y=Height/2-7*z;
             g.DrawPolygon(p,new[]{new PointF(x,y+14*z),new PointF(x+4*z,y+13*z),new PointF(x+14*z,y+3*z),
               new PointF(x+11*z,y),new PointF(x+z,y+10*z)});
             g.DrawLine(p,x+8*z,y+3*z,x+11*z,y+6*z);
           }
-          if(nome)Visual.Label(g,"Alterar",Font,realce,new Rectangle(x+pai.D(21),0,Width-x-pai.D(21),Height),TextFormatFlags.SingleLine);
+          if(nome)Visual.Label(g,alterar,Font,realce,new Rectangle(x+pai.D(21),0,Width-x-pai.D(21),Height),TextFormatFlags.SingleLine);
         }
         if(Focused&&ShowFocusCues)Visual.Foco(g,ClientRectangle,t.focus,z);
       }
@@ -550,7 +574,7 @@ namespace Traduz {
       Visual.Cena(g,R(0,0,largura,56),t,z);
       g.SmoothingMode=SmoothingMode.AntiAlias;
       Visual.Selo(g,D(22),D(13),D(30));
-      Visual.Label(g,"Preferências",titulo,t.ink,R(64,6,325,44),TextFormatFlags.SingleLine);
+      Visual.Label(g,UI.T("Preferências"),titulo,t.ink,R(64,6,325,44),TextFormatFlags.SingleLine);
       using(var p=Visual.Round(1,1,Width-3,Height-3,D(14)))
       using(var pen=new Pen(t.edge,z)){
         var recorte=g.Save();
@@ -564,7 +588,7 @@ namespace Traduz {
         g.DrawLine(pen,D(22),D(rodape),D(458),D(rodape));
         g.DrawLine(pen,D(22),D(98),D(458),D(98));
         if(pagina==Sistema)foreach(int y in new[]{217,333})g.DrawLine(pen,D(22),D(y),D(458),D(y));
-        if(pagina==Idiomas)g.DrawLine(pen,D(22),D(381),D(458),D(381));
+        if(pagina==Idiomas)g.DrawLine(pen,D(22),D(385),D(458),D(385));
       }
       if(pagina==Geral){
         using(var caneta=Visual.Stroke(conectada?t.blue:t.sub,1.5f*z)){
@@ -572,27 +596,28 @@ namespace Traduz {
           if(conectada)g.DrawLines(caneta,new[]{new Point(D(26),D(418)),new Point(D(29),D(421)),new Point(D(34),D(415))});
           else g.DrawLine(caneta,D(27),D(418),D(33),D(418));
         }
-        Visual.Label(g,"Modelo",corpo,t.fg,R(22,282,266,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Esforço",corpo,t.fg,R(302,282,156,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Tom inicial",corpo,t.fg,R(22,215,436,24),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Atalho de tradução",corpo,t.fg,R(22,109,436,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Modelo"),corpo,t.fg,R(22,282,266,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Esforço"),corpo,t.fg,R(302,282,156,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Tom inicial"),corpo,t.fg,R(22,223,436,19),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Atalho de tradução"),corpo,t.fg,R(22,109,436,27),TextFormatFlags.SingleLine);
       }else if(pagina==Idiomas){
-        Visual.Label(g,"Idioma principal",corpo,t.fg,R(22,119,436,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Idiomas secundários",corpo,t.fg,R(22,241,436,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Idioma principal"),corpo,t.fg,R(22,106,436,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Idiomas secundários"),corpo,t.fg,R(22,214,436,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Idioma da interface"),corpo,t.fg,R(22,386,436,22),TextFormatFlags.SingleLine);
       }else if(pagina==Traducao){
-        using(var moldura=Visual.Round(D(22),D(277),D(436),D(109),D(7)))
+        using(var moldura=Visual.Round(D(22),D(277),D(436),D(106),D(7)))
         using(var b=new SolidBrush(glossario.BackColor))
         using(var linha=new Pen(!glossarioValido?t.gold:glossario.Focused?t.focus:t.edge,glossario.Focused?2*z:z)){
           g.FillPath(b,moldura);g.DrawPath(linha,moldura);
         }
-        Visual.Label(g,"Espanhol",corpo,t.fg,R(22,109,156,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Contexto",corpo,t.fg,R(192,109,266,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Termos a preservar",corpo,t.fg,R(22,247,215,27),TextFormatFlags.SingleLine);
-        Visual.Label(g,"Um por linha",detalhe,t.sub,R(270,247,188,27),TextFormatFlags.SingleLine|TextFormatFlags.Right);
+        Visual.Label(g,UI.T("Espanhol"),corpo,t.fg,R(22,109,156,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Contexto"),corpo,t.fg,R(192,109,266,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Termos a preservar"),corpo,t.fg,R(22,247,215,27),TextFormatFlags.SingleLine);
+        Visual.Label(g,UI.T("Um por linha"),detalhe,t.sub,R(270,247,188,27),TextFormatFlags.SingleLine|TextFormatFlags.Right);
       }
-      string dicaRodape=pagina!=Geral&&(Modelo==null||Esforco==null)?"Revise a seção Geral":
-        pagina!=Traducao&&!glossarioValido?"Revise a seção Tradução":"";
-      Visual.Label(g,dicaRodape,detalhe,t.gold,R(22,rodape+10,204,40),TextFormatFlags.SingleLine);
+      string dicaRodape=pagina!=Geral&&(Modelo==null||Esforco==null)?UI.T("Revise a seção Geral"):
+        pagina!=Traducao&&!glossarioValido?UI.T("Revise a seção Tradução"):"";
+      Visual.Label(g,dicaRodape,detalhe,t.gold,R(22,rodape+10,204,40),TextFormatFlags.WordBreak);
     }
     protected override void Dispose(bool disposing){
       base.Dispose(disposing);

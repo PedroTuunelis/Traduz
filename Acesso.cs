@@ -24,12 +24,13 @@ namespace Traduz {
     readonly float escala;
     readonly Font principal,explicacao,nota,acao;
     const int largura=476,altura=384,faixa=136;
+    int extraFaixa;
     int D(int n){return (int)Math.Round(n*escala);}
     Rectangle R(int x,int y,int w,int h){return Rectangle.FromLTRB(D(x),D(y),D(x+w),D(y+h));}
     internal Acesso():this(Visual.Zoom(Cursor.Position)){}
     internal Acesso(float zoom){
       escala=zoom;
-      Text="Traduz · Conta ChatGPT";
+      Text="Traduz · "+UI.T("Conta ChatGPT");
       Visual.Moldura(this,tema);
       continuar=new Comando(tema,true);sair=new Comando(tema,false,true);
       fechar=new Comando(tema);uso=new Comando(tema,false,true);
@@ -44,16 +45,16 @@ namespace Traduz {
       ClientSize=new Size(D(largura),D(altura));
       Texto(titulo,R(63,12,391,42),tema.ink,principal);
       Texto(corpo,R(21,63,434,69),tema.muted,explicacao);
-      contas=new ListaVisual(tema,escala){AccessibleName="Conta do ChatGPT",IntegralHeight=false,DropDownHeight=D(138)};
+      contas=new ListaVisual(tema,escala){AccessibleName=UI.T("Conta do ChatGPT"),IntegralHeight=false,DropDownHeight=D(138)};
       contas.Bounds=R(24,225,428,36);
       contas.SelectedIndexChanged+=(s,e)=>Botoes();
       Controls.Add(contas);
       Texto(passo,R(21,223,434,38),tema.fg,acao);
       Texto(estado,R(48,159,404,61),tema.sub,nota);
-      Botao(continuar,"Continuar com ChatGPT",24,272,428);
-      Botao(sair,"Desconectar",24,325,122);
-      Botao(uso,"Gerenciar uso",154,325,144);
-      Botao(fechar,"Fechar",332,325,120);
+      Botao(continuar,UI.T("Continuar com ChatGPT"),24,272,428);
+      Botao(sair,UI.T("Desconectar"),24,325,122);
+      Botao(uso,UI.T("Gerenciar uso"),154,325,144);
+      Botao(fechar,UI.T("Fechar"),332,325,120);
       uso.Click+=(s,e)=>TraduzApp.GerenciarUso();
       continuar.Click+=(s,e)=>{
         if(confirmar){Confirmar();return;}
@@ -76,13 +77,15 @@ namespace Traduz {
           CenterToScreen();
         }
       };
+      foreach(var rotulo in new[]{titulo,corpo,estado,passo})
+        rotulo.TextChanged+=(s,e)=>Acomodar((Label)s);
       Atualizar(null);
     }
     protected override void OnPaint(PaintEventArgs e){
       base.OnPaint(e);
       var g=e.Graphics;float z=escala;
       g.TranslateTransform(AutoScrollPosition.X,AutoScrollPosition.Y);
-      Visual.Cena(g,R(0,0,largura,faixa),tema,z);
+      Visual.Cena(g,new Rectangle(0,0,D(largura),D(faixa)+extraFaixa),tema,z);
       Visual.Selo(g,D(22),D(17),D(33));
       g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
       using(var pen=Visual.Stroke(estado.ForeColor,1.5f*z)){
@@ -97,7 +100,25 @@ namespace Traduz {
         }
       }
     }
+    // O texto legal e os avisos podem ganhar linhas em outros idiomas.
+    // Reserve o espaço adicional sem deslocar ações de volta durante a conexão.
+    void Acomodar(Label rotulo){
+      int h=TextRenderer.MeasureText(rotulo.Text,rotulo.Font,new Size(rotulo.Width,10000),
+        TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak).Height;
+      int extra=h-rotulo.Height;
+      if(extra<=0)return;
+      SuspendLayout();
+      try{
+        if(rotulo==titulo||rotulo==corpo)extraFaixa+=extra;
+        foreach(Control c in Controls)if(c.Top>=rotulo.Bottom)c.Top+=extra;
+        rotulo.Height=h;
+        if(!Visible)ClientSize=new Size(D(largura),ClientSize.Height+extra);
+        else AutoScrollMinSize=new Size(D(largura),fechar.Bottom-AutoScrollPosition.Y+D(15));
+      }finally{ResumeLayout(true);}
+      Invalidate();
+    }
     void Texto(Label l,Rectangle r,Color cor,Font fonte){
+      l.RightToLeft=Escrita.Direcao(UI.Codigo);
       l.Bounds=r;l.AutoSize=false;l.UseMnemonic=false;l.ForeColor=cor;l.Font=fonte;
       if(r.Top<D(faixa))l.BackColor=Color.Transparent;
       if(l==titulo||l==passo)l.TextAlign=ContentAlignment.MiddleLeft;
@@ -115,41 +136,42 @@ namespace Traduz {
     string Selecionada {get{return contas.SelectedIndex<0?null:ids[contas.SelectedIndex];}}
     void Botoes(){
       bool atual=Selecionada!=null&&Selecionada==Conta.Ativa;
-      continuar.Text=confirmar?"Entendi":atual&&Conta.Conectada?"Concluir":"Continuar com ChatGPT";
+      continuar.Text=confirmar?UI.T("Entendi"):atual&&Conta.Conectada?UI.T("Concluir"):UI.T("Continuar com ChatGPT");
       sair.Visible=atual&&!confirmar;
       uso.Left=atual&&!confirmar?sair.Right+D(8):sair.Left;
       sair.Enabled=contas.Enabled=continuar.Enabled=operacao==null;
-      fechar.Text=operacao==null?"Fechar":"Cancelar";
+      fechar.Text=operacao==null?UI.T("Fechar"):UI.T("Cancelar");
       // Nunca disparar autorização por Enter acidental na lista.
       AcceptButton=confirmar?continuar:null;
     }
     void Atualizar(string aviso){
       bool ok=Conta.Conectada;
       confirmar=ok&&!File.Exists(Marcador);
-      titulo.Text=confirmar?"Tudo pronto":ok?"Sua conta ChatGPT":"Conecte o ChatGPT";
-      corpo.Text=ok?"O Traduz é gratuito. Traduzir pode consumir a franquia ou os créditos do ChatGPT. Consulte os limites em Gerenciar uso.":
-        "Use uma conta elegível para traduzir sem sair da conversa.\nOs pedidos podem consumir sua franquia ou seus créditos.";
+      titulo.Text=confirmar?UI.T("Tudo pronto"):ok?UI.T("Sua conta ChatGPT"):UI.T("Conecte o ChatGPT");
+      corpo.Text=ok?UI.T("O Traduz é gratuito. Traduzir pode consumir a franquia ou os créditos do ChatGPT. Consulte os limites em Gerenciar uso."):
+        UI.T("Use uma conta elegível para traduzir sem sair da conversa.\nOs pedidos podem consumir sua franquia ou seus créditos.");
       contas.Items.Clear();ids.Clear();
       string ativa=Conta.Ativa;
       foreach(var item in Conta.Listar()){
-        ids.Add(item.Key);contas.Items.Add(item.Value+(item.Key==ativa?"   ·   atual":""));
+        ids.Add(item.Key);
+        contas.Items.Add(item.Key==ativa?String.Format(UI.Cultura,UI.T("{0}   ·   atual"),item.Value):item.Value);
       }
-      ids.Add(null);contas.Items.Add(ativa==null?"Adicionar conta":"Usar outra conta");
+      ids.Add(null);contas.Items.Add(ativa==null?UI.T("Adicionar conta"):UI.T("Usar outra conta"));
       contas.SelectedIndex=Math.Max(0,ids.IndexOf(ativa));
       contas.Visible=!confirmar&&ids.Count>1;
       passo.Visible=confirmar||ids.Count==1;
-      passo.Text=confirmar?"Conta conectada":"Você vai autorizar o acesso no navegador.";
+      passo.Text=confirmar?UI.T("Conta conectada"):UI.T("Você vai autorizar o acesso no navegador.");
       passo.ForeColor=confirmar?tema.blue:tema.fg;
       estado.ForeColor=aviso==null?tema.sub:tema.gold;
-      estado.Text=aviso??(confirmar?"Selecione uma frase e pressione o atalho indicado no menu do Traduz. Para trocar de idioma, use o ícone perto do relógio.":
-        "A OpenAI recebe o texto selecionado e os termos do glossário que aparecem nele. Use apenas conteúdo autorizado.");
+      estado.Text=aviso??(confirmar?UI.T("Selecione uma frase e pressione o atalho indicado no menu do Traduz. Para trocar de idioma, use o ícone perto do relógio."):
+        UI.T("A OpenAI recebe o texto selecionado e os termos do glossário que aparecem nele. Use apenas conteúdo autorizado."));
       Invalidate();
       Botoes();
       if(confirmar)continuar.Select();
     }
     void Confirmar(){
       if(!Preferencia.Gravar(Marcador,"1")){
-        estado.ForeColor=tema.gold;estado.Text="Não consegui salvar a confirmação neste computador. Você já pode fechar esta janela.";
+        estado.ForeColor=tema.gold;estado.Text=UI.T("Não consegui salvar a confirmação neste computador. Você já pode fechar esta janela.");
         return;
       }
       confirmar=false;Close();
@@ -163,13 +185,13 @@ namespace Traduz {
       if(desconectar)fonte.CancelAfter(15000);
       Botoes();
       estado.ForeColor=tema.blue;
-      estado.Text=desconectar?"Encerrando a sessão…":"Conectando… Se o navegador abrir, conclua o acesso por lá e volte aqui.";
+      estado.Text=desconectar?UI.T("Encerrando a sessão…"):UI.T("Conectando… Se o navegador abrir, conclua o acesso por lá e volte aqui.");
       string erro=null;
       try{
         await Task.Run(()=>{if(desconectar)Conta.Sair(id,fonte.Token);else Conta.Entrar(id,fonte.Token);});
-      }catch(OperationCanceledException){erro="Operação cancelada.";}
-       catch(TraduzError e){erro=e.Message;}
-       catch(Exception){erro="Não foi possível concluir o acesso. Tente novamente.";}
+      }catch(OperationCanceledException){erro=UI.T("Operação cancelada.");}
+       catch(TraduzError e){erro=UI.T(e.Message);}
+       catch(Exception){erro=UI.T("Não foi possível concluir o acesso. Tente novamente.");}
       finally{operacao=null;fonte.Dispose();}
       if(IsDisposed)return;
       Alterada|=antes!=Conta.Ativa||autorizada!=Conta.Conectada;
@@ -183,13 +205,13 @@ namespace Traduz {
   }
 
   sealed partial class TraduzApp {
-    readonly ToolStripMenuItem contaMenu=new ToolStripMenuItem("Conta ChatGPT");
-    readonly ToolStripMenuItem usoMenu=new ToolStripMenuItem("Gerenciar uso");
+    readonly ToolStripMenuItem contaMenu=new ToolStripMenuItem(UI.T("Conta ChatGPT"));
+    readonly ToolStripMenuItem usoMenu=new ToolStripMenuItem(UI.T("Gerenciar uso"));
     static bool limiteUso;
     internal static void GerenciarUso(){
 #if !FLUXO
       try{Process.Start(new ProcessStartInfo("https://chatgpt.com/settings/usage"){UseShellExecute=true});}
-      catch(Exception){MessageBox.Show("Abra https://chatgpt.com/settings/usage no navegador.","Traduz");return;}
+      catch(Exception){MessageBox.Show(UI.T("Abra https://chatgpt.com/settings/usage no navegador."),"Traduz");return;}
 #endif
       limiteUso=false;
     }

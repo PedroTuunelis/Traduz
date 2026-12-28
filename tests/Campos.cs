@@ -31,7 +31,8 @@ namespace Traduz {
       Exigir(Campo.PodeEditar(true,false,false,false,false,false),"editor Chromium");
       Exigir(!Campo.PodeEditar(true,false,false,false,true,false),"atributo contraditório");
       Exigir(Campo.PodeEditar(false,true,false,true,null,false),"RichEdit editável");
-      foreach(string caso in new[]{"sem UIA","sem trecho","cursor","Pesquisa","espaços","senha","senha UIA","terminal","longo","cancelado"}){
+      foreach(string caso in new[]{"sem UIA","sem trecho","cursor","Pesquisa","espaços","senha","senha UIA","terminal","longo",
+          "metade inicial do emoji","metade final do emoji","cancelado"}){
         PrepararCampo();
         if(caso=="senha")estilo|=0x20;
         if(caso=="terminal")classe="CASCADIA_HOSTING_WINDOW_CLASS";
@@ -42,6 +43,8 @@ namespace Traduz {
         if(caso=="espaços")f.Trecho=" \n ";
         if(caso=="senha UIA")Campo.Simular=()=>{throw new TraduzError("senha");};
         if(caso=="longo")f.Trecho=new string('x',5999)+"\r\n";
+        if(caso=="metade inicial do emoji")f.Trecho="Oi \ud83d";
+        if(caso=="metade final do emoji")f.Trecho="\udc4b Oi";
         Selecao s=null;
         bool recusou=false;
         try{
@@ -188,7 +191,44 @@ namespace Traduz {
       public bool Liberada;
       public void Dispose(){Liberada=true;}
     }
+    static async Task ExtremosUnicode(){
+      // O UIA pode expor posições entre os componentes de um caractere visível.
+      foreach(var par in new[]{"e\u0301","👍🏽","👩‍💻","🇧🇷","❤️","1️⃣","한"}){
+        int meio=char.IsSurrogatePair(par,0)?2:1;
+        foreach(int lado in new[]{0,1,2}){
+          string trecho=lado==0?par:lado==1?par.Substring(0,meio):par.Substring(meio);
+          PrepararCampo(trecho);
+          string antes=par+" e "+par+"!";
+          f.Valor=antes;f.Inicio=par.Length+3+(lado==2?meio:0);
+          var s=new Selecao();await s.CapturarAutomatico();await s.ValidarParaEnvio();
+          try{await s.Exchange("sim");}catch(TraduzError){if(!s.OferecerLeitura)throw;}
+          Exigir(lado==0?s.Confirmado&&pasteCount==1&&f.Valor==par+" e sim!":
+            s.SomenteLeitura&&!s.Gravando&&pasteCount==0&&f.Valor==antes,
+            "segunda ocorrência Unicode "+par+" · "+lado);
+        }
+      }
+      foreach(string caso in new[]{"\u0301a","👩‍","a\u0301"}){
+        PrepararCampo();f.Valor="aOi💻";f.Inicio=1;
+        var s=new Selecao();await s.CapturarAutomatico();await s.ValidarParaEnvio();
+        try{await s.Exchange(caso);}catch(TraduzError){if(!s.OferecerLeitura)throw;}
+        Exigir(caso=="a\u0301"?s.Confirmado&&pasteCount==1&&f.Valor=="aa\u0301💻":
+          s.OferecerLeitura&&!s.Gravando&&pasteCount==0&&f.Valor=="aOi💻",
+          "tradução sem se juntar ao caractere vizinho "+caso);
+      }
+    }
     static async Task Escrita(){
+      await ExtremosUnicode();
+      // Uma validação demorada pode dar tempo para o formulário trocar o limite.
+      foreach(int limite in new[]{4,3}){
+        PrepararCampo();
+        try{
+          var s=new Selecao();await s.CapturarAutomatico();await s.ValidarParaEnvio();
+          try{await s.Exchange("Hola",null,()=>{Campo.LimiteSimulado=limite;});}
+          catch(TraduzError){if(!s.OferecerLeitura)throw;}
+          Exigir(limite==4?s.Confirmado&&pasteCount==1&&f.Valor=="Hola":
+            !s.Gravando&&pasteCount==0&&f.Valor=="Oi","limite alterado na conferência final "+limite);
+        }finally{Campo.LimiteSimulado=Int32.MaxValue;}
+      }
       foreach(string caso in new[]{"mesma seleção","outra ocorrência","cancelamento","conta recusada"}){
         PrepararCampo();f.Valor="Oi Oi";f.Inicio=3;
         var s=new Selecao();await s.CapturarAutomatico();await s.ValidarParaEnvio();

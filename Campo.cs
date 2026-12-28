@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 #if !TEST
 using System.Windows.Automation;
@@ -98,6 +99,12 @@ namespace Traduz {
     internal static string SelecaoNormal(string bruto){
       // GetText pode ter truncado no limite, antes de converter CRLF para LF.
       if(bruto!=null && bruto.Length>6000)throw new TraduzError("Selecione até 6.000 caracteres.");
+      for(int i=0;bruto!=null&&i<bruto.Length;i++){
+        if(!Char.IsSurrogate(bruto[i]))continue;
+        if(!Char.IsSurrogatePair(bruto,i))
+          throw new TraduzError("Não consegui confirmar a seleção. Selecione um trecho de texto.");
+        i++;
+      }
       return Normal(bruto);
     }
     internal bool PosicaoValida {
@@ -138,6 +145,36 @@ namespace Traduz {
     internal string Esperado(string nova){
       if(Valor==null||!PosicaoValida)return null;
       return Valor.Remove(Inicio,Trecho.Length).Insert(Inicio,Normal(nova));
+    }
+    // O StringInfo do .NET Framework separa modificadores, bandeiras e sequências
+    // com ZWJ. O ICU do Windows reconhece os limites dos grafemas em UTF-16.
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icu.dll")] static extern IntPtr ubrk_open(int tipo,IntPtr cultura,IntPtr texto,int tamanho,ref int erro);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icu.dll")] static extern byte ubrk_isBoundary(IntPtr iterador,int indice);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icu.dll")] static extern void ubrk_close(IntPtr iterador);
+    static bool LimiteSimples(string s,int i){
+      // O contexto já tem finais de linha normalizados. Antes de U+0300 não há
+      // marcas combinantes. Preserve textos latinos em sistemas sem ICU.
+      return i==0||i==s.Length||s[i-1]<'\u0300'&&s[i]<'\u0300';
+    }
+    internal bool ExtremosInteiros(string trecho){
+      if(!PosicaoValida)return false;
+      string valor=trecho==Trecho?Valor:Esperado(trecho);
+      int fim=Inicio+trecho.Length;
+      if(LimiteSimples(valor,Inicio)&&LimiteSimples(valor,fim))return true;
+      var texto=GCHandle.Alloc(valor,GCHandleType.Pinned);
+      try{
+        int erro=0;
+        var iterador=ubrk_open(0,IntPtr.Zero,texto.AddrOfPinnedObject(),valor.Length,ref erro);
+        if(iterador==IntPtr.Zero)return false;
+        try{
+          return erro<=0&&ubrk_isBoundary(iterador,Inicio)!=0&&ubrk_isBoundary(iterador,fim)!=0;
+        }finally{ubrk_close(iterador);}
+      }catch(DllNotFoundException){return false;}
+      catch(EntryPointNotFoundException){return false;}
+      finally{texto.Free();}
     }
     // Alguns provedores incluem uma quebra extra no fim do documento.
     // Uma quebra que já existia no campo, porém, não pode desaparecer.
@@ -219,6 +256,31 @@ namespace Traduz {
         return e.TryGetCurrentPattern(TextPattern.Pattern,out padrao)?(TextPattern)padrao:null;
       });
     }
+    // O Chromium pode expor zero filhos para uma seleção dentro de um link
+    // ou para um parágrafo com menção não editável. Não achate vários nós
+    // de texto numa única inserção. Um trecho simples vizinho continua válido.
+    static bool TextoWebSimples(AutomationElement editor,TextPatternRange r,Consulta consulta){
+      var elemento=consulta.Ler(r.GetEnclosingElement);
+      var walker=TreeWalker.RawViewWalker;
+      for(int i=0;elemento!=null&&i<8;i++){
+        var tipo=elemento.Current.ControlType;
+        if(tipo==ControlType.Text)return true;
+        if(tipo!=ControlType.Group&&(tipo!=ControlType.Edit||!Automation.Compare(elemento,editor)))return false;
+        var filho=consulta.Ler(()=>walker.GetFirstChild(elemento));
+        if(filho==null)return tipo==ControlType.Edit;
+        if(consulta.Ler(()=>walker.GetNextSibling(filho))!=null)return false;
+        elemento=filho;
+      }
+      return false;
+    }
+    bool SobrepoeMencao(){
+      // Uma menção isolada pode aparecer como um único nó de texto comum.
+      foreach(System.Text.RegularExpressions.Match m in
+          System.Text.RegularExpressions.Regex.Matches(Valor,@"(?<![\w.+-])@[\w-]+(?:\.[\w-]+)*")){
+        if(m.Index<Inicio+Trecho.Length&&m.Index+m.Length>Inicio)return true;
+      }
+      return false;
+    }
     internal static Campo LerElemento(AutomationElement e,int pid,Consulta consulta=null){
       if(consulta==null)consulta=new Consulta();
       var a=e.Current;
@@ -256,6 +318,8 @@ namespace Traduz {
         // Não substituir menções, objetos ou trechos com formatação mista identificável.
         if(r.GetChildren().Length!=0 || r.GetAttributeValue(TextPattern.FontWeightAttribute)==TextPattern.MixedAttributeValue ||
             r.GetAttributeValue(TextPattern.IsItalicAttribute)==TextPattern.MixedAttributeValue)return f;
+        bool web=a.FrameworkId=="Chrome";
+        if(web&&!TextoWebSimples(e,r,consulta))return f;
         int limite=consulta.Limite;
         var raiz=consulta.Ler(()=>tp.DocumentRange);
         string local=consulta.Ler(()=>raiz.GetText(limite+1));
@@ -266,7 +330,7 @@ namespace Traduz {
         sufixo.MoveEndpointByRange(TextPatternRangeEndpoint.Start,r,TextPatternRangeEndpoint.End);
         f.Localizar(consulta.Ler(()=>prefixo.GetText(limite+1)),consulta.Ler(()=>sufixo.GetText(limite+1)),local,
           valor==null?null:consulta.Ler(()=>valor.Current.Value),consulta.Desfazer);
-        f.Editavel=f.PosicaoValida;
+        f.Editavel=f.PosicaoValida&&(!web||!f.SobrepoeMencao());
       }catch(TraduzError){throw;}
       catch(Exception){
         // Falha ao obter contexto: preservar somente a leitura positiva da seleção.

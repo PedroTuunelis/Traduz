@@ -36,6 +36,10 @@ try {
     if ($LASTEXITCODE) {throw 'Falha na simulação de conta.'}
   }
   if ($MenuTest) {
+    & "$fx\csc.exe" @refs /d:FLUXO,MOTOR_TEST /main:Traduz.Localizacao "/out:$bin\Localizacao.exe" *.cs tests\Isolado.cs tests\ContaLocal.cs tests\MotorTest.cs tests\Localizacao.cs
+    if ($LASTEXITCODE) {throw 'Falha ao compilar os testes de idioma.'}
+    & "$bin\Localizacao.exe"
+    if ($LASTEXITCODE) {throw 'Falha ao conferir o idioma da interface.'}
     & "$fx\csc.exe" @refs /main:Traduz.TesteMenu "/out:$bin\MenuTest.exe" *.cs tests\Isolado.cs tests\Menu.cs
     if ($LASTEXITCODE) {throw 'Falha ao compilar testes da bandeja.'}
     & "$bin\MenuTest.exe"
@@ -73,7 +77,7 @@ try {
     & "$bin\RecursosTest.exe"
     if ($LASTEXITCODE) {throw 'Falha nos testes de recursos.'}
   }
-  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Aplicativo.cs Acesso.cs Atalho.cs Visual.cs MenuVisual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Idiomas.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
+  & "$fx\csc.exe" @refs /target:winexe /win32icon:Traduz.ico "/out:$bin\Traduz.exe" Interface.cs Textos.cs Aplicativo.cs Acesso.cs Atalho.cs Visual.cs MenuVisual.cs Preferencias.cs Opcoes.cs Versoes.cs Leitura.cs Bandeja.cs Selecao.cs Campo.cs Idiomas.cs Motor.cs Conta.cs Versao.cs Recursos.cs Fluxos.cs Pratica.cs CopiaRecente.cs
   if ($LASTEXITCODE) {throw 'Falha ao compilar o aplicativo.'}
   $alvo=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$bin\Traduz.exe")).CustomAttributes |
     Where-Object { $_.AttributeType.FullName -eq 'System.Runtime.Versioning.TargetFrameworkAttribute' }

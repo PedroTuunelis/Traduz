@@ -2,6 +2,12 @@
 
 O Traduz funciona na bandeja do Windows x64, perto do relógio. Requer .NET Framework 4.8, internet e uma conta elegível do ChatGPT. Leia [Privacidade](PRIVACIDADE.md) antes de usar textos de trabalho.
 
+## Idioma do aplicativo
+
+O Traduz segue o idioma de exibição do Windows sempre que você inicia o programa. Se ele não estiver entre as 13 opções, a interface abre em inglês. Para mudar, abra **Preferências → Idiomas → Idioma da interface**. Na interface em inglês, siga **Preferences → Languages → Interface language**. Os nomes das opções aparecem no próprio idioma.
+
+Escolha um idioma e clique em **Salvar** para aplicar na hora. Selecione **Usar idioma do Windows** para voltar ao modo automático. O idioma da interface não altera os idiomas de tradução, o tom nem os termos do glossário.
+
 ## Primeira tradução
 
 1. Extraia todos os arquivos do ZIP para uma pasta permanente. Abra **Traduz.exe**. O ZIP portátil de distribuição contém o executável assinado e cinco documentos. Confira o editor nas propriedades do arquivo antes de abrir. O pacote **teste-local** é uma compilação sem assinatura para avaliação. Se o Windows ou a empresa bloquear o aplicativo, consulte a TI.

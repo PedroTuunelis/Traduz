@@ -67,6 +67,7 @@ namespace Traduz {
           SetProcessDpiAwarenessContext(new IntPtr(-4));
           Application.EnableVisualStyles();
           Application.SetCompatibleTextRenderingDefault(false);
+          UI.Definir(Perfil.Ler(Perfil.Caminho).Interface);
           if(args.Length==1&&args[0]=="--conectar"){
             using(var dialogo=new Acesso())dialogo.ShowDialog();
             return Conta.Conectada?0:6;
@@ -86,7 +87,7 @@ namespace Traduz {
       }catch(WaitHandleCannotBeOpenedException){return false;}
     }
     internal static string Seconds(long ms){
-      return (ms/1000.0).ToString("0.00",CultureInfo.GetCultureInfo("pt-BR"))+" s";
+      return (ms/1000.0).ToString("0.00",UI.Cultura)+" s";
     }
   }
   sealed partial class TraduzApp : ApplicationContext {
@@ -131,7 +132,7 @@ namespace Traduz {
       menu.Items.Add(title);
       hint.Changed+=(kind,text)=>{
         bool alerta=(kind==3||kind==6)&&!text.StartsWith("Cancelado");
-        if(alerta)notice.Text=text;
+        if(alerta)notice.Text=UI.T(text);
         notice.Visible=alerta;
         AjustarMenu();
       };
@@ -142,7 +143,7 @@ namespace Traduz {
       toggle.Click+=(o,e)=>{
         if(busy||quit)return;
         hint.Clear();notice.Visible=false;
-        if(hot.Registered){painel.Limpar();Esquecer();hot.Pause();keyOK.Reset();paused=true;toggle.Text="Retomar "+hot.Atual;}
+        if(hot.Registered){painel.Limpar();Esquecer();hot.Pause();keyOK.Reset();paused=true;toggle.Text=UI.F("Retomar {0}",hot.Atual);}
         else Activate();
         UpdateTip();
       };
@@ -151,6 +152,7 @@ namespace Traduz {
       bandeja=new Bandeja(tray,menu);
       InstalarPreferencias();
       InstalarConta();
+      AplicarIdioma();
       ConferirInicio();
       Recursos();
       menu.Items.Insert(1,status);menu.Items.Insert(2,notice);
@@ -189,7 +191,7 @@ namespace Traduz {
       if(quit||novo==segundo)return;
       if(!Preferencia.Salvar(Preferencia.Arquivo,novo,perfil.Idiomas.PadraoOriginal)){
         Visual.DefinirIdioma(lang,segundo);
-        notice.Text="Não consegui salvar o idioma.";notice.Visible=true;AjustarMenu();return;
+        notice.Text=UI.T("Não consegui salvar o idioma.");notice.Visible=true;AjustarMenu();return;
       }
       segundo=novo;
       // O idioma é um argumento de cada pedido. Trocar apenas o destino
@@ -225,9 +227,9 @@ namespace Traduz {
     void Activate(){
       paused=false;conflict=!hot.Register();
       if(!conflict){
-        toggle.Text="Pausar "+hot.Atual;keyOK.Set();
+        toggle.Text=UI.F("Pausar {0}",hot.Atual);keyOK.Set();
       }
-      else{toggle.Text="Tentar ativar "+hot.Atual;hint.Set(3,hot.Atual+" já está em uso por outro aplicativo.","");}
+      else{toggle.Text=UI.F("Tentar ativar {0}",hot.Atual);hint.Set(3,UI.F("{0} já está em uso por outro aplicativo.",hot.Atual),"");}
     }
     void AjustarMenu(){
       if(!quit && menu.Visible){Visual.Reajustar(menu);bandeja.Ajustar();}
@@ -244,8 +246,8 @@ namespace Traduz {
       if(quit)return;
       bool online=!warming&&!busy&&startupError==null&&engine.ProntoLocal;
       string st=Estado(paused,conflict,warming,busy,cancel!=null&&cancel.IsCancellationRequested,online,startupError);
-      status.Text=ContaAtual(st);
-      if(limiteUso&&!paused&&!conflict&&!busy&&!warming)status.Text="Limite do plano atingido";
+      status.Text=ContaAtual(UI.T(st));
+      if(limiteUso&&!paused&&!conflict&&!busy&&!warming)status.Text=UI.T("Limite do plano atingido");
       Visual.Tray.EstadoNoTopo(menu);
       toggle.Enabled=exitItem.Enabled=!busy&&!configurando;
       rever.Enabled=!busy&&!configurando;
@@ -256,12 +258,12 @@ namespace Traduz {
       contaMenu.Enabled=!busy&&!configurando&&!warming;
       aprender.Enabled=!busy&&!configurando;
       usoMenu.Available=limiteUso;
-      usoMenu.Text=limiteUso?"Limite atingido · Gerenciar uso":"Gerenciar uso";
+      usoMenu.Text=UI.T(limiteUso?"Limite atingido · Gerenciar uso":"Gerenciar uso");
       reconnectItem.Available=reconnectItem.Enabled=!online&&!warming&&!busy&&perfil.Valido&&Conta.Conectada&&!engine.ContaMudou;
       var idiomas=perfil.Idiomas;
       string dica=online&&!paused&&!conflict&&!limiteUso?
-        idiomas.Principal+" → "+idiomas.Destino(segundo)+" · Outros → "+idiomas.Principal:status.Text;
-      string tip="Traduz  ·  "+(conflict?hot.Atual+" ocupado":dica.Length>38?"Confira o menu":dica)+(hot.Registered?"  ·  "+hot.Atual:"");
+        idiomas.Principal+" → "+idiomas.Destino(segundo)+" · "+UI.T("Outros")+" → "+idiomas.Principal:status.Text;
+      string tip="Traduz  ·  "+(conflict?UI.F("{0} ocupado",hot.Atual):dica.Length>38?UI.T("Confira o menu"):dica)+(hot.Registered?"  ·  "+hot.Atual:"");
       if(online&&!paused&&!conflict&&duracao!=null&&tip.Length+duracao.Length+3<64)tip+=" · "+duracao;
       tip=ContaAtual(tip);tray.Text=tip.Length<=63?tip:"Traduz  ·  "+hot.Atual;
       if(ajustar)AjustarMenu();
@@ -280,7 +282,7 @@ namespace Traduz {
       if(!Conta.Conectada){startupError="Abra Conta ChatGPT para entrar";ready.Reset();UpdateTip();return;}
       if(engine.ContaMudou){Esquecer();startupError="A conta mudou. Reinicie o Traduz.";ready.Reset();UpdateTip();return;}
       if(!perfil.Valido){startupError=Perfil.AvisoInvalido;ready.Reset();UpdateTip();return;}
-      warming=true;reconectarEm=0;startupError=null;ready.Reset();status.Text="Preparando o ChatGPT…";UpdateTip();
+      warming=true;reconectarEm=0;startupError=null;ready.Reset();status.Text=UI.T("Preparando o ChatGPT…");UpdateTip();
       var fonte=conexao=new CancellationTokenSource();
       var token=fonte.Token;
       try{
@@ -300,7 +302,7 @@ namespace Traduz {
           if(engine.ContaMudou)Esquecer();
           var falha=ex as TraduzError;
           if(ex is TimeoutException||falha!=null&&falha.Disconnected)AgendarConexao();
-          startupError=ex is TimeoutException?ContaAtual("ChatGPT indisponível. Use {atalho} para reconectar."):Describe(ex);
+          startupError=ex is TimeoutException?"ChatGPT indisponível. Use {atalho} para reconectar.":Describe(ex);
         }
       }finally{
         conexao=null;fonte.Dispose();warming=false;
@@ -417,7 +419,7 @@ namespace Traduz {
           await esperando;
         }
         token.ThrowIfCancellationRequested();
-        if(!engine.ProntoLocal||startupError!=null)throw new TraduzError(ContaAtual(startupError??"ChatGPT indisponível. Confira a conexão."));
+        if(!engine.ProntoLocal||startupError!=null)throw new TraduzError(ContaAtual(UI.T(startupError??"ChatGPT indisponível. Confira a conexão.")));
         if(!draft.SameTarget()||Selecao.Down(27))throw new TraduzError("Cancelado. Texto preservado.");
         string translated,idioma,aviso;
         var anterior=perfil.Historico?recentes.Buscar(chave,draft.Text):null;

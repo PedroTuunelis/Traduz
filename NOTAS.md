@@ -4,6 +4,9 @@ Traduza um rascunho ou leia uma mensagem com **Insert**. Escolha o idioma princi
 
 ## O que mudou desde a RC14
 
+- Os menus, avisos e preferências acompanham o Windows em 13 idiomas. Você pode escolher outro em **Preferências → Idiomas → Idioma da interface**. Se o idioma do Windows não estiver disponível, o Traduz usa inglês.
+- O painel permite revisar seleções que deixariam um emoji ou acento incompleto e trechos de editores web com links ou menções. O limite de campos nativos é conferido novamente antes da escrita.
+- A conferência de português e inglês reconhece horários com indicação de manhã ou tarde. Os dias úteis no plural também entram na conferência.
 - O Traduz confere de novo a seleção depois de validar a conta. Se o editor perder o foco durante a inserção, abra **Última tradução** para comparar o original e o resultado antes de tentar de novo.
 - Quando a cópia é a única fonte do texto, você confere o trecho inteiro antes de enviá-lo ao ChatGPT. **Esc** cancela. A nova cópia pode permanecer na área de transferência.
 - As verificações de sentido usam o idioma detectado. O painel distingue avisos da tradução, da conferência e da correção, inclusive quando uma negação pode ter desaparecido.

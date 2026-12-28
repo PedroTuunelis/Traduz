@@ -16,16 +16,18 @@ namespace Traduz {
     internal const int LimiteGlossario=600;
     internal readonly string Conta,Modelo,Esforco,Tom,Regiao,Contexto,Glossario;
     internal readonly Linguas Idiomas;
+    internal readonly string Interface;
     internal readonly bool Formalidade,Discreto,Historico,Iniciar;
     static readonly Encoding utf8=new UTF8Encoding(false,true);
     internal Perfil(string conta="ChatGPT",string modelo="gpt-6.2-sol",string esforco="low",string tom="Natural",
                     string regiao="Neutro",string contexto="Geral",string glossario="",bool formalidade=false,
-                    bool discreto=false,bool historico=false,bool iniciar=false,Linguas idiomas=null){
+                    bool discreto=false,bool historico=false,bool iniciar=false,Linguas idiomas=null,string idiomaInterface="auto"){
+      Interface=idiomaInterface;
       Idiomas=idiomas??Linguas.Padrao;
       Conta=conta;Modelo=modelo;Esforco=esforco;Tom=tom;
       Regiao=regiao;Contexto=contexto;Glossario=Normalizar(glossario);
       Formalidade=formalidade;Discreto=discreto;Historico=historico;Iniciar=iniciar;
-      Valido=conta=="ChatGPT"&&
+      Valido=UI.Valido(Interface)&&conta=="ChatGPT"&&
         Array.IndexOf(Regioes,regiao)>=0&&Array.IndexOf(Contextos,contexto)>=0&&ErroGlossario(Glossario)==null&&
         Regex.IsMatch(modelo??"",@"\Agpt-[a-z0-9._-]{1,72}\z")&&
         Regex.IsMatch(esforco??"",@"\A(low|medium|high|xhigh|max|ultra|none|minimal|default)\z")&&
@@ -51,11 +53,11 @@ namespace Traduz {
             if(s.Length==4&&f.Length<512){
               var p=new Perfil(s[0],s[1],s[2],s[3]);
               if(p.Valido)return p;
-            }else if((s.Length==9&&s[0]=="v2"||s.Length==12&&s[0]=="v3")&&Regex.IsMatch(s[7],@"\A[01]{5}\z")){
+            }else if((s.Length==9&&s[0]=="v2"||s.Length==12&&s[0]=="v3"||s.Length==13&&s[0]=="v4")&&Regex.IsMatch(s[7],@"\A[01]{5}\z")){
               string b=s[7];
               var idiomas=s.Length==9?Linguas.Padrao:new Linguas(s[9],s[10],s[11]);
               var p=new Perfil(s[1],s[2],s[3],s[4],s[5],s[6],utf8.GetString(Convert.FromBase64String(s[8])),
-                b[0]=='1',b[1]=='1',b[3]=='1',b[4]=='1',idiomas);
+                b[0]=='1',b[1]=='1',b[3]=='1',b[4]=='1',idiomas,s.Length==13?s[12]:"auto");
               if(p.Valido)return p;
             }
           }
@@ -73,13 +75,15 @@ namespace Traduz {
       foreach(bool ativo in new[]{Formalidade,Discreto,false,Historico,Iniciar})flags+=ativo?"1":"0";
       // Base64 delimita as linhas e o caractere | do glossário. O arquivo local não é cifrado.
       // O conjunto padrão continua legível nas versões anteriores.
-      string dados=String.Join("|",Idiomas.PadraoOriginal?"v2":"v3",Conta,Modelo,Esforco,Tom,Regiao,Contexto,flags,
+      bool manual=Interface!="auto";
+      string dados=String.Join("|",manual?"v4":Idiomas.PadraoOriginal?"v2":"v3",Conta,Modelo,Esforco,Tom,Regiao,Contexto,flags,
         Convert.ToBase64String(utf8.GetBytes(Glossario)));
-      if(!Idiomas.PadraoOriginal)dados+="|"+Idiomas.Principal+"|"+Idiomas.Primeiro+"|"+Idiomas.Segundo;
+      if(manual||!Idiomas.PadraoOriginal)dados+="|"+Idiomas.Principal+"|"+Idiomas.Primeiro+"|"+Idiomas.Segundo;
+      if(manual)dados+="|"+Interface;
       return Preferencia.Gravar(arquivo,dados);
     }
     internal string Resumo(){
-      if(!Valido)return "Revisar perfil";
+      if(!Valido)return UI.T("Revisar perfil");
       string nome=Modelo.Replace("gpt-","GPT-");
       nome=Regex.Replace(nome,"-([a-z])",m=>" "+m.Groups[1].Value.ToUpperInvariant());
       string nivel=Opcoes.Nome(Esforco);
@@ -104,16 +108,30 @@ namespace Traduz {
       };
       AtualizarPerfil();
     }
+    void AplicarIdioma(){
+      string anterior=UI.Codigo;
+      UI.Definir(perfil.Interface);
+      preferencias.Text=UI.T("Preferências");
+      rever.Text=UI.T("Última tradução");
+      aprender.Text=UI.T("Praticar atalho");
+      contaMenu.Text=UI.T("Conta ChatGPT");
+      historico.Text=UI.T("Histórico temporário");
+      diagnostico.Text=UI.T("Diagnóstico");
+      exitItem.Text=UI.T("Sair");
+      toggle.Text=UI.F(paused?"Retomar {0}":conflict?"Tentar ativar {0}":"Pausar {0}",hot.Atual);
+      AtualizarPerfil();
+      if(anterior!=UI.Codigo)painel.AtualizarIdioma();
+    }
     void AtualizarPerfil(){
       Visual.DefinirLinguas(lang,perfil.Idiomas);
       Visual.DefinirIdioma(lang,segundo);
       menu.Items[0].Tag=perfil.Resumo();
       menu.Items[0].Text="Traduz    ·    "+hot.Atual;
-      menu.Items[0].AccessibleName="Alterar atalho global. Atual "+hot.Atual;
+      menu.Items[0].AccessibleName=UI.F("Alterar atalho global. Atual {0}",hot.Atual);
       Selecao.TeclaAtiva=hot.Atual.Virtual;
-      preferencias.Tag=perfil.Valido?perfil.Tom:"Revisar perfil";
-      preferencias.AccessibleName=perfil.Valido?"Preferências. Tom inicial "+perfil.Tom+". Idiomas, conta, modelo e esforço.":"Preferências. Escolha conta, modelo e esforço.";
-      reconnectItem.Text="Reconectar ao "+perfil.Conta;
+      preferencias.Tag=UI.T(perfil.Valido?perfil.Tom:"Revisar perfil");
+      preferencias.AccessibleName=perfil.Valido?UI.F("Preferências. Tom inicial {0}. Idiomas, conta, modelo e esforço.",UI.T(perfil.Tom)):UI.T("Preferências. Escolha conta, modelo e esforço.");
+      reconnectItem.Text=UI.T("Reconectar ao ChatGPT");
     }
     async Task CarregarCatalogo(Opcoes janela,Perfil atual,CancellationToken token){
       string[][] modelos=null;string aviso=null;
@@ -146,7 +164,7 @@ namespace Traduz {
           if(!gravou&&falha==null){
             string retorno=null;
             AplicarOpcoes(perfil,ref retorno);
-            falha=retorno==null?"Não consegui salvar as preferências.":"Falha ao reverter. "+retorno;
+            falha=retorno==null?"Não consegui salvar as preferências.":UI.F("Falha ao reverter. {0}",UI.T(retorno));
           }
           bool reverteu=gravou||anterior.Combinacao==nova.Combinacao||hot.Trocar(anterior,paused,out erro);
           if(!gravou&&paused&&hot.Registered)hot.Pause();
@@ -154,12 +172,11 @@ namespace Traduz {
           conflict=!paused&&!hot.Registered;
           if(!gravou){
             AtualizarPerfil();
-            return reverteu?falha:falha+" Atalho atual "+hot.Atual+".";
+            return reverteu?falha:String.Format(UI.Cultura,ContaAtual(UI.T("{0} Atalho atual {atalho}.")),UI.T(falha));
           }
-          toggle.Text=paused?"Retomar "+hot.Atual:"Pausar "+hot.Atual;
           if(novo.Conta!=perfil.Conta)Esquecer();
           var antigo=perfil;
-          perfil=novo;AtualizarPerfil();notice.Visible=false;PerfilAlterado(antigo);
+          perfil=novo;notice.Visible=false;PerfilAlterado(antigo);AplicarIdioma();
           return null;
         };
         using(var busca=new CancellationTokenSource())

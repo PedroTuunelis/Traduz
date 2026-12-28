@@ -19,6 +19,8 @@ namespace Traduz {
       var buf=new StringBuilder(128);int size;
       if(!GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),2,buf,256,out size) || buf.ToString()!=name)
         throw new Exception("Isolamento indisponível.");
+      // Os testes históricos verificam os textos em português, inclusive no CI em inglês.
+      Thread.CurrentThread.CurrentUICulture=System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
       Console.WriteLine("Desktop isolado confirmado");
       test();
     }

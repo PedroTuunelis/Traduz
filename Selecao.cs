@@ -336,8 +336,8 @@ namespace Traduz {
       }
       Text=TextoSelecionado(atual);
       campo=atual;
-      SomenteLeitura=!campo.Editavel || !campo.PosicaoValida || String.IsNullOrWhiteSpace(campo.Id) ||
-        !Linha(Text) || !PermiteEscrita();
+      SomenteLeitura=!campo.Editavel || String.IsNullOrWhiteSpace(campo.Id) ||
+        !Linha(Text) || !campo.ExtremosInteiros(Text) || !PermiteEscrita();
       return SomenteLeitura;
     }
     // A conexão pode demorar. Nunca trocar o texto já capturado por uma leitura posterior.
@@ -373,13 +373,8 @@ namespace Traduz {
         Func<IDisposable> protegerConta=null){
       Check();
       if(Gravando||campo==null)throw new TraduzError("Selecione outra mensagem.");
-      if(SomenteLeitura||!Linha(translation))
+      if(SomenteLeitura||!Linha(translation)||!campo.ExtremosInteiros(translation))
         throw Incerto("Use o painel para revisar a tradução.");
-      if(Campo.Nativo(ClassName(focus))){
-        string final=campo.Esperado(translation);
-        if(final==null||final.Replace("\n","\r\n").Length>Campo.Limite(focus))
-          throw Incerto("O texto pode ultrapassar o limite do campo.");
-      }
       if(clock==null)clock=Stopwatch.StartNew();
       await ConferirDestino();
       // A validação do cofre pode demorar. Mantenha a conta estável só até
@@ -390,6 +385,12 @@ namespace Traduz {
           await ConferirDestino();
           // Sem bloqueio real, a conta ainda pode ter mudado durante a leitura.
           if(protegerConta!=null&&guarda==null)antesDeInserir();
+        }
+        // O formulário pode ter reduzido o limite enquanto validávamos a conta.
+        if(Campo.Nativo(ClassName(focus))){
+          string final=campo.Esperado(translation);
+          if(final==null||final.Replace("\n","\r\n").Length>Campo.Limite(focus))
+            throw Incerto("O texto pode ultrapassar o limite do campo.");
         }
         Inserir(translation);
       }

@@ -30,6 +30,13 @@ namespace Traduz {
       IdiomaOrigem=idiomaOrigem??(idioma==principal?null:principal);
       Rotulos.Add("Inicial");Textos.Add(inicial);
     }
+    // Preserve as chaves de estilo usadas pelo motor e pelo histórico.
+    internal string Rotulo(int indice){
+      string chave=Rotulos[indice];
+      const string prefixo="Alternativa ";
+      return chave.StartsWith(prefixo,StringComparison.Ordinal)?
+        UI.F("Alternativa {0}",chave.Substring(prefixo.Length)):UI.T(chave);
+    }
     // A tentativa nova não altera o tom nem o aviso de uma revisão ainda aberta.
     internal Versoes Reutilizar(){
       var nova=new Versoes(Original,Textos[0],Idioma,false,TomInicial,Principal,IdiomaOrigem);
@@ -58,7 +65,7 @@ namespace Traduz {
     Versoes versoes;
     ToolStripItem rever;
     void ConfigurarVersoes(){
-      rever=new ToolStripMenuItem("Última tradução",null,(s,e)=>{
+      rever=new ToolStripMenuItem(UI.T("Última tradução"),null,(s,e)=>{
         if(!busy&&!quit&&versoes!=null){
           bandeja.Fechar();
           SynchronizationContext.Current.Post(_=>Reabrir(null,false),null);
@@ -113,7 +120,8 @@ namespace Traduz {
       var token=fonte.Token;
       string erro=null;
       try{
-        painel.Esperar(corrigir?"Corrigindo o original…":reversa?"Conferindo em "+Linguas.Texto(lista.Principal)+"…":estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
+        painel.Esperar(corrigir?"Corrigindo o original…":reversa?"Conferindo em {0}…":
+          estilo=="Alternativa"?"Criando outra versão…":"Ajustando o tom…");
         UpdateTip();
         if(warming){
           var conexaoAtual=preparo;
@@ -146,7 +154,7 @@ namespace Traduz {
       finally{
         fonte.Dispose();cancel=null;busy=false;
         if(!quit){
-          if(engine.ContaMudou){painel.Limpar();Esquecer();hint.Set(3,"A conta mudou. Reinicie o Traduz.","");}
+          if(engine.ContaMudou){painel.Limpar();Esquecer();hint.Set(3,UI.T("A conta mudou. Reinicie o Traduz."),"");}
           if(lista==versoes&&painel.Visible){
             if(revisao!=null&&corrigir)painel.MostrarCorrecao(revisao,engine.MotivoRevisao);
             else if(revisao!=null&&reversa)painel.MostrarReversa(revisao,engine.MotivoRevisao);

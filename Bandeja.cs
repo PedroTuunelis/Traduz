@@ -29,7 +29,7 @@ namespace Traduz {
     int instante;
     public Bandeja(NotifyIcon icone,ContextMenuStrip lista){
       menu=lista;tray=icone;
-      CreateHandle(new CreateParams{Caption="Traduz · Menu",Style=unchecked((int)0x80000000),ExStyle=0x80});
+      CreateHandle(new CreateParams{Caption=UI.T("Traduz · Menu"),Style=unchecked((int)0x80000000),ExStyle=0x80});
       menu.AutoClose=true;menu.Closed+=AoFechar;
       tray.MouseDown+=AoPressionar;tray.MouseUp+=AoSoltar;
       vigia.Tick+=Verificar;

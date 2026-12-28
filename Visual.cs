@@ -167,6 +167,14 @@ namespace Traduz {
     }
     internal const TextFormatFlags Flags=TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
     internal static void Label(Graphics g,string s,Font f,Color color,Rectangle rect,TextFormatFlags extra){
+      // Respeite a direção dos rótulos em árabe sem inverter atalhos e números.
+      if(UI.Codigo=="AR"&&!String.IsNullOrEmpty(s)){
+        for(int i=0;i<s.Length;i++){
+          if(!Char.IsLetter(s[i]))continue;
+          if(s[i]>='\u0600'&&s[i]<='\u06ff')extra|=TextFormatFlags.RightToLeft;
+          break;
+        }
+      }
       // DT_VCENTER só tem efeito em uma linha. Centralize o bloco completo
       // quando o texto precisar quebrar, com a mesma largura usada no desenho.
       if((extra&TextFormatFlags.WordBreak)!=0){
@@ -335,7 +343,7 @@ namespace Traduz {
         int sinal=DroppedDown?-1:1;
         using(var pen=Visual.Stroke(tema.sub,1.6f*z))
           g.DrawLines(pen,new[]{new Point(x-r,y-sinal*r/2),new Point(x,y+sinal*r/2),new Point(x+r,y-sinal*r/2)});
-        string texto=SelectedIndex<0?(Enabled?"Selecione…":"—"):Text;
+        string texto=SelectedIndex<0?(Enabled?UI.T("Selecione…"):"—"):Text;
         Visual.Label(g,texto,Font,Enabled&&SelectedIndex>=0?tema.fg:tema.sub,new Rectangle(D(11),0,Width-D(38),Height),
           TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
       }
@@ -366,7 +374,9 @@ namespace Traduz {
         if(Char.IsSurrogate(c))i++;
       }
       int largura=Math.Min(limite.Width,(int)(398*escala));
-      int livre=largura-(int)Math.Ceiling(202*escala);
+      int livre;
+      using(var fonteAcao=Visual.Face(14*escala,true))
+        livre=largura-Margem(escala,LarguraBotao(7,escala,fonteAcao));
       if(livre<(int)(125*escala))return Size.Empty;
       using(var fonte=Visual.Face(15*escala,true)){
         var bloco=TextRenderer.MeasureText(texto,fonte,new Size(livre,Int32.MaxValue),Visual.Flags|TextFormatFlags.WordBreak);
@@ -399,10 +409,21 @@ namespace Traduz {
     bool Interativo{get{return ComBotao||(protegerClique!=null&&protegerClique.Enabled);}}
     internal Rectangle BotaoCancelar{get{return state==1?BotaoAtual:Rectangle.Empty;}}
     internal Rectangle BotaoAjustar{get{return state==4?BotaoAtual:Rectangle.Empty;}}
-    Rectangle BotaoAtual{get{return Botao(ClientSize,z,state);}}
-    static Rectangle Botao(Size size,float z,int tipo){
-      int largura=tipo==4?88:112;
-      return new Rectangle(size.Width-(int)((largura+14)*z),(size.Height-(int)(36*z))/2,(int)(largura*z),(int)(36*z));
+    int larguraBotao;
+    Rectangle BotaoAtual{get{return Botao(ClientSize,z,larguraBotao);}}
+    static string Acao(int tipo,bool solicitado){
+      return UI.T(tipo==7?"Traduzir":tipo==6?"Tentar de novo":tipo==4?"Ajustar":solicitado?"Cancelando…":"Cancelar");
+    }
+    static int LarguraBotao(int tipo,float z,Font fonte){
+      int largura=TextRenderer.MeasureText(Acao(tipo,false),fonte,Size.Empty,Visual.Flags).Width;
+      if(tipo==1)largura=Math.Max(largura,TextRenderer.MeasureText(Acao(tipo,true),fonte,Size.Empty,Visual.Flags).Width);
+      return Math.Max((int)((tipo==4?88:112)*z),largura+(int)Math.Ceiling(12*z));
+    }
+    static int Margem(float z,int largura){
+      return Math.Max((int)Math.Ceiling(202*z),largura+(int)Math.Ceiling(90*z));
+    }
+    static Rectangle Botao(Size size,float z,int largura){
+      return new Rectangle(size.Width-largura-(int)(14*z),(size.Height-(int)(36*z))/2,largura,(int)(36*z));
     }
     protected override bool ShowWithoutActivation{get{return true;}}
     protected override CreateParams CreateParams{
@@ -475,9 +496,9 @@ namespace Traduz {
       if(state==7){label="";AccessibleDescription="";AccessibleName=Text="Traduz";}
     }
     int Intervalo{get{return state==1||state==5?(animate?40:250):state==4||state==6||state==7?55:duracao;}}
-    internal static Size Measure(float scale,string text,bool stamp,int limit){
+    internal static Size Measure(float scale,string text,bool stamp,int limit,int largura=0){
       using(var f=Visual.Face(15*scale,true)){
-        int margin=(int)Math.Ceiling(scale*(stamp?202:77));
+        int margin=stamp?Margem(scale,largura):(int)Math.Ceiling(scale*77);
         int width=Math.Min(limit,stamp?(int)(scale*398):Math.Max((int)(scale*302),TextRenderer.MeasureText(text,f).Width+margin));
         int y=TextRenderer.MeasureText(text,f,new Size(Math.Max(1,width-margin),1000),Visual.Flags|TextFormatFlags.WordBreak).Height;
         return new Size(width,Math.Max((int)(scale*72),y+(int)(scale*47)));
@@ -498,18 +519,21 @@ namespace Traduz {
         if(size.IsEmpty)
           throw new TraduzError("Não consigo mostrar a seleção inteira. Selecione um trecho menor ou mais simples.");
       }
-      tick.Stop();state=type;label=title;value=timing??"";clock.Restart();operacao=source;Text=type==7?"Traduz · Confirmar seleção":"Traduz · "+title;
+      tick.Stop();state=type;label=title;value=timing??"";clock.Restart();operacao=source;
+      Text="Traduz · "+(type==7?UI.T("Confirmar seleção"):UI.T(title));
       AccessibleName=Text;
-      AccessibleDescription=type==6?"Tentar de novo com a mesma seleção. Esc para fechar.":type==1?"Pressione Esc para cancelar.":type==4?"Ajustar versões e tons. Esc para fechar.":value;
+      AccessibleDescription=type==6?UI.T("Tentar de novo com a mesma seleção. Esc para fechar."):
+        type==1?UI.T("Pressione Esc para cancelar."):type==4?UI.T("Ajustar versões e tons. Esc para fechar."):value;
       if(novo||type!=1)requested=pressed=hover=false;
       if(IsHandleCreated)UpdateStyles();
-      if(type==7)AccessibleDescription="Traduzir no painel com "+value+". Esc para cancelar. "+title;
+      if(type==7)AccessibleDescription=UI.F("Traduzir no painel com {0}. Esc para cancelar.",value)+" "+title;
       if(Changed!=null)Changed(type,type==7?"Confirmar seleção":title);
       if(z!=scale){
         DisposeFonts();z=scale;
         body=Visual.Face(15*z,true);small=Visual.Face(13*z,false);num=Visual.Face(14*z,true);
       }
-      if(type!=7)size=Measure(z,label,ComBotao||value!="",Math.Min((int)(425*z),a.Width-2*margin));
+      larguraBotao=ComBotao?LarguraBotao(type,z,type==6?small:num):0;
+      if(type!=7)size=Measure(z,Mensagem(type,label),ComBotao||value!="",Math.Min((int)(425*z),a.Width-2*margin),larguraBotao);
       theme=Visual.Theme.Current();BackColor=theme.screen;
       Bounds=ancora.Posicionar(size.Width,size.Height,margin);
       if(Region==null||regionSize!=size){
@@ -533,7 +557,7 @@ namespace Traduz {
     protected override void OnPaint(PaintEventArgs e){
       long ms=(operacao??clock).ElapsedMilliseconds;
       float passo=confirmacao.IsRunning?Math.Min(1f,confirmacao.ElapsedMilliseconds/155f):1f;
-      if(theme!=null)PaintHud(e.Graphics,ClientSize,z,theme,state,label,state==1?Program.Seconds(ms):value,animate?ms:0,Leitura,hover,pressed,requested,body,small,num,IdiomaResultado,passo);
+      if(theme!=null)PaintHud(e.Graphics,ClientSize,z,theme,state,label,state==1?Program.Seconds(ms):value,animate?ms:0,Leitura,hover,pressed,requested,body,small,num,IdiomaResultado,passo,larguraBotao);
     }
     internal static void Draw(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms){
       Draw(g,size,scale,t,kind,text,stamp,ms,false);
@@ -544,7 +568,12 @@ namespace Traduz {
       using(var num=Visual.Face(14*scale,true))
         PaintHud(g,size,scale,t,kind,text,stamp,ms,leitura,false,false,false,f,small,num,idioma);
     }
-    static void PaintHud(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms,bool leitura,bool hover,bool pressed,bool requested,Font f,Font small,Font num,string idioma,float passo=1f){
+    // A seleção deve permanecer idêntica à prévia medida, mesmo quando coincide com um rótulo.
+    static string Mensagem(int tipo,string texto){
+      if(tipo==7)return texto;
+      return UI.T(tipo==4&&texto=="Versões"?"Tradução disponível":texto);
+    }
+    static void PaintHud(Graphics g,Size size,float scale,Visual.Theme t,int kind,string text,string stamp,long ms,bool leitura,bool hover,bool pressed,bool requested,Font f,Font small,Font num,string idioma,float passo=1f,int larguraBotao=0){
       int w=size.Width,h=size.Height;float z=scale;
       bool cancelado=kind==3&&text.StartsWith("Cancelado");
       bool warn=kind==3||kind==6||kind==7||text.StartsWith("Confira");
@@ -584,21 +613,22 @@ namespace Traduz {
       g.Restore(save);
       int x=(int)(57*z),right=w-(int)(16*z);
       var destino=(kind==2||kind==4)&&Linguas.Valido(idioma)?Linguas.Nome(idioma):null;
-      var caption=kind==7?"Confirmar · "+stamp:kind==5?"Preferências":destino??(leitura?"Leitura":"Traduz");
+      var caption=kind==7?UI.F("Confirmar · {0}",stamp):kind==5?UI.T("Preferências"):destino??(leitura?UI.T("Leitura"):"Traduz");
       var single=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
       int y=(int)(12*z),line=(int)(20*z);
       if(kind==1||kind==4||kind==6||kind==7){
-        var b=Botao(size,z,kind);right=b.Left-(int)(12*z);
+        if(larguraBotao==0)larguraBotao=LarguraBotao(kind,z,kind==6?small:num);
+        var b=Botao(size,z,larguraBotao);right=b.Left-(int)(12*z);
         bool hot=hover&&!requested;
         bool principal=(kind==6||kind==7)&&!requested;
         Color fundo=hc?(hot?SystemColors.Highlight:SystemColors.ButtonFace):
           principal?(hot?Visual.Mix(t.ink,t.signal,.18f):t.ink):hot?t.screenHover:t.screen;
         Color tinta=hc?(hot?SystemColors.HighlightText:SystemColors.ControlText):requested?t.muted:principal?t.screen:t.ink;
         Visual.Botao(g,b,fundo,hc?t.ink:principal?Color.Transparent:hot?t.muted:Visual.Mix(t.line,t.muted,.33f),z,pressed,true);
-        string acao=kind==7?"Traduzir":kind==6?"Tentar de novo":kind==4?"Ajustar":requested?"Cancelando…":"Cancelar";
+        string acao=Acao(kind,requested);
         Visual.Label(g,acao,kind==6?small:num,tinta,b,TextFormatFlags.HorizontalCenter|single);
         int largura=Math.Max(1,right-x);
-        if(kind==7&&TextRenderer.MeasureText(caption,small).Width>largura)caption="Confirmar seleção";
+        if(kind==7&&TextRenderer.MeasureText(caption,small).Width>largura)caption=UI.T("Confirmar seleção");
         if(kind!=7&&!String.IsNullOrEmpty(stamp))caption+="  ·  "+stamp;
         Visual.Label(g,caption,small,t.muted,new Rectangle(x,y,largura,line),single);
       }else{
@@ -608,7 +638,7 @@ namespace Traduz {
           Visual.Label(g,stamp,num,accent,new Rectangle(right-span,0,span,h),TextFormatFlags.Right|TextFormatFlags.SingleLine);right-=span;
         }
       }
-      Visual.Label(g,versoes?"Tradução disponível":text,f,t.ink,new Rectangle(x,(int)(32*z),Math.Max(1,right-x),h-(int)(45*z)),kind!=7&&h<=(int)(72*z)?single:TextFormatFlags.WordBreak);
+      Visual.Label(g,Mensagem(kind,text),f,t.ink,new Rectangle(x,(int)(32*z),Math.Max(1,right-x),h-(int)(45*z)),kind!=7&&h<=(int)(72*z)?single:TextFormatFlags.WordBreak);
     }
     void DisposeFonts(){
       if(body!=null){body.Dispose();small.Dispose();num.Dispose();}

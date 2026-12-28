@@ -49,14 +49,14 @@ namespace Traduz {
         var dado=itens[i];
         // Não colocar trechos no menu, nem manter referências aos textos ao fechar.
         var chave=dado.Id;
-        string rotulo=(i+1)+"    "+dado.Hora+"    "+(dado.Lista.Correcao?"Correção":dado.Lista.Idioma);
+        string rotulo=(i+1)+"    "+dado.Hora+"    "+(dado.Lista.Correcao?UI.T("Correção"):dado.Lista.Idioma);
         historico.DropDownItems.Add(rotulo,null,(o,e)=>{
           bandeja.Fechar();
           SynchronizationContext.Current.Post(_=>Reabrir(chave,false),null);
         });
       }
       historico.DropDownItems.Add(new ToolStripSeparator());
-      historico.DropDownItems.Add("Limpar histórico",null,(o,e)=>{if(!busy){painel.Limpar();Esquecer();}});
+      historico.DropDownItems.Add(UI.T("Limpar histórico"),null,(o,e)=>{if(!busy){painel.Limpar();Esquecer();}});
     }
     async void Reabrir(long? chave,bool peloAviso){
       if(quit||busy||configurando||paused||chave.HasValue&&!perfil.Historico)return;
@@ -118,7 +118,7 @@ namespace Traduz {
       iniciarAtivo=Inicializacao.Ativa();
       if(perfil.Valido&&perfil.Iniciar!=iniciarAtivo)
         perfil=new Perfil(perfil.Conta,perfil.Modelo,perfil.Esforco,perfil.Tom,perfil.Regiao,perfil.Contexto,
-          perfil.Glossario,perfil.Formalidade,perfil.Discreto,perfil.Historico,iniciarAtivo,perfil.Idiomas);
+          perfil.Glossario,perfil.Formalidade,perfil.Discreto,perfil.Historico,iniciarAtivo,perfil.Idiomas,perfil.Interface);
     }
     partial void PerfilAlterado(Perfil anterior){
       if(anterior.Conta!=perfil.Conta||anterior.Modelo!=perfil.Modelo||anterior.Esforco!=perfil.Esforco||

@@ -1,5 +1,39 @@
 # Traduz
 
+[Português](#português) · [Release notes](NOTAS.md) · [Privacy](PRIVACIDADE.md) · [MIT license](LICENSE.txt)
+
+**Select text and press Insert.** Traduz runs in the Windows tray. It can replace a draft in a verified text field or show a translation beside a message you are reading. You decide when to send it.
+
+![An original sentence and two Spanish translations in the Traduz review panel](docs/traduz.png)
+
+## Get started
+
+You need Windows x64, .NET Framework 4.8, internet access and an eligible ChatGPT account. Traduz is free. Translations and revisions can use your ChatGPT allowance or credits.
+
+1. Look for the signed portable ZIP in [Releases](https://github.com/PedroTuunelis/Traduz/releases). Extract all six files, check the digital signature of **Traduz.exe** and open it. If the release is unavailable, [build from source](#build-from-source).
+2. Choose **Continue with ChatGPT** and authorize access in your browser. Open **Practice shortcut** in the tray menu to try two examples locally without using your quota.
+3. In **Preferences → Languages**, choose your primary language and two translation targets. The defaults are Brazilian Portuguese, Spanish and English. For an English draft in a Spanish conversation, set English as primary and select Spanish in the tray.
+4. Select a short draft and press **Insert**. Select a received message in another language and use the same shortcut to read it in your primary language. **Esc** cancels a pending request. **Last translation** reopens the comparison.
+
+The interface follows the Windows display language and falls back to English. To override it, choose **Preferences → Languages → Interface language** and save. This setting is independent of translation targets. Available interfaces include Arabic, Brazilian Portuguese, Dutch, English, French, German, Hindi, Italian, Japanese, Korean, Russian, Simplified Chinese and Spanish.
+
+### Before sharing text
+
+Traduz sends the selected text and matching glossary terms to OpenAI for translation. Only use text you have permission to share. Some editors require a clipboard copy. When that copy is the only source, review the entire selection before confirming. The copied text can remain on the clipboard even if you cancel. Check important details before sending. If the field or selection cannot be verified, Traduz may show a review panel or stop.
+
+### Build from source
+
+Run these commands from a reviewed checkout in PowerShell on Windows.
+
+```powershell
+.\Build.ps1
+.\bin\Traduz.exe
+```
+
+For offline tests, run `.\Build.ps1 -Test -WindowsTest -MenuTest`. The [development guide](CONTRIBUTING.md) and [support instructions](SUPORTE.md) are in Portuguese.
+
+## Português
+
 **Selecione uma frase. Aperte Insert. Continue na conversa.**
 
 Tradutor para Windows que distingue o rascunho que você está escrevendo da mensagem que recebeu. Feito por **Tuunelis** em C# e WinForms.
@@ -9,8 +43,6 @@ Tradutor para Windows que distingue o rascunho que você está escrevendo da men
 **Versão 1.0.0 · Windows x64 · .NET Framework 4.8**
 
 O Traduz é gratuito. Para traduzir, você precisa de internet e de uma conta elegível do ChatGPT. Cada pedido pode consumir franquia ou créditos.
-
-![Demonstração do Traduz com a frase original, duas versões em espanhol e opções de tom](docs/traduz.png)
 
 ## Como começar
 
@@ -28,6 +60,8 @@ O [guia rápido](GUIA.md) explica como configurar o glossário, recuperar o orig
 | Um rascunho no idioma principal | O Traduz usa o destino escolhido na bandeja. Se confirmar o campo e a seleção, substitui o trecho curto e de uma linha. |
 | Uma mensagem recebida em outro idioma, fora de um campo editável | O Traduz mostra a tradução no idioma principal. O texto da página permanece intacto. |
 | Várias linhas ou um campo incerto | Quando consegue validar o trecho, abre o painel para revisão. Se a seleção mudou, interrompe a operação. |
+
+A interface acompanha o idioma de exibição do Windows. Se ele não estiver entre as 13 opções, o Traduz usa inglês. Para mudar só os menus e avisos, abra **Preferências → Idiomas → Idioma da interface**, escolha uma opção e salve.
 
 Em **Preferências → Idiomas**, escolha um idioma principal e dois secundários entre [13 idiomas](Idiomas.cs). O padrão é português brasileiro com espanhol e inglês na bandeja. Se o texto estiver em qualquer outro idioma, o Traduz tenta identificá-lo e traduz para o principal.
 
@@ -70,7 +104,3 @@ flowchart LR
 - [Seleção](Selecao.cs) e [campo](Campo.cs) usam Windows UI Automation. Se o controle não expuser a seleção e a origem for compatível, o Traduz pode simular Ctrl + C uma vez e conferir [a nova cópia](CopiaRecente.cs). Quando só a cópia informa o texto, o Traduz pede sua confirmação antes de enviá-lo à OpenAI. O resultado aparece só no painel. A cópia pode entrar no histórico do Windows ou substituir o conteúdo anterior, mesmo após cancelar. A escrita usa entrada Unicode.
 - [Conta](Conta.cs) guarda a sessão por usuário do Windows. O [motor](Motor.cs) confere o catálogo e só aceita uma resposta final completa. Falhas não disparam novo pedido de tradução automaticamente.
 - [Testes](CONTRIBUTING.md) cobrem seleção, cancelamento, interface, autenticação simulada, respostas parciais e integração com WebView2. O [grafo](Grafo.ps1) reúne os resultados e impede o empacotamento completo se faltar uma etapa.
-
-## English
-
-A Windows tray translator for Portuguese speakers. Select text and press **Insert**. Choose a primary language and two targets from 13 languages. The defaults are Brazilian Portuguese, Spanish and English. Short drafts in verified fields can be replaced inline. Received messages stay intact. Compare tone variants and review back-translations before sending. Built with C#, WinForms and Windows UI Automation. Independent project under the MIT license.

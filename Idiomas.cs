@@ -2,19 +2,12 @@ using System;
 
 namespace Traduz {
   // Códigos ISO 639-1. "PT" e "ZH" têm variantes explícitas no pedido ao motor.
-  internal sealed class Linguas {
+  internal sealed partial class Linguas {
     static readonly string[] codigos={"PT","ES","EN","FR","DE","IT","ZH","JA","KO","RU","AR","HI","NL"};
-    static readonly string[] nomes={"Português","Espanhol","Inglês","Francês","Alemão","Italiano","Chinês",
-      "Japonês","Coreano","Russo","Árabe","Hindi","Holandês"};
     static readonly string[] nomesIngles={"Brazilian Portuguese","Spanish","English","French","German","Italian",
       "Simplified Chinese","Japanese","Korean","Russian","Modern Standard Arabic","Hindi","Dutch"};
     internal static string[] Codigos{get{return (string[])codigos.Clone();}}
     internal static bool Valido(string codigo){return Array.IndexOf(codigos,codigo)>=0;}
-    internal static string Nome(string codigo){
-      int i=Array.IndexOf(codigos,codigo);
-      return i<0?"":nomes[i];
-    }
-    internal static string Texto(string codigo){return Nome(codigo).ToLowerInvariant();}
     internal static string Ingles(string codigo){
       int i=Array.IndexOf(codigos,codigo);
       if(i<0)throw new ArgumentException("Idioma inválido.","codigo");

@@ -15,6 +15,7 @@
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Net.Http"/><Reference Include="System.Security"/><Reference Include="System.Drawing"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.Web.Extensions"/>
     <Reference Include="WindowsBase"/><Reference Include="UIAutomationClient"/><Reference Include="UIAutomationTypes"/>
+    <Compile Include="Interface.cs"/><Compile Include="Textos.cs"/>
     <Compile Include="Aplicativo.cs"/><Compile Include="Atalho.cs"/><Compile Include="Bandeja.cs"/><Compile Include="Campo.cs"/><Compile Include="Idiomas.cs"/><Compile Include="Motor.cs"/>
     <Compile Include="Selecao.cs"/><Compile Include="Visual.cs"/><Compile Include="MenuVisual.cs"/><Compile Include="Leitura.cs"/><Compile Include="Versao.cs"/>
     <Compile Include="Versoes.cs"/><Compile Include="Pratica.cs"/>

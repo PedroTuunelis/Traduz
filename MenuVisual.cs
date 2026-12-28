@@ -60,7 +60,7 @@ namespace Traduz {
       Theme tema;
       float z;
       Font detalhe;
-      int larguraMenu,inicio;
+      int larguraMenu,inicio,coluna;
       int D(int n){return (int)Math.Round(n*z);}
       internal Idiomas(bool usarSegundo,Action<bool> mudou){
         AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;TabStop=true;
@@ -80,9 +80,8 @@ namespace Traduz {
       internal void Configurar(Linguas idiomas){
         principal=Linguas.Nome(idiomas.Principal);
         string origem=Linguas.Texto(idiomas.Principal);
-        AccessibleName="Traduzir do "+origem+" para";
-        AccessibleDescription="Textos em outros idiomas são traduzidos para o "+origem+
-          ". Use as setas esquerda e direita para escolher o destino.";
+        AccessibleName=UI.F("Traduzir do {0} para",origem);
+        AccessibleDescription=UI.F("Textos em outros idiomas são traduzidos para o {0}. Use as setas esquerda e direita para escolher o destino.",origem);
         primeiro.Text=primeiro.AccessibleName=Linguas.Nome(idiomas.Primeiro);
         segundo.Text=segundo.AccessibleName=Linguas.Nome(idiomas.Segundo);
         Invalidate(true);
@@ -104,6 +103,14 @@ namespace Traduz {
       protected override bool ProcessCmdKey(ref Message m,Keys k){
         return Tecla(k)||base.ProcessCmdKey(ref m,k);
       }
+      internal int Medir(float scale,Font titulo,Font normal,Font menor){
+        int rotulo=Math.Max(TextRenderer.MeasureText(principal,normal,Size.Empty,Flags).Width,
+          TextRenderer.MeasureText(UI.T("Outros idiomas"),menor,Size.Empty,Flags).Width);
+        coluna=Math.Max((int)Math.Round(121*scale),rotulo+(int)Math.Ceiling(29*scale));
+        int destino=Math.Max(TextRenderer.MeasureText(primeiro.Text,titulo,Size.Empty,Flags).Width,
+          TextRenderer.MeasureText(segundo.Text,titulo,Size.Empty,Flags).Width);
+        return coluna+2*destino+(int)Math.Ceiling(53*scale);
+      }
       internal void Ajustar(Theme t,float scale,Font titulo,Font normal,Font menor,int largura,bool curto,bool regra){
         tema=t;z=scale;larguraMenu=largura;compacto=curto;separar=regra;
         BackColor=t.bg;ForeColor=t.fg;Font=normal;detalhe=menor;
@@ -117,7 +124,7 @@ namespace Traduz {
         if(tema==null)return;
         inicio=Math.Max(0,D(18)-Left);
         int fim=Math.Min(Width,larguraMenu-D(18)-Left);
-        int gap=D(5),x=inicio+D(121);
+        int gap=D(5),x=inicio+coluna;
         int largura=Math.Max(1,(fim-x-gap)/2),topo=D(compacto?4:9),h=D(compacto?32:40);
         primeiro.Bounds=new Rectangle(x,topo,largura,h);
         segundo.Bounds=new Rectangle(x+largura+gap,topo,largura,h);
@@ -134,7 +141,7 @@ namespace Traduz {
         int seta=primeiro.Left-D(23),col=seta-inicio-D(4);
         int destino=primeiro.Left+Math.Max(0,(primeiro.Width-TextRenderer.MeasureText(g,primeiro.Text,primeiro.Font,Size.Empty,Flags).Width)/2);
         Label(g,principal,Font,tema.fg,new Rectangle(inicio,cima-D(12),col,D(24)),TextFormatFlags.SingleLine);
-        Label(g,"Outros idiomas",detalhe,tema.sub,new Rectangle(inicio,baixo-D(12),col,D(24)),TextFormatFlags.SingleLine);
+        Label(g,UI.T("Outros idiomas"),detalhe,tema.sub,new Rectangle(inicio,baixo-D(12),col,D(24)),TextFormatFlags.SingleLine);
         Label(g,principal,detalhe,tema.sub,new Rectangle(destino,baixo-D(12),segundo.Right-destino,D(24)),TextFormatFlags.SingleLine);
         using(var p=Stroke(tema.sub,1.35f*z)){
           foreach(int y in new[]{cima,baixo}){
@@ -235,7 +242,7 @@ namespace Traduz {
         var st=m.Items["Estado"];
         if(st==null)return;
         // O estado normal cabe sob o nome. Erros e conflitos precisam de largura inteira.
-        bool pronto=st.Text=="Pronto para traduzir";
+        bool pronto=st.Text==UI.T("Pronto para traduzir");
         st.Available=!pronto;
         m.Items[0].AccessibleDescription=pronto?st.Text+" · "+m.Items[0].Tag:st.Text;
       }
@@ -251,7 +258,7 @@ namespace Traduz {
         abaixo=lado+larguraTecla>limite?D(42):0;
         return Math.Min(limite,lado+larguraTecla);
       }
-      static bool Recente(ToolStripItem it){return it.Text=="Última tradução"||it.Text=="Histórico temporário";}
+      static bool Recente(ToolStripItem it){return it.Text==UI.T("Última tradução")||it.Text==UI.T("Histórico temporário");}
       int Layout(ContextMenuStrip m,float scale,Size area,Theme theme,bool compacto){
         t=theme;m.BackColor=t.bg;m.ForeColor=t.fg;
         m.SuspendLayout();
@@ -268,7 +275,8 @@ namespace Traduz {
           foreach(ToolStripItem it in m.Items){
             it.AutoSize=false;
             it.Font=it.Name=="Titulo"?title:it.Name=="Estado"||Recente(it)?key:it.Name=="Aviso"?detail:body;
-            if(!it.Available||Mensagem(it)||it is IdiomaHost||it is ToolStripSeparator)continue;
+            if(!it.Available||Mensagem(it)||it is ToolStripSeparator)continue;
+            if(it is IdiomaHost){width=Math.Max(width,((IdiomaHost)it).Grupo.Medir(z,emphasis,key,detail));continue;}
             if(Recente(it))recentes=true;
             if(it.Name=="Titulo"){
               width=Math.Max(width,MedirCabecalho(it,limit));
@@ -348,37 +356,37 @@ namespace Traduz {
         var saved=g.Save();g.TranslateTransform(D(18),it.Height/2-D(9));g.ScaleTransform(z,z);
         using(var p=Stroke(fg,1.55f)){
           if(it.Name=="Estado"||it.Name=="Aviso"){
-            bool aviso=it.Name=="Aviso",pronto=!aviso&&texto.StartsWith("Pronto"),ocupado=!aviso&&texto.EndsWith("…");
+            bool aviso=it.Name=="Aviso",pronto=!aviso&&texto==UI.T("Pronto para traduzir"),ocupado=!aviso&&texto.EndsWith("…");
             p.Color=pronto?t.mint:ocupado?t.blue:t.gold;
             if(pronto)using(var b=new SolidBrush(p.Color))g.FillEllipse(b,5,5,8,8);
             else if(ocupado)g.DrawArc(p,4,4,10,10,-90,250);
-            else if(texto.StartsWith("Atalho pausado")){g.DrawLine(p,6,4,6,14);g.DrawLine(p,12,4,12,14);}
+            else if(texto==UI.T("Atalho pausado")){g.DrawLine(p,6,4,6,14);g.DrawLine(p,12,4,12,14);}
             else{g.DrawEllipse(p,2,2,14,14);g.DrawLine(p,9,5,9,9);g.DrawLine(p,9,12,9,12.5f);}
           }else if(it.Name=="Reconectar"){
             g.DrawArc(p,3,3,12,12,-14,338);g.DrawLines(p,new[]{new Point(10,5),new Point(14,5),new Point(14,1)});
-          }else if(texto=="Preferências"){
+          }else if(texto==UI.T("Preferências")){
             g.DrawLine(p,1.5f,5,4,5);g.DrawLine(p,8,5,16.5f,5);g.DrawEllipse(p,4,3,4,4);
             g.DrawLine(p,1.5f,13,10,13);g.DrawLine(p,14,13,16.5f,13);g.DrawEllipse(p,10,11,4,4);
-          }else if(texto=="Última tradução"){
+          }else if(texto==UI.T("Última tradução")){
             using(var quadro=Round(1.5f,2.8f,15,12.4f,2.3f))g.DrawPath(p,quadro);
             g.DrawLine(p,5,7,12,7);g.DrawLine(p,7,11,13,11);
-          }else if(texto.StartsWith("Histórico")){
+          }else if(texto==UI.T("Histórico temporário")){
             g.DrawArc(p,2,2,14,14,202,315);
             g.DrawLines(p,new[]{new Point(1,3),new Point(2,7),new Point(6,6)});
             g.DrawLines(p,new[]{new Point(9,5),new Point(9,9),new Point(12,11)});
-          }else if(texto.StartsWith("Conta")){
+          }else if(texto==UI.T("Conta ChatGPT")){
             g.DrawEllipse(p,6,2,6,6);g.DrawArc(p,3,10,12,10,180,180);
-          }else if(texto.StartsWith("Praticar")){
+          }else if(texto==UI.T("Praticar atalho")){
             using(var teclado=Round(1,3,16,12,2))g.DrawPath(p,teclado);
             g.DrawLine(p,6,12,12,12);
             foreach(int x in new[]{4,7,10,13})foreach(int y in new[]{6,9})g.DrawLine(p,x,y,x+.35f,y);
-          }else if(texto=="Diagnóstico"){
+          }else if(texto==UI.T("Diagnóstico")){
             g.DrawLines(p,new[]{new Point(1,10),new Point(5,10),new Point(8,3),new Point(11,15),new Point(14,9),new Point(17,9)});
-          }else if(texto.StartsWith("Pausar")){
+          }else if(texto==UI.F("Pausar {0}",atalho)){
             using(var b=new SolidBrush(fg)){g.FillRectangle(b,4,3,3,12);g.FillRectangle(b,11,3,3,12);}
           }
-          else if(texto.StartsWith("Retomar")||texto.StartsWith("Tentar"))g.DrawPolygon(p,new[]{new Point(5,3),new Point(14,9),new Point(5,15)});
-          else if(texto=="Sair"){
+          else if(texto==UI.F("Retomar {0}",atalho)||texto==UI.F("Tentar ativar {0}",atalho))g.DrawPolygon(p,new[]{new Point(5,3),new Point(14,9),new Point(5,15)});
+          else if(texto==UI.T("Sair")){
             g.DrawLines(p,new[]{new Point(8,2),new Point(3,2),new Point(3,16),new Point(8,16)});
             g.DrawLine(p,7,9,16,9);
             g.DrawLines(p,new[]{new Point(12,5),new Point(16,9),new Point(12,13)});
@@ -421,7 +429,7 @@ namespace Traduz {
           }
           end-=D(18);
         }
-        if(it.Text=="Preferências"&&it.Tag is string){
+        if(it.Text==UI.T("Preferências")&&it.Tag is string){
           int tom=Math.Min(D(118),TextRenderer.MeasureText(g,(string)it.Tag,detail,Size.Empty,Flags).Width+D(2));
           Label(g,(string)it.Tag,detail,selected?fg:t.sub,new Rectangle(end-tom,0,tom,h),TextFormatFlags.Right|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
           end-=tom+D(12);

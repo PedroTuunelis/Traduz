@@ -10,6 +10,12 @@ O Traduz é um aplicativo WinForms em C# 5 para Windows x64 com .NET Framework 4
 
 Mantenha uma única cópia de trabalho. Use o histórico do Git para consultar versões anteriores e grave os testes em `resultados-*/`. Guarde instaladores, backups e dados da conta fora do repositório.
 
+## Idioma da interface
+
+`Interface.cs` escolhe a cultura visual, com inglês como alternativa. `Textos.cs` tem uma linha por mensagem. A primeira coluna é a chave em português, as demais seguem a ordem de `UI.Codigos` sem `auto`. Preserve os parâmetros em todas as traduções. Use `UI.T` em rótulos e `UI.F` em frases com parâmetros. Mantenha seleções, respostas, valores do perfil e dados do protocolo fora do catálogo.
+
+Ao alterar textos, rode `.\Build.ps1 -MenuTest`. A suíte confere as culturas de exibição, os marcadores do catálogo, o tamanho dos rótulos, a persistência da escolha e a troca de idioma durante uma comparação.
+
 ## Começar
 
 ```powershell

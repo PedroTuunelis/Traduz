@@ -70,24 +70,24 @@ namespace Traduz {
       return v[Math.Max(0,(int)Math.Ceiling(p*v.Length)-1)];
     }
     static string Resumo(string nome,Queue<long> grupo){
-      return nome+" ("+grupo.Count+") · mediana "+Percentil(grupo,.5)+" ms · p95 "+Percentil(grupo,.95)+" ms";
+      return UI.F("{0} ({1}) · mediana {2} ms · p95 {3} ms",nome,grupo.Count,Percentil(grupo,.5),Percentil(grupo,.95));
     }
     internal string[] Linhas(){
       var v=new List<string>();
       v.Add("Traduz "+Application.ProductVersion);
       if(totais.Count>0){
-        v.Add(ultimoLocal?"Última em memória · ms":"Última com ChatGPT · ms");
-        v.Add("Seleção "+Leitura+"  ·  Espera "+Espera);
-        if(!ultimoLocal)v.Add("Catálogo "+Catalogo+"  ·  Primeiro texto "+PrimeiroTrecho);
-        v.Add("Resposta "+Motor+"  ·  Exibição "+Finalizacao);
+        v.Add(UI.T(ultimoLocal?"Última em memória · ms":"Última com ChatGPT · ms"));
+        v.Add(UI.F("Seleção {0}  ·  Espera {1}",Leitura,Espera));
+        if(!ultimoLocal)v.Add(UI.F("Catálogo {0}  ·  Primeiro texto {1}",Catalogo,PrimeiroTrecho));
+        v.Add(UI.F("Resposta {0}  ·  Exibição {1}",Motor,Finalizacao));
         if(rede.Count!=0)v.Add(Resumo("ChatGPT",rede));
-        if(memoria.Count!=0)v.Add(Resumo("Reuso",memoria));
-        v.Add("Reutilizações na sessão "+Acertos);
-      }else v.Add("Sem traduções nesta sessão");
-      v.Add("Falhas "+Falhas+"  ·  Canceladas "+Canceladas);
-      v.Add("Reconexões "+Conexoes);
+        if(memoria.Count!=0)v.Add(Resumo(UI.T("Reuso"),memoria));
+        v.Add(UI.F("Reutilizações na sessão {0}",Acertos));
+      }else v.Add(UI.T("Sem traduções nesta sessão"));
+      v.Add(UI.F("Falhas {0}  ·  Canceladas {1}",Falhas,Canceladas));
+      v.Add(UI.F("Reconexões {0}",Conexoes));
       using(var processo=Process.GetCurrentProcess())
-        v.Add("Aplicativo "+(processo.WorkingSet64/1048576)+" MiB");
+        v.Add(UI.F("Aplicativo {0} MiB",processo.WorkingSet64/1048576));
       return v.ToArray();
     }
   }

@@ -28,10 +28,11 @@ class Lab{
     if(!CreateProcess(path,"\""+path+"\" "+d,z,z,false,0x08000000,z,Environment.CurrentDirectory,ref si,out pi))throw new Exception("Process "+Marshal.GetLastWin32Error());
     // O processo cria um perfil a frio e executa todos os casos em sequência.
     // Com 4 GB, a guarda conjunta de 38 s encerrou o processo ainda em progresso.
-    // Os 90 s cobrem o laboratório inteiro. Cada leitura mantém o prazo do produto.
+    // Com a bateria de edição em input, textarea e conteúdo rico, o conjunto
+    // chegou a 83 s sob carga. Cada leitura mantém o prazo do produto.
     using(var proc=Process.GetProcessById(pi.pid)){
       var opened=proc.Handle;CloseHandle(pi.th);CloseHandle(pi.h);
-      if(!proc.WaitForExit(90000)){proc.Kill();return 2;}
+      if(!proc.WaitForExit(135000)){proc.Kill();return 2;}
       return proc.ExitCode;
     }
    }finally{CloseDesktop(desk);}
@@ -45,7 +46,7 @@ class Lab{
    f.Controls.Add(w);
    f.Shown+=async (s,evento)=>{
     try{
-     var env=await CoreWebView2Environment.CreateAsync(null,Environment.CurrentDirectory+@"\perfil-web-teste",new CoreWebView2EnvironmentOptions("--force-renderer-accessibility --disable-background-networking"));
+     var env=await CoreWebView2Environment.CreateAsync(null,Environment.CurrentDirectory+@"\perfil-web-teste",new CoreWebView2EnvironmentOptions("--force-renderer-accessibility --disable-background-networking --disable-sync --host-resolver-rules=\"MAP * ~NOTFOUND\""));
      await w.EnsureCoreWebView2Async(env);
      var page=new TaskCompletionSource<bool>();w.NavigationCompleted+=(sender,ev)=>page.TrySetResult(ev.IsSuccess);
      w.NavigateToString("<!doctype html><meta charset='utf-8'><main><h1>Exemplos</h1><section id='deep'><blockquote id='msg'>Oi, tudo bem? Como foi seu final de semana?</blockquote></section><aside><button id='pop'>Ações da seleção</button></aside><div contenteditable='true' role='textbox' aria-label='LabTraduz' id='box'><p>Rascunho de controle</p></div><input type=password id='pass'></main>");
@@ -214,6 +215,88 @@ class Lab{
             retorno.Trecho!=texto.Substring(0,tamanho))throw new Exception("Editor inesperado "+caso);
        }catch(TraduzError){if(caso!="mudou")throw;}
        Log("OK grupo externo para editor "+caso);
+     }
+     // Mesmo editor e valor aparente. A seleção pode atravessar formatação,
+     // conter uma menção protegida ou abranger só o texto vizinho.
+     // O DOM pode adiantar-se à árvore de acessibilidade. Aguarde o rótulo
+     // atualizado na mesma etapa, sem repetir a leitura do campo sob teste.
+     var sinal=await Task.Run(()=>AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants,
+       new PropertyCondition(AutomationElement.NameProperty,"Ações da seleção")));
+     if(sinal==null)throw new Exception("Marcador de acessibilidade ausente");
+     int sequencia=0;
+     Func<string,Task> executar=async js=>{
+       string marca="etapa "+(++sequencia);
+       if(await w.ExecuteScriptAsync("(()=>{"+js+";pop.setAttribute('aria-label','"+marca+"');return true;})()")!="true")
+         throw new Exception("DOM "+marca);
+       var espera=Stopwatch.StartNew();
+       while(await Task.Run(()=>sinal.Current.Name)!=marca){
+         if(espera.ElapsedMilliseconds>3000)throw new Exception("Acessibilidade "+marca);
+         await Task.Delay(35);
+       }
+     };
+     Func<string,Task<Campo>> selecionarELer=async js=>{
+       await executar(js);
+       return await ler();
+     };
+     foreach(string miolo in new[]{"<u>Maria</u>","<s>Maria</s>","<span style=color:red>Maria</span>",
+         "<span style=font-size:22px>Maria</span>","<span contenteditable=false>@Maria</span>",
+         "<span aria-hidden=true>oculto</span>","<a href=#>Maria</a>"}){
+       string montar="box.innerHTML='<p>Oi "+miolo+", tudo bem?</p>';box.focus();";
+       var rico=await selecionarELer(montar+"getSelection().selectAllChildren(box.firstChild)");
+       if(rico==null||rico.Editavel||rico.SolicitaCopia||!rico.Trecho.StartsWith("Oi ")||!rico.Trecho.EndsWith(", tudo bem?"))
+         throw new Exception("Conteúdo misto "+miolo);
+       var vizinho=await selecionarELer("getSelection().setBaseAndExtent(box.firstChild.firstChild,2,box.firstChild.firstChild,0)");
+       if(vizinho==null||!vizinho.Editavel||vizinho.Trecho!="Oi"||vizinho.Inicio!=0)
+         throw new Exception("Texto comum antes de "+miolo);
+       Log("OK seleção mista protegida e texto vizinho editável "+miolo);
+     }
+     foreach(string miolo in new[]{"<a href=#>Maria</a>","<span contenteditable=false>@Maria</span>"}){
+       var interno=await selecionarELer("box.innerHTML='<p>Oi "+miolo+", tudo bem?</p>';box.focus();"+
+         "const t=box.firstChild.children[0].firstChild;getSelection().setBaseAndExtent(t,1,t,4)");
+       if(interno==null||interno.Editavel||interno.Trecho!=(miolo.StartsWith("<a")?"ari":"Mar"))
+         throw new Exception("Seleção interna "+miolo);
+       Log("OK trecho dentro de link ou menção protegido "+miolo);
+     }
+     foreach(var par in new[]{"e\u0301","👩🏽‍💻","🇧🇷"}){
+       string antes="Oi "+par+" e Oi ";
+       string montar="box.textContent='"+antes+par+"!';box.focus();";
+       int inicio=antes.Length,meio=inicio+(char.IsSurrogatePair(par,0)?2:1),fim=inicio+par.Length;
+       var parcial=await selecionarELer(montar+"getSelection().setBaseAndExtent(box.firstChild,"+inicio+",box.firstChild,"+meio+")");
+       var completo=await selecionarELer("getSelection().setBaseAndExtent(box.firstChild,"+fim+",box.firstChild,"+inicio+")");
+       if(parcial==null||parcial.Inicio!=inicio||parcial.Trecho!=par.Substring(0,meio-inicio)||parcial.ExtremosInteiros(parcial.Trecho)||
+         completo==null||!completo.Editavel||completo.Inicio!=inicio||completo.Trecho!=par||!completo.ExtremosInteiros(par)||
+         completo.Esperado("sim")!=antes+"sim!")throw new Exception("Grafema repetido "+par);
+       Log("OK grafema inteiro e parcial na segunda ocorrência "+par);
+     }
+     foreach(string tag in new[]{"input","textarea"}){
+       string montar="const campo=document.createElement('"+tag+"');box.after(campo);campo.id='rasc';"+
+         "campo.value='👋 Oi, Oi!';campo.focus();campo.setSelectionRange(7,9,'backward')";
+       var normal=await selecionarELer(montar);
+       var outro=await selecionarELer("rasc.setSelectionRange(3,5)");
+       var mudou=await selecionarELer("rasc.value='👋 Ol, Oi!';rasc.setSelectionRange(7,9)");
+       var fixo=await selecionarELer("rasc.readOnly=true;rasc.setSelectionRange(7,9)");
+       if(normal==null||!normal.Editavel||normal.Trecho!="Oi"||normal.Inicio!=7||normal.Esperado("Olá")!="👋 Oi, Olá!"||
+          outro==null||!outro.Editavel||outro.Inicio!=3||normal.Mesmo(outro)||
+          mudou==null||!mudou.Editavel||mudou.Inicio!=7||normal.Mesmo(mudou)||
+          fixo==null||fixo.Editavel||fixo.Trecho!="Oi")throw new Exception("Mudança de seleção, contexto ou proteção em "+tag);
+       // Entrada restrita a esta instância local do Chromium, sem teclado
+       // do sistema. Confira no DOM e pela leitura real do provedor do editor.
+       foreach(int limite in new[]{11,10}){
+         var origem=await selecionarELer("rasc.readOnly=false;rasc.maxLength="+limite+";rasc.value='👋 Oi, Oi!';"+
+           "rasc.focus();rasc.setSelectionRange(7,9,'backward');window.edicoes=0;rasc.oninput=()=>edicoes++");
+         if(!normal.Mesmo(origem))throw new Exception("Origem antes da edição "+tag);
+         await w.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.insertText","{\"text\":\"Olá\"}");
+         string esperado=limite==11?"👋 Oi, Olá!":"👋 Oi, Ol!";
+         if(await w.ExecuteScriptAsync("edicoes===1&&rasc.value==='"+esperado+"'")!="true")
+           throw new Exception("Edição no DOM "+tag+" "+limite);
+         await executar("");
+         var lido=await Task.Run(()=>origem.Conteudo(ativo()));
+         if(lido==null||lido.Valor!=esperado||origem.TrechoGravado(lido.Valor,"Olá")!=(limite==11?"Olá":null))
+           throw new Exception("Comprovação da troca "+tag+" "+limite);
+         Log("OK "+tag+" edição da segunda ocorrência e conferência do limite "+limite);
+       }
+       await w.ExecuteScriptAsync("rasc.remove()");
+       Log("OK "+tag+" com emoji, seleção inversa, repetição, alteração ao lado e somente leitura");
      }
      ret=0;
     }catch(Exception ex){Log(ex);}finally{f.Close();}

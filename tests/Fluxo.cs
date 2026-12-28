@@ -31,11 +31,11 @@ namespace Traduz {
         if(caso=="conta")Conta.Ativa="outra-conta";
       };
     }
-    internal static void Simular(bool ler){
+    internal static void Simular(bool ler,string trecho=null){
       hasFocus=true;titulo="documento";duranteEntrada=null;Campo.SimularDepois=null;
       CopiaRecente.caso=null;
       estilo=ler?0:0x40000000;
-      string original=ler?"¡Hola!":"Oi";
+      string original=trecho??(ler?"¡Hola!":"Oi");
       f=new Campo{Id="abc",Editavel=!ler,Valor=original,Trecho=original,Inicio=0};
       Campo.Simular=()=>new Campo{Id="abc",Editavel=!ler,Valor=f.Valor,Inicio=0,Trecho=f.Trecho};
     }
@@ -128,6 +128,90 @@ namespace Traduz {
         System.IO.File.Delete(arquivo);
       }
     }
+    void SimularPerfil(Perfil novo){
+      var anterior=perfil;
+      perfil=novo;notice.Visible=false;PerfilAlterado(anterior);AplicarIdioma();
+      // MostrarPreferencias atualiza o estado da bandeja ao fechar o diálogo.
+      UpdateTip();
+    }
+    bool CampoVisivel(string valor,string nome){
+      foreach(Control c in painel.Controls)
+        if(c is TextBoxBase&&c.Visible&&c.Text==valor&&c.AccessibleName==nome)return true;
+      return false;
+    }
+    async System.Threading.Tasks.Task TestarIdiomaDaInterface(){
+      var anterior=perfil;
+      bool lado=segundo;
+      string modo=engine.TestMode;
+      int escritas=Selecao.Colagens,pedidos=MotorTest.Pedidos;
+      var idiomas=new Linguas("FR","JA","DE");
+      try{
+        painel.Limpar();Esquecer();
+        SimularPerfil(new Perfil(historico:true,idiomas:idiomas,idiomaInterface:"PT"));
+        TrocarIdioma(true);
+        // São dados do usuário e do motor, embora coincidam com chaves do catálogo.
+        Selecao.Simular(true,"Preferências");
+        engine.TestMode="bruto:FR>DE\nCancelar";Translate();await Aguardar(()=>!busy);
+        engine.TestMode="resultado:DE\nSalvar";
+        Clicar("Ajustes");Clicar("Informal");await Aguardar(()=>!busy);
+        engine.TestMode="resultado:FR\nFechar";
+        Clicar(UI.F("Conferir em {0}",Linguas.Texto("FR")));await Aguardar(()=>!busy);
+        Exigir(MotorTest.Pedidos==pedidos+3&&versoes.Atual==1&&
+          CampoVisivel("Fechar",UI.F("Conferência em {0}",Linguas.Texto("FR"))),
+          "prepara uma comparação em francês com a segunda versão em alemão");
+        pedidos=MotorTest.Pedidos;
+        SimularPerfil(new Perfil(historico:true,idiomas:idiomas,idiomaInterface:"EN"));
+        Exigir(UI.Codigo=="EN"&&painel.Text==UI.T("Traduz · Versões")&&
+          CampoVisivel("Salvar",UI.F("Em {0}",Linguas.Texto("DE"))+" · "+UI.T("Informal"))&&
+          CampoVisivel("Fechar",UI.F("Conferência em {0}",Linguas.Texto("FR")))&&
+          versoes.Original=="Preferências"&&versoes.Textos[0]=="Cancelar"&&Selecao.Valor=="Preferências",
+          "trocar a interface atualiza o painel aberto e preserva cada texto igual a uma chave");
+        menu.Show(new System.Drawing.Point(40,40));
+        Exigir(painel.Recolhida&&rever.Available&&rever.Enabled&&rever.Text==UI.T("Última tradução")&&
+          historico.Available&&historico.Text==UI.T("Histórico temporário")&&
+          preferencias.Text==UI.T("Preferências")&&status.Text==UI.T("Pronto para traduzir")&&
+          toggle.Text==UI.F("Pausar {0}",hot.Atual)&&menu.Items[0].Text.Contains(hot.Atual.ToString())&&hot.Registered,
+          "bandeja atualiza as ações e preserva o atalho ativo");
+        var opcoes=((ToolStripControlHost)lang).Control.Controls;
+        Exigir(segundo&&Preferencia.Ler(Preferencia.Arquivo)&&
+          lang.AccessibleName==UI.F("Traduzir do {0} para",Linguas.Texto("FR"))&&
+          opcoes[0].Text==Linguas.Nome("JA")&&!((RadioButton)opcoes[0]).Checked&&
+          opcoes[1].Text==Linguas.Nome("DE")&&((RadioButton)opcoes[1]).Checked,
+          "o seletor traduz os nomes e mantém o segundo destino marcado e salvo");
+        rever.PerformClick();await Aguardar(()=>!busy&&!menu.Visible&&painel.Visible&&!painel.Recolhida);
+        Exigir(versoes.Atual==1&&painel.Conteudo=="Salvar"&&
+          CampoVisivel("Fechar",UI.F("Conferência em {0}",Linguas.Texto("FR")))&&
+          MotorTest.Pedidos==pedidos&&Selecao.Colagens==escritas,
+          "Última tradução retoma a comparação sem reenviar nem inserir");
+        painel.Limpar();Selecao.Simular(true,"Bonjour!");engine.TestMode="directions";
+        SendMessage(hot.Handle,0x0312,(IntPtr)3911,(IntPtr)((int)Keys.Insert<<16));
+        await Aguardar(()=>!busy);
+        Exigir(MotorTest.Pedidos==pedidos+1&&painel.Conteudo=="Hallo!"&&versoes.Principal=="FR"&&
+          versoes.Idioma=="DE"&&Selecao.Valor=="Bonjour!"&&Selecao.Colagens==escritas,
+          "Insert continua traduzindo do principal para o destino escolhido após a troca");
+        painel.Limpar();menu.Show(new System.Drawing.Point(40,40));
+        Exigir(historico.DropDownItems.Count==4&&historico.DropDownItems[3].Text==UI.T("Limpar histórico")&&
+          !historico.DropDownItems[1].Text.Contains("Preferências")&&!historico.DropDownItems[1].Text.Contains("Salvar"),
+          "histórico mantém as duas entradas sem mostrar o texto no menu");
+        historico.ShowDropDown();historico.DropDownItems[1].PerformClick();
+        await Aguardar(()=>!busy&&!menu.Visible&&painel.Visible);
+        Exigir(versoes.Original=="Preferências"&&painel.Conteudo=="Salvar"&&versoes.Atual==1,
+          "histórico reabre a versão escolhida antes da troca de idioma");
+        Clicar(UI.F("Conferir em {0}",Linguas.Texto("FR")));await Aguardar(()=>!busy);
+        painel.Recolher();
+        SimularPerfil(new Perfil(historico:true,idiomas:idiomas,idiomaInterface:"PT"));
+        Exigir(UI.Codigo=="PT"&&rever.Text==UI.T("Última tradução")&&painel.Recolhida,
+          "alterar o idioma com a comparação recolhida mantém o painel em Retomar");
+        Clicar(UI.T("Retomar"));
+        Exigir(!painel.Recolhida&&painel.Conteudo=="Salvar"&&
+          CampoVisivel("Fechar",UI.F("Conferência em {0}",Linguas.Texto("FR")))&&
+          MotorTest.Pedidos==pedidos+1&&Selecao.Colagens==escritas,
+          "voltar a interface ao português preserva a conferência do histórico sem novo pedido ou escrita");
+      }finally{
+        bandeja.Fechar();painel.Limpar();Esquecer();SimularPerfil(anterior);
+        TrocarIdioma(lado);engine.TestMode=modo;Selecao.Simular(true);
+      }
+    }
     async System.Threading.Tasks.Task TestarSaida(TextBox editor){
       string conta=Conta.Ativa;
       foreach(string caso in new[]{"título","foco","parcial","conta","releitura final"}){
@@ -207,6 +291,7 @@ namespace Traduz {
           throw new Exception("Falha na leitura consecutiva "+i+" "+hint.Text);
       }
       Exigir(true,"10 acionamentos de Insert por WM_HOTKEY até o painel sem escrita");
+      await TestarIdiomaDaInterface();
       painel.Limpar();TrocarIdioma(true);await Aguardar(()=>ready.WaitOne(0));
       Exigir(segundo&&Preferencia.Ler(Preferencia.Arquivo),"salva inglês");
       Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
@@ -348,6 +433,16 @@ namespace Traduz {
       Selecao.Simular(false);Translate();await Aguardar(()=>!busy&&!warming);
       Exigir(!Conta.Conectada&&!ready.WaitOne(0)&&!status.Text.Contains("Pronto para traduzir")&&
         MotorTest.Pedidos==antesRecusa+1&&Selecao.Valor=="Oi","401 exige reconexão sem prontidão nem repetição");
+      var perfilRecusado=perfil;
+      try{
+        SimularPerfil(new Perfil(historico:true,discreto:true,idiomaInterface:"EN"));
+        Exigir(UI.Codigo=="EN"&&!Conta.Conectada&&!ready.WaitOne(0)&&status.Available&&
+          status.Text==UI.T("Abra Conta ChatGPT para entrar")&&hot.Registered&&
+          hot.Atual.Combinacao==(Keys.Control|Keys.Shift|Keys.Y)&&
+          menu.Items[0].AccessibleName==UI.F("Alterar atalho global. Atual {0}",hot.Atual)&&
+          MotorTest.Pedidos==antesRecusa+1&&Selecao.Valor=="Oi",
+          "trocar a interface após 401 mantém o aviso de entrada e não repete o pedido");
+      }finally{SimularPerfil(perfilRecusado);}
       Conta.Entrar(Conta.Ativa,CancellationToken.None);
       Preparar(false);await Aguardar(()=>ready.WaitOne(0));
       engine.TestMode="limite";
