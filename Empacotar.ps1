@@ -33,6 +33,9 @@ $pacotes = [ordered]@{
         'publicacao/Versao.ps1','publicacao/Conferir.ps1','publicacao/Assinar-Portatil.ps1','publicacao/ASSINATURA.md','tests/Medir.ps1',
         'AGENTS.md','.impeccable/design.json','.gitignore','.github/workflows/windows.yml','.github/ISSUE_TEMPLATE/bug.yml',
         'docs/index.html','docs/download.svg','docs/baixar.svg','docs/demo.gif','docs/traduz-en.png','docs/pratica-en.png','docs/COMPATIBILITY.md',
+        'docs/site.css','docs/site.js','docs/traduz.svg','docs/key.webp','docs/cover.jpg','docs/film.jpg',
+        'docs/traduz.mp4','docs/film-en.vtt','docs/film-pt.vtt',
+        'docs/dmsans.woff2','docs/dmsans-OFL.txt','docs/newsreader.woff2','docs/newsreader-OFL.txt',
         'docs/traduz.png','docs/conta.png','docs/pratica.png','CONTRIBUTING.md','SECURITY.md',
         'publicacao/Atualizar.ps1','publicacao/ATUALIZACAO.md','publicacao/Testar-Atualizacao.ps1',
         'publicacao/Editor.ps1','publicacao/Publicar.ps1','publicacao/Testar-Fluxo.ps1'

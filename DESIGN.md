@@ -26,6 +26,12 @@ typography:
   rotulo:
     fontFamily: "Segoe UI"
     fontSize: "14px"
+  site-corpo:
+    fontFamily: "DM Sans"
+    fontSize: "18px"
+  site-destaque:
+    fontFamily: "Newsreader"
+    fontStyle: "italic"
 rounded:
   controle: "6px"
   aviso: "14px"
@@ -55,6 +61,12 @@ O fundo ameixa e as letras marfim são constantes na leitura. Os comandos ficam 
 ## Typography
 
 Use Constantia na frase, na prática e no nome do produto. Reserve Segoe UI para rótulos e controles. Os tamanhos se referem a 96 dpi. A leitura longa passa para corpo menor e alinhamento à esquerda. O texto continua selecionável no controle nativo.
+
+## Site
+
+Na página pública, use DM Sans na navegação e no texto. Reserve Newsreader em itálico para o destaque nos títulos. As fontes e as duas licenças SIL estão em `docs/`. A tecla Insert do filme ganha o reflexo coral do aplicativo. No pôster e na reprodução, preserve a luz verde do comercial.
+
+O botão principal baixa o ZIP portátil. O filme abre com controles e legendas no idioma da página. O vídeo só carrega após a escolha de assistir. Os links `#film` e `#filme` do README abrem a capa em inglês e português, respectivamente. A captura do painel mostra o aplicativo real em uma seção separada.
 
 ## Layout
 

@@ -7,13 +7,16 @@
   <a href="https://github.com/PedroTuunelis/Traduz/releases/download/v1.0.0/Traduz-1.0.0-win-x64-portatil-sem-assinatura.zip"><img src="docs/download.svg" width="280" alt="Download for Windows x64 (portable ZIP)"></a>
 </p>
 <p align="center">
+  <a href="https://pedrotuunelis.github.io/Traduz/#en">Website</a> ·
+  <a href="https://pedrotuunelis.github.io/Traduz/#film">Watch the film (0:30)</a> ·
   <a href="#português">Português</a> ·
   <a href="GUIA.md">Quick guide</a> ·
-  <a href="docs/demo.gif">Watch the demo</a> ·
   <a href="https://github.com/PedroTuunelis/Traduz/releases/tag/v1.0.0">Release 1.0.0</a>
 </p>
 
-![Traduz translates a selected English draft into Spanish and offers a more formal version for comparison.](docs/traduz-en.png)
+<p align="center">
+  <a href="https://pedrotuunelis.github.io/Traduz/#film"><img src="docs/cover.jpg" width="100%" alt="Watch The shortest way, a 30-second Traduz film with English and Portuguese captions."></a>
+</p>
 
 **Traduz is a free, open-source Windows app by Tuunelis.** It lives in the system tray. Select a message someone sent you and the translation opens in a separate panel. In a supported editor, you can replace just the words you selected. You decide when to send.
 
@@ -26,6 +29,10 @@
 > **Privacy** · Traduz sends selected text and matching glossary terms to OpenAI. Only translate content you can share. A clipboard fallback can leave a copy in Windows, even after cancellation. [See how your data is handled](PRIVACIDADE.md).
 
 ## Using Traduz
+
+![Traduz translates a selected English draft into Spanish and offers a more formal version for comparison.](docs/traduz-en.png)
+
+[See the shortcut in action (GIF)](docs/demo.gif) · [Film file (MP4, 11 MB)](docs/traduz.mp4)
 
 | When you want to… | What to do |
 | --- | --- |
@@ -61,13 +68,16 @@ Selecione uma frase e aperte <kbd>Insert</kbd>. O Traduz mostra a tradução de 
   <a href="https://github.com/PedroTuunelis/Traduz/releases/download/v1.0.0/Traduz-1.0.0-win-x64-portatil-sem-assinatura.zip"><img src="docs/baixar.svg" width="280" alt="Baixar para Windows x64 (ZIP portátil)"></a>
 </p>
 <p align="center">
+  <a href="https://pedrotuunelis.github.io/Traduz/#pt">Site</a> ·
+  <a href="https://pedrotuunelis.github.io/Traduz/#filme">Ver o comercial (0:30)</a> ·
   <a href="GUIA.md">Guia rápido</a> ·
-  <a href="docs/demo.gif">Ver demonstração</a> ·
   <a href="https://github.com/PedroTuunelis/Traduz/releases/tag/v1.0.0">Versão 1.0.0</a> ·
   <a href="#traduz">English</a>
 </p>
 
 ![O Traduz compara a tradução inicial com outra versão em espanhol.](docs/traduz.png)
+
+[Ver o atalho em ação (GIF)](docs/demo.gif) · [Comercial em MP4 (11 MB)](docs/traduz.mp4)
 
 ### Primeiros passos
 

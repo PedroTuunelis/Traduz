@@ -17,7 +17,7 @@ function Assert-Arquivo([string]$Arquivo) {
 }
 function Get-Fontes {
   $paths=foreach($path in @($src,"$src\tests","$src\publicacao","$src\.github\workflows","$src\.github\ISSUE_TEMPLATE","$src\docs","$src\.impeccable")){
-    Get-ChildItem -LiteralPath $path -File | Where-Object Extension -in '.cs','.ico','.csproj','.ps1','.txt','.md','.png','.svg','.gif','.html','.yml','.gitignore','.json'
+    Get-ChildItem -LiteralPath $path -File | Where-Object Extension -in '.cs','.ico','.csproj','.ps1','.txt','.md','.png','.svg','.gif','.html','.yml','.gitignore','.json','.css','.js','.vtt','.mp4','.webp','.jpg','.woff2'
   }
   return (($paths|Sort-Object FullName|ForEach-Object {(Get-FileHash -LiteralPath $_.FullName).Hash}) -join '')
 }
