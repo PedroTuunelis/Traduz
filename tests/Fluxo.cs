@@ -33,10 +33,10 @@ namespace Traduz {
   sealed partial class TraduzApp {
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     void Exigir(bool ok,string caso){if(!ok)throw new Exception(caso+" "+status.Text+" "+hint.Text);Console.WriteLine("OK "+caso);}
-    async System.Threading.Tasks.Task Aguardar(Func<bool> pronto){
+    async System.Threading.Tasks.Task Aguardar(Func<bool> pronto,[System.Runtime.CompilerServices.CallerLineNumber] int linha=0){
       var sw=Stopwatch.StartNew();
       do{await System.Threading.Tasks.Task.Delay(10);}while(!pronto()&&sw.ElapsedMilliseconds<3400);
-      if(!pronto())throw new Exception("Espera em "+status.Text+" "+hint.Text);
+      if(!pronto())throw new Exception("Tempo de espera na linha "+linha+" de Fluxo.cs. "+status.Text+(hint.Visible?" "+hint.Text:""));
     }
     void Clicar(string nome){
       foreach(Control c in painel.Controls)if(c.Visible&&c.Enabled&&c.Text==nome){
@@ -366,8 +366,13 @@ namespace Traduz {
       Selecao.Simular(true);Translate();await Aguardar(()=>!busy);
       var revisao=versoes;painel.Recolher();
       using(var editorIsolado=new Form()){
-        editorIsolado.Show();editorIsolado.Activate();
-        await Aguardar(()=>!painel.ContainsFocus);
+        // A ativação de uma janela pode ser recusada no desktop isolado do CI.
+        // Transfira o foco entre controles da própria thread e confirme quem o recebeu.
+        var campoEditor=new TextBox();
+        editorIsolado.Controls.Add(campoEditor);
+        editorIsolado.Show();
+        campoEditor.Focus();
+        await Aguardar(()=>campoEditor.Focused&&!painel.ContainsFocus);
         Selecao.SimularGrupo("válida","Oi");Translate();await Aguardar(()=>!busy);
         Exigir(painel.Recolhida&&versoes==revisao&&painel.Conteudo=="Olá!","falha de captura mantém a revisão anterior");
         Selecao.Simular(false);Translate();await Aguardar(()=>!busy);
@@ -375,7 +380,10 @@ namespace Traduz {
           "novo rascunho não deixa Retomar ligado ao conjunto antigo");
         Reabrir(null,false);await Aguardar(()=>!busy);
         Exigir(painel.Conteudo=="¡Hola!"&&versoes.Original=="Oi","reabre somente a tradução correspondente ao rascunho");
-        editorIsolado.Activate();await Aguardar(()=>!painel.ContainsFocus);
+        campoEditor.Focus();
+        await Aguardar(()=>campoEditor.Focused&&!painel.ContainsFocus);
+        Exigir(painel.Visible&&painel.Conteudo=="¡Hola!"&&versoes!=null,
+          "foco real no editor mantém a revisão até a troca de conta");
         var antesTroca=MotorTest.Pedidos;var escritasAntesTroca=Selecao.Colagens;
         Selecao.Simular(false);var padrao=Campo.Simular;int leituras=0;
         Campo.Simular=()=>{
