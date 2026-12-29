@@ -1,24 +1,49 @@
 name: Bug report / Relatar uma falha
-description: Reproduce with fictional text. Use um exemplo inventado.
+description: Use fictional text to reproduce the problem. Use um exemplo inventado.
 body:
   - type: markdown
     attributes:
       value: |
-        Public report. Omit private text, account files, login links and credentials. Report vulnerabilities via SECURITY.md.
-        Relato público. Evite texto privado, arquivos da conta, links de login e credenciais. Para vulnerabilidades, siga SECURITY.md.
+        **This report is public.** Omit real conversations, screenshots with personal data, login links, session files and credentials. [Report security issues privately](https://github.com/PedroTuunelis/Traduz/blob/main/SECURITY.md).
+
+        **O relato é público.** Omita conversas reais, capturas com dados pessoais, links de login, arquivos da sessão e credenciais. [Relate falhas de segurança em particular](https://github.com/PedroTuunelis/Traduz/blob/main/SECURITY.md#português).
   - type: input
+    id: versions
     attributes:
-      label: Traduz, Windows and app versions / Versões do Traduz, Windows e aplicativo
-      placeholder: "1.0.0, Windows 11, Notepad / Bloco de Notas"
+      label: Traduz build, Windows and app versions / Versões do Traduz, Windows e aplicativo
+      description: Copy the full build from About Traduz. Informe o número completo de Sobre o Traduz.
+      placeholder: "1.0.0.17, Windows 11 26H2, Notepad 11.2609.11.0"
     validations:
       required: true
   - type: dropdown
+    id: origin
     attributes:
-      label: Where was the text? / Onde estava o texto?
-      options: ["Editor / Campo de edição", "Message or page / Mensagem ou página", "Clipboard / Área de transferência", "Other / Outro"]
+      label: How did you get Traduz? / Como obteve o Traduz?
+      options:
+        - GitHub release / Versão publicada no GitHub
+        - Built from source / Compilei o código
+        - Other or unsure / Outra origem ou não sei
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen? / Onde ocorreu a falha?
+      options:
+        - Editor / Campo de edição
+        - Message or page / Mensagem ou página
+        - Clipboard / Área de transferência
+        - Practice / Prática
+        - Other / Outro
   - type: textarea
+    id: steps
     attributes:
       label: Steps with fictional text / Passos com texto fictício
-      description: Include shortcut, languages, expected and actual behavior and frequency. Informe atalho, idiomas, resultado esperado e observado e frequência.
+      description: Include the shortcut, languages and frequency. Informe o atalho, os idiomas e a frequência.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behaviour / Resultado esperado e observado
+      description: Mention any preview, error or change to the draft. Descreva prévias, erros ou mudanças no rascunho.
     validations:
       required: true

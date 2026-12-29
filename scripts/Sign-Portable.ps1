@@ -1,0 +1,135 @@
+#requires -Version 5.1
+# Apenas valida a assinatura externa e prepara ou confere o pacote.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('Criar','Verificar')][string]$Acao,
+    [Parameter(Mandatory)][string]$Validado,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9A-Fa-f]{64}\z')][string]$SHA256Validado,
+    [Parameter(Mandatory)][string]$Assinado,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9A-Fa-f]{64}\z')][string]$CertificadoSHA256,
+    [Parameter(Mandatory)][string]$Zip
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression
+
+function Get-ArquivoLocal([string]$Caminho) {
+    $local = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Caminho)
+    if ($local -notmatch '^[a-zA-Z]:\\[^:]+$' -or
+        [IO.DriveInfo]::new([IO.Path]::GetPathRoot($local)).DriveType -ne 'Fixed') {
+        throw 'Use arquivos em um disco local fixo.'
+    }
+    $item = $local
+    while ($item) {
+        if ((Test-Path -LiteralPath $item) -and
+            (([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw "Link ou ponto de nova analise recusado em $item."
+        }
+        $item = [IO.Path]::GetDirectoryName($item)
+    }
+    return $local
+}
+
+. (Join-Path $PSScriptRoot 'Publisher.ps1')
+. (Join-Path $PSScriptRoot 'Portable.ps1')
+
+# O compilador x64 gera uma imagem PE32+ alinhada. O SignTool pode atualizar
+# CheckSum e Certificate Table e acrescentar um WIN_CERTIFICATE ao final.
+function Assert-MesmoBuild([byte[]]$Original, [byte[]]$Copia) {
+    $pe = [BitConverter]::ToInt32($Original, 0x3c)
+    $opcional = $pe + 24
+    $tabela = $opcional + 112 + 4 * 8
+    if ([BitConverter]::ToUInt16($Original, 0) -ne 0x5a4d -or
+        [BitConverter]::ToUInt32($Original, $pe) -ne 0x4550 -or
+        [BitConverter]::ToUInt16($Original, ($pe+4)) -ne 0x8664 -or
+        [BitConverter]::ToUInt16($Original, $opcional) -ne 0x20b -or
+        [BitConverter]::ToUInt64($Original, $tabela) -ne 0 -or $Original.Length % 8) {
+        throw 'O original deve ser o build Traduz x64 sem assinatura.'
+    }
+    $inicio = [BitConverter]::ToUInt32($Copia, $tabela)
+    $tamanho = [BitConverter]::ToUInt32($Copia, ($tabela+4))
+    if ($inicio -ne $Original.Length -or $tamanho -lt 8 -or $tamanho % 8 -or
+        ($inicio + $tamanho) -ne $Copia.Length -or
+        [BitConverter]::ToUInt32($Copia, $inicio) -ne $tamanho -or
+        [BitConverter]::ToUInt16($Copia, ($inicio+4)) -ne 0x200 -or
+        [BitConverter]::ToUInt16($Copia, ($inicio+6)) -ne 2) {
+        throw 'Assinatura Authenticode ausente ou tabela de certificados inesperada.'
+    }
+    $imagem = [byte[]]::new($Original.Length)
+    [Array]::Copy($Copia, $imagem, $imagem.Length)
+    [Array]::Copy($Original, ($opcional+64), $imagem, ($opcional+64), 4)
+    [Array]::Clear($imagem, $tabela, 8)
+    if ((Get-Soma $imagem) -ne $SHA256Validado) { throw 'O EXE assinado diverge do build validado.' }
+}
+
+function New-Pacote([byte[]]$Exe) {
+    $itens = [ordered]@{ 'Traduz.exe' = $Exe }
+    foreach ($nome in 'GUIA.md','PRIVACIDADE.md','LICENSE.txt','SUPORTE.md','NOTAS.md') {
+        [void](Get-ArquivoLocal (Join-Path $raiz $arquivosPortateis[$nome]))
+        $itens[$nome] = Get-DocumentoPortatil $raiz $nome
+        if (!$itens[$nome].Length) { throw "Documento vazio em $nome." }
+    }
+    $mem = [IO.MemoryStream]::new()
+    try {
+        $arquivoZip = [IO.Compression.ZipArchive]::new($mem, [IO.Compression.ZipArchiveMode]::Create, $true)
+        try {
+            foreach ($nome in $itens.Keys) {
+                $item = $arquivoZip.CreateEntry($nome)
+                $item.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+                $fluxo = $item.Open()
+                try { $fluxo.Write($itens[$nome], 0, $itens[$nome].Length) }
+                finally { $fluxo.Dispose() }
+            }
+        } finally { $arquivoZip.Dispose() }
+        return ,$mem.ToArray()
+    } finally { $mem.Dispose() }
+}
+
+$raiz = Split-Path -Parent $PSScriptRoot
+$original = Get-ArquivoLocal $Validado
+$copia = Get-ArquivoLocal $Assinado
+$destino = Get-ArquivoLocal $Zip
+if ([IO.Path]::GetExtension($destino) -ine '.zip' -or [IO.Path]::GetExtension($copia) -ine '.exe') {
+    throw 'Indique um EXE assinado e um destino ZIP.'
+}
+if ($Acao -eq 'Criar' -and (Test-Path -LiteralPath $destino)) { throw 'O ZIP ja existe.' }
+$versaoCs = [IO.File]::ReadAllText((Get-ArquivoLocal (Join-Path $raiz 'src/Version.cs')))
+. (Join-Path $PSScriptRoot 'Version.ps1')
+$versao = Get-VersaoFonte $versaoCs
+$bytes = [IO.File]::ReadAllBytes($original)
+if ((Get-Soma $bytes) -ne $SHA256Validado) { throw 'Hash do build validado divergente.' }
+$leitura = [IO.File]::OpenRead($copia)
+try {
+    $exe = [IO.File]::ReadAllBytes($copia)
+    Assert-MesmoBuild $bytes $exe
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($copia)
+    if ($info.ProductName -cne 'Traduz' -or $info.ProductVersion -cne $versao -or $info.OriginalFilename -ine 'Traduz.exe') {
+        throw "Esperado Traduz.exe $versao."
+    }
+    Assert-Editor $copia
+} finally { $leitura.Dispose() }
+
+# Reconstituir o ZIP inteiro evita extrair ou interpretar entradas de um ZIP
+# desconhecido. Duplicatas, scripts, metadados extras e bytes anexados falham.
+$pacote = New-Pacote $exe
+$soma = Get-Soma $pacote
+if ($Acao -eq 'Criar') {
+    $temporario = Join-Path ([IO.Path]::GetDirectoryName($destino)) ([IO.Path]::GetRandomFileName())
+    $saida = [IO.File]::Open($temporario, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        try { $saida.Write($pacote, 0, $pacote.Length) } finally { $saida.Dispose() }
+        if ((Get-FileHash -LiteralPath $temporario -Algorithm SHA256).Hash -ne $soma) { throw 'Erro de gravacao.' }
+        [IO.File]::Move($temporario, $destino)
+    } finally { [IO.File]::Delete($temporario) }
+}
+if ((Get-FileHash -LiteralPath $destino -Algorithm SHA256).Hash -ne $soma) {
+    throw 'ZIP divergente do EXE autorizado, documentos ou formato de empacotamento.'
+}
+[pscustomobject]@{
+    Versao = $versao
+    SHA256Validado = $SHA256Validado
+    SHA256Assinado = Get-Soma $exe
+    CertificadoSHA256 = $CertificadoSHA256
+    Zip = $destino
+    SHA256Zip = $soma
+}

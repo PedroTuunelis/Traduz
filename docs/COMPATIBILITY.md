@@ -4,7 +4,7 @@
 
 ## English
 
-**Try a disposable draft first.** A browser can expose text differently on each site. A new editor, browser update or accessibility setting can change the result. Never send a draft until you have checked it. See the [guide](../GUIA.md) for clipboard and recovery limits.
+**Try a disposable draft first.** A browser can expose text differently on each site. A new editor, browser update or accessibility setting can change the result. Never send a draft until you have checked it. See the [guide](GUIDE.md) for clipboard and recovery limits.
 
 The [matrix](#matrix--matriz) tracks eight separate checks. **L** means a limited local result described below, **?** means the run was inconclusive and **·** means pending. No row has passed the entire shortcut-to-recovery workflow. A blank test history says nothing about whether a particular app works.
 
@@ -44,11 +44,11 @@ Use synthetic text and a test profile with permission to use the translation ser
 
 ## Português
 
-**Comece com um rascunho descartável.** Cada site pode expor o texto de um jeito, mesmo no mesmo navegador. Uma atualização ou opção de acessibilidade pode mudar o resultado. Confira o texto antes de enviar. O [guia](../GUIA.md) explica os limites da área de transferência e da recuperação.
+**Comece com um rascunho descartável.** Cada site pode expor o texto de um jeito, mesmo no mesmo navegador. Uma atualização ou opção de acessibilidade pode mudar o resultado. Confira o texto antes de enviar. O [guia](GUIDE.md) explica os limites da área de transferência e da recuperação.
 
 Na [matriz](#matrix--matriz), **L** indica um resultado local limitado aos casos abaixo, **?** indica teste inconclusivo e **·** indica pendência. Nenhuma linha passou pelo fluxo completo do atalho à recuperação. Uma pendência não indica incompatibilidade.
 
-### Roteiro de homologação
+### Testes manuais
 
 Use textos fictícios e um perfil de teste autorizado para o serviço. Pedidos reais podem consumir créditos. Não envie os rascunhos. Registre data, versões do Traduz, Windows e aplicativo, campo testado, par de idiomas e uso de cópia de recuperação.
 
@@ -60,6 +60,10 @@ Use textos fictícios e um perfil de teste autorizado para o serviço. Pedidos r
 ## Lab / Laboratório
 
 **2026-12-28 · Windows 11 x64 26H2, 26300.10251 · Traduz 1.0.0.17**
+
+These results apply to the tested build. Repeating the steps on `main` tests the current source.
+
+Os resultados correspondem à compilação testada. Ao repetir o roteiro em `main`, você testa o código atual.
 
 ### Foreground integration / Integração em primeiro plano
 
@@ -75,19 +79,19 @@ Estes testes usaram o código de seleção, tradução e substituição com text
 
 ### Isolated tests / Testes isolados
 
-- **Edge 159.0.4402.78.** One run with renderer accessibility enabled passed all seven local HTML cases. Repeats did not consistently expose the focused control to Windows UI Automation. Treat these results as provisional. Cases 0–1 distinguished two identical words after an emoji, 2 read a formatted message with an emoji, 3 withheld edit permission for mixed formatting, 4 blocked a password, 5 read a protected field and 6 found an empty selection.
+- **Edge 159.0.4402.78.** One run with renderer accessibility enabled passed all seven local HTML cases. Repeats did not consistently expose the focused control to Windows UI Automation. Treat these results as provisional. Cases 0–1 distinguished two identical words after an emoji, 2 read a formatted message with an emoji, 3 withheld edit permission for mixed formatting, 4 blocked a password, 5 read a read-only field and 6 found an empty selection.
 - **Firefox 162.0.2.** The first-run terms dialog held focus. The page could change its title without exposing its selection. No terms were accepted.
-- **WinForms.** In a hidden TextBox, Traduz distinguished repeated words after an emoji, checked the result of an edit made by the control itself, rejected a mismatched result and read a protected selection. The RichTextBox exposed the selection and an empty caret, without confirming editability.
-- **Scope.** The browser probe uses `Campo.LerOrigem` on the focused descendant of the isolated window. It does not exercise global focus detection, the shortcut, real insertion, clipboard or translation service. [WebView2](../tests/WebLeitura.cs) and [simulated workflows](../tests/Fluxo.cs) are separate tests. They cannot certify a website or a desktop client.
+- **WinForms.** In a hidden TextBox, Traduz distinguished repeated words after an emoji, checked the result of an edit made by the control itself, rejected a mismatched result and read a selection in a read-only field. The RichTextBox exposed the selection and an empty caret, without confirming editability.
+- **Scope.** The browser probe uses `Campo.LerOrigem` on the focused descendant of the isolated window. It does not exercise global focus detection, the shortcut, real insertion, clipboard or translation service. [WebView2](../tests/WebReading.cs) and [simulated workflows](../tests/TranslationFlow.cs) are separate tests. They cannot certify a website or a desktop client.
 
 ### Resultados em português
 
-- **Edge 159.0.4402.78.** Com a acessibilidade do renderizador ativada, uma execução passou nos sete casos em HTML local. Nas repetições, a Automação da Interface do Windows nem sempre expôs o controle em foco. O resultado é provisório. Os casos 0–1 distinguiram duas palavras iguais depois de um emoji, 2 leu uma mensagem formatada com emoji, 3 impediu edição com formatação mista, 4 bloqueou uma senha, 5 leu um campo protegido e 6 reconheceu o cursor sem seleção.
+- **Edge 159.0.4402.78.** Com a acessibilidade do renderizador ativada, uma execução passou nos sete casos em HTML local. Nas repetições, a Automação da Interface do Windows nem sempre expôs o controle em foco. O resultado é provisório. Os casos 0–1 distinguiram duas palavras iguais depois de um emoji, 2 leu uma mensagem formatada com emoji, 3 impediu edição com formatação mista, 4 bloqueou uma senha, 5 leu um campo somente leitura e 6 reconheceu o cursor sem seleção.
 - **Firefox 162.0.2.** A tela inicial de termos reteve o foco. A página mudou de título sem expor a seleção. Nenhum termo foi aceito.
-- **WinForms.** Em um TextBox invisível, o Traduz distinguiu palavras repetidas após um emoji, conferiu a edição feita pelo próprio controle, rejeitou um resultado divergente e leu uma seleção protegida. O RichTextBox expôs o trecho e o cursor sem seleção, sem confirmar permissão de edição.
-- **Alcance.** A sonda usa `Campo.LerOrigem` no controle em foco da janela isolada. Não exercita detecção global de foco, atalho, inserção real, área de transferência ou serviço de tradução. Os testes de [WebView2](../tests/WebLeitura.cs) e [fluxos simulados](../tests/Fluxo.cs) são independentes. Não homologam sites nem aplicativos de desktop.
+- **WinForms.** Em um TextBox invisível, o Traduz distinguiu palavras repetidas após um emoji, conferiu a edição feita pelo próprio controle, rejeitou um resultado divergente e leu uma seleção em um campo somente leitura. O RichTextBox expôs o trecho e o cursor sem seleção, sem confirmar permissão de edição.
+- **Alcance.** A sonda usa `Campo.LerOrigem` no controle em foco da janela isolada. Não exercita detecção global de foco, atalho, inserção real, área de transferência ou serviço de tradução. Os testes de [WebView2](../tests/WebReading.cs) e [fluxos simulados](../tests/TranslationFlow.cs) são independentes. Não homologam sites nem aplicativos de desktop.
 
-### Reproduce / Reproduzir
+### Reproduce the isolated tests / Reproduzir os testes isolados
 
 Run from the project root in PowerShell on Windows x64. Use a disconnected test machine for strict network isolation. Browser tests create disposable profiles under `resultados-prep-lab/` and require the corresponding browser in its default location. Run one at a time. An incomplete run exits with a nonzero code.
 
@@ -100,9 +104,9 @@ $refs = @('System.Net.Http','System.Security','System.Web.Extensions','System.Wi
     ForEach-Object { "/r:$_.dll" }
 $refs += @('UIAutomationClient','UIAutomationTypes','WindowsBase') |
     ForEach-Object { "/r:$fx\WPF\$_.dll" }
-& "$fx\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 @refs /out:bin\prep-lab\Compatibilidade.exe Campo.cs Idiomas.cs Motor.cs Conta.cs tests\Isolado.cs tests\Compatibilidade.cs
+& "$fx\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 @refs /out:bin\prep-lab\Compatibility.exe src\TextField.cs src\Languages.cs src\TranslationEngine.cs src\Account.cs tests\IsolatedDesktop.cs tests\Compatibility.cs
 if ($LASTEXITCODE) { throw "Compilation failed / Falha na compilação" }
-.\bin\prep-lab\Compatibilidade.exe Win32
-.\bin\prep-lab\Compatibilidade.exe Edge
-.\bin\prep-lab\Compatibilidade.exe Firefox
+.\bin\prep-lab\Compatibility.exe Win32
+.\bin\prep-lab\Compatibility.exe Edge
+.\bin\prep-lab\Compatibility.exe Firefox
 ```

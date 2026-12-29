@@ -1,4 +1,4 @@
-# Compilação e arquivos locais da IDE
+# Build output and local IDE settings
 bin/
 obj/
 .vs/
@@ -8,7 +8,7 @@ obj/
 *.exe
 *.dll
 
-# Pacotes, cópias e saídas de validação
+# Packages, backups and test reports
 *.zip
 *.7z
 *.bundle
@@ -17,7 +17,7 @@ obj/
 resultados*/
 *.exe.WebView2/
 
-# Certificados, configuração e sessão local
+# Certificates, preferences and local sessions
 *.pfx
 *.p12
 *.pem
@@ -34,9 +34,11 @@ teste-idioma-*.txt
 *.boasvindas
 *.pratica
 
-# Dados e materiais locais
+# Private data, editing projects and local tooling
 auth.json
 credentials.json
 __pycache__/
 *.pyc
 /comercial/
+/AGENTS.md
+/.impeccable/

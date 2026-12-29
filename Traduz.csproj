@@ -7,7 +7,7 @@
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <PlatformTarget>x64</PlatformTarget>
     <OutputPath>bin\Release\</OutputPath>
-    <ApplicationIcon>Traduz.ico</ApplicationIcon>
+    <ApplicationIcon>src\Traduz.ico</ApplicationIcon>
     <CodePage>65001</CodePage>
     <Optimize>true</Optimize>
   </PropertyGroup>
@@ -15,15 +15,32 @@
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Net.Http"/><Reference Include="System.Security"/><Reference Include="System.Drawing"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.Web.Extensions"/>
     <Reference Include="WindowsBase"/><Reference Include="UIAutomationClient"/><Reference Include="UIAutomationTypes"/>
-    <Compile Include="Interface.cs"/><Compile Include="Textos.cs"/>
-    <Compile Include="Aplicativo.cs"/><Compile Include="Atalho.cs"/><Compile Include="Bandeja.cs"/><Compile Include="Campo.cs"/><Compile Include="Idiomas.cs"/><Compile Include="Motor.cs"/>
-    <Compile Include="Selecao.cs"/><Compile Include="Visual.cs"/><Compile Include="MenuVisual.cs"/><Compile Include="Leitura.cs"/><Compile Include="Versao.cs"/>
-    <Compile Include="Versoes.cs"/><Compile Include="Pratica.cs"/>
-    <Compile Include="CopiaRecente.cs"/>
-    <Compile Include="Extras.cs"/><Compile Include="Ferramentas.cs"/><Compile Include="Comandos.cs"/>
-    <Compile Include="Recursos.cs"/><Compile Include="Fluxos.cs"/>
-    <Compile Include="Preferencias.cs"/><Compile Include="Opcoes.cs"/><Compile Include="Conta.cs"/><Compile Include="Acesso.cs"/>
-    <None Include="Traduz.ico"/><None Include="Build.ps1"/><None Include="README.md"/>
+    <Compile Include="src\Localization.cs"/>
+    <Compile Include="src\Strings.cs"/>
+    <Compile Include="src\Application.cs"/>
+    <Compile Include="src\Hotkey.cs"/>
+    <Compile Include="src\SystemTray.cs"/>
+    <Compile Include="src\TextField.cs"/>
+    <Compile Include="src\Languages.cs"/>
+    <Compile Include="src\TranslationEngine.cs"/>
+    <Compile Include="src\Selection.cs"/>
+    <Compile Include="src\Theme.cs"/>
+    <Compile Include="src\MenuRenderer.cs"/>
+    <Compile Include="src\ReadingPanel.cs"/>
+    <Compile Include="src\Version.cs"/>
+    <Compile Include="src\TranslationVariants.cs"/>
+    <Compile Include="src\Practice.cs"/>
+    <Compile Include="src\RecentClipboard.cs"/>
+    <Compile Include="src\AppProfiles.cs"/>
+    <Compile Include="src\ToolDialogs.cs"/>
+    <Compile Include="src\Commands.cs"/>
+    <Compile Include="src\SessionHistory.cs"/>
+    <Compile Include="src\HistoryAndStartup.cs"/>
+    <Compile Include="src\Preferences.cs"/>
+    <Compile Include="src\OptionsDialog.cs"/>
+    <Compile Include="src\Account.cs"/>
+    <Compile Include="src\AccountDialog.cs"/>
+    <None Include="src\Traduz.ico"/><None Include="Build.ps1"/><None Include="README.md"/>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

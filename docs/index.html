@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#161215">
-  <title>Traduz — Translate with one key</title>
+  <meta name="theme-color" content="#f7f3ec">
+  <title>Traduz — Translate selected text on Windows</title>
   <meta name="description" content="Translate selected text in Windows with the Insert key. Replace a draft or read a message in a separate panel. Free, open source and portable.">
   <link rel="canonical" href="https://pedrotuunelis.github.io/Traduz/">
-  <link rel="icon" type="image/svg+xml" href="traduz.svg">
+  <link rel="icon" type="image/svg+xml" href="media/traduz.svg">
   <meta property="og:title" content="Traduz — Translate with one key">
   <meta property="og:description" content="Write a reply or read a message in another language without leaving your Windows app.">
-  <meta property="og:image" content="https://pedrotuunelis.github.io/Traduz/film.jpg">
+  <meta property="og:image" content="https://pedrotuunelis.github.io/Traduz/media/cover.jpg">
   <meta property="og:image:alt" content="The Insert key surrounded by a swirl of windows in the Traduz short film">
   <meta property="og:url" content="https://pedrotuunelis.github.io/Traduz/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="preload" as="font" href="dmsans.woff2" type="font/woff2" crossorigin>
-  <link rel="preload" as="font" href="newsreader.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="fonts/dmsans.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="fonts/newsreader-roman.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
 </head>
@@ -36,10 +36,10 @@
     </symbol>
   </svg>
   <header class="wrap">
-    <a class="brand" href="#top"><img alt="" src="traduz.svg" width="36" height="36">Traduz</a>
+    <a class="brand" href="#top"><img alt="" src="media/traduz.svg" width="36" height="36">Traduz</a>
     <nav>
       <a href="#how"><span lang="en">How it works</span><span lang="pt-BR">Como funciona</span></a>
-      <a href="#cinema"><span lang="en">The film</span><span lang="pt-BR">O filme</span></a>
+      <a href="#setup"><span lang="en">Get started</span><span lang="pt-BR">Primeiros passos</span></a>
       <a href="#faq"><span lang="en">FAQ</span><span lang="pt-BR">Dúvidas</span></a>
     </nav>
     <div class="tools">
@@ -47,7 +47,7 @@
         <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
           <circle cx="10" cy="10" r="8.4"/><ellipse cx="10" cy="10" rx="3.6" ry="8.4"/><path d="M2 10h16"/>
         </svg>
-        <span aria-hidden="true"><span lang="en">EN</span><span lang="pt-BR">PT</span></span>
+        <span aria-hidden="true"><span lang="en">English</span><span lang="pt-BR">Português</span></span>
         <svg viewBox="0 0 12 8" width="11" height="8" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m1 1 5 5 5-5"/></svg>
         <select aria-label="Language / Idioma">
           <option value="en" lang="en">English</option>
@@ -58,58 +58,72 @@
     </div>
   </header>
   <main>
-    <section class="hero">
-      <div class="wrap">
+    <section class="hero" aria-labelledby="headline">
+      <div class="wrap lead">
         <div class="intro">
-          <h1><span lang="en">Translate with<br><em>one key.</em></span><span lang="pt-BR">Traduza com<br><em>uma só tecla.</em></span></h1>
-          <p><span lang="en">Select text and press <kbd>Insert</kbd> to translate a draft or read a message without leaving your app.</span><span lang="pt-BR">Selecione o texto e aperte <kbd>Insert</kbd> para traduzir um rascunho ou ler uma mensagem sem sair do aplicativo.</span></p>
+          <h1 id="headline"><span lang="en">Translate without<br>switching apps.</span><span lang="pt-BR">Traduza sem<br>trocar de janela.</span></h1>
+          <p><span lang="en">Select a message or a draft and press <kbd>Insert</kbd>. Traduz shows you what it means or replaces the words you selected.</span><span lang="pt-BR">Selecione uma mensagem ou um rascunho e aperte <kbd>Insert</kbd>. O Traduz mostra a tradução ou substitui só o trecho selecionado.</span></p>
           <div class="actions">
             <a class="download" href="https://github.com/PedroTuunelis/Traduz/releases/download/v1.0.0/Traduz-1.0.0-win-x64-portatil-sem-assinatura.zip"><svg width="19" height="19" aria-hidden="true"><use href="#windows"/></svg><span lang="en">Download for Windows</span><span lang="pt-BR">Baixar para Windows</span></a>
-            <a class="watch" data-play href="traduz.mp4"><span class="play"><svg width="14" height="14" aria-hidden="true"><use href="#triangle"/></svg></span><span lang="en">Watch film</span><span lang="pt-BR">Ver o filme</span> <small>0:30</small></a>
+            <a class="watch" data-play href="media/film-en.mp4">
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" stroke="currentColor" stroke-width="1.6" fill="none"/><use href="#triangle" x="6" y="5" width="14" height="14"/></svg>
+              <span lang="en">Watch film</span><span lang="pt-BR">Ver o filme</span> <span class="duration">0:30</span>
+            </a>
           </div>
           <div class="meta">
-            <a href="https://github.com/PedroTuunelis/Traduz/releases/tag/v1.0.0">v1.0.0</a> <i>·</i> Windows x64 <i>·</i>
-            <a href="https://github.com/PedroTuunelis/Traduz/blob/main/GUIA.md"><span lang="en">Unsigned ZIP</span><span lang="pt-BR">ZIP sem assinatura</span> <svg width="12" height="12" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a href="https://github.com/PedroTuunelis/Traduz/releases/tag/v1.0.0">v1.0.0</a> · Windows x64 ·
+            <a href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/UPDATING.md"><span lang="en">Unsigned ZIP</span><span lang="pt-BR">ZIP sem assinatura</span> <svg width="13" height="13" aria-hidden="true"><use href="#arrow"/></svg></a>
           </div>
-          <noscript><p><a href="https://github.com/PedroTuunelis/Traduz#português">Leia em português ↗</a></p></noscript>
+          <noscript><a href="https://github.com/PedroTuunelis/Traduz#português">Leia em português</a></noscript>
         </div>
-        <div class="art">
-          <canvas aria-hidden="true"></canvas>
-          <a class="key" data-play href="traduz.mp4">
-            <img width="1450" height="1080" src="key.webp" fetchpriority="high" alt="">
-            <span class="sr"><span lang="en">Play the Traduz film</span><span lang="pt-BR">Assistir ao filme do Traduz</span></span>
+        <div class="instrument">
+          <img class="drawing" src="media/keyboard.svg" width="1440" height="1080" alt="">
+          <a data-play class="key" href="media/film-en.mp4">
+            <span class="well">
+              <span class="travel">
+                <img width="1920" height="1080" src="media/insert.webp" fetchpriority="high" alt="">
+              </span>
+            </span>
+            <span class="sr"><span lang="en">Watch the film with the Insert key</span><span lang="pt-BR">Assistir ao filme com a tecla Insert</span></span>
           </a>
         </div>
       </div>
     </section>
-    <div class="languages" aria-hidden="true">
-      <div class="wrap">
-        <span>English</span><span>Português</span><span>Español</span><span lang="ja">日本語</span><span>Français</span><span lang="ar" dir="rtl">العربية</span><span>Deutsch</span>
-      </div>
-    </div>
-    <section class="wrap walkthrough" id="how">
-      <div>
-        <h2><span lang="en">How it <em>works.</em></span><span lang="pt-BR">Como <em>funciona.</em></span></h2>
-        <p><span lang="en">Select a message and press <kbd>Insert</kbd>. Traduz shows the translation in a separate panel, keeping the conversation intact.</span><span lang="pt-BR">Selecione uma mensagem e aperte <kbd>Insert</kbd>. O Traduz mostra a tradução em um painel separado e mantém a conversa intacta.</span></p>
-        <p><span lang="en">In a supported editor, the same shortcut replaces just the selected words. Turn on <strong>Review before replacing</strong> to compare different tones first. You decide when to send.</span><span lang="pt-BR">Em editores compatíveis, o mesmo atalho troca só o trecho selecionado. Ative <strong>Revisar antes de substituir</strong> para comparar diferentes tons antes da troca. Você decide quando enviar.</span></p>
-        <a class="more" href="https://github.com/PedroTuunelis/Traduz/blob/main/GUIA.md"><span lang="en">Read the quick guide</span><span lang="pt-BR">Abrir o guia rápido</span> <svg width="16" height="16" aria-hidden="true"><use href="#arrow"/></svg></a>
-      </div>
-      <a class="example" href="traduz-en.png" lang="en"><img width="1976" height="926" loading="lazy" src="traduz-en.png" alt="Traduz compares a Spanish translation with a more formal version. Open full size."></a>
-      <a class="example" href="traduz.png" lang="pt-BR"><img width="1976" height="926" loading="lazy" src="traduz.png" alt="O Traduz compara uma tradução em espanhol com outra versão. Abrir em tamanho original."></a>
-    </section>
-    <section class="wrap" id="cinema">
-      <a class="poster" data-play href="traduz.mp4">
-        <img alt="" loading="lazy" src="film.jpg" width="1440" height="810">
-        <div>
-          <h2><span lang="en">The shortest <em>way.</em></span><span lang="pt-BR">O caminho <em>mais curto.</em></span></h2>
-          <span class="watch"><span class="play"><svg width="14" height="14" aria-hidden="true"><use href="#triangle"/></svg></span><span lang="en">Watch film</span><span lang="pt-BR">Ver o filme</span> <small>0:30</small></span>
+    <section id="how" class="how">
+      <div class="wrap exhibit">
+        <div class="copy">
+          <h2><span lang="en">How it works</span><span lang="pt-BR">Como funciona</span></h2>
+          <h3><span lang="en">When you’re writing</span><span lang="pt-BR">Ao escrever</span></h3>
+          <p><span lang="en">In a supported editor, the shortcut replaces just the selected text. Turn on <strong>Review before replacing</strong> to compare versions first. You decide when to send.</span><span lang="pt-BR">Em editores compatíveis, só o texto selecionado muda. Ative <strong>Revisar antes de substituir</strong> para comparar versões antes da troca. Você decide quando enviar.</span></p>
+          <h3><span lang="en">When you’re reading</span><span lang="pt-BR">Ao ler</span></h3>
+          <p><span lang="en">Select an incoming message. The translation opens beside the conversation, leaving the original untouched.</span><span lang="pt-BR">Selecione uma mensagem recebida. A tradução aparece ao lado da conversa e o original fica intacto.</span></p>
+          <a class="more" data-guide href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/COMPATIBILITY.md"><span lang="en">Check compatibility</span><span lang="pt-BR">Ver compatibilidade</span> <svg width="13" height="13" aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
-      </a>
+        <figure>
+          <a href="media/panel-en.png" lang="en"><img width="1976" height="926" loading="lazy" src="media/panel-en.png" alt="Traduz compares a Spanish translation with a more formal version. Open full size."></a>
+          <a href="media/panel-pt.png" lang="pt-BR"><img width="1976" height="926" loading="lazy" src="media/panel-pt.png" alt="O Traduz compara duas versões em espanhol. Abrir em tamanho original."></a>
+          <figcaption><span lang="en">Comparing two versions in the Windows app</span><span lang="pt-BR">Comparando duas versões no aplicativo para Windows</span></figcaption>
+        </figure>
+      </div>
     </section>
-    <section class="wrap questions" id="faq">
+    <section class="wrap info" id="setup">
       <div>
-        <h2><span lang="en">Common <br><em>questions.</em></span><span lang="pt-BR">Dúvidas <br><em>frequentes.</em></span></h2>
-        <a class="more" href="https://github.com/PedroTuunelis/Traduz/blob/main/SUPORTE.md"><span lang="en">Get support</span><span lang="pt-BR">Obter ajuda</span> <svg width="16" height="16" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <h2><span lang="en">Get started</span><span lang="pt-BR">Primeiros passos</span></h2>
+        <a class="more" data-guide href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/GUIDE.md"><span lang="en">Open the guide</span><span lang="pt-BR">Abrir o guia</span> <svg width="13" height="13" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <ol>
+        <li><h3><span lang="en">Extract the ZIP</span><span lang="pt-BR">Extraia o ZIP</span></h3>
+          <p><span lang="en">Use Windows x64 with .NET Framework 4.8. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/UPDATING.md">Check the unsigned download</a>, extract all six files into one folder and open <strong>Traduz.exe</strong>.</span><span lang="pt-BR">Use o Windows x64 com .NET Framework 4.8. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/UPDATING.md">Confira o download sem assinatura</a>, extraia os seis arquivos na mesma pasta e abra <strong>Traduz.exe</strong>.</span></p></li>
+        <li><h3><span lang="en">Try the shortcut offline</span><span lang="pt-BR">Pratique sem internet</span></h3>
+          <p><span lang="en">Choose your primary language, two target languages and a shortcut. Select <strong>Save and practice</strong> to try two local examples.</span><span lang="pt-BR">Escolha seu idioma principal, dois idiomas de destino e o atalho. Clique em <strong>Salvar e praticar</strong> para experimentar dois exemplos locais.</span></p></li>
+        <li><h3><span lang="en">Connect ChatGPT</span><span lang="pt-BR">Conecte o ChatGPT</span></h3>
+          <p><span lang="en">Sign in through your browser with an eligible account. Translating your own text requires internet and may use your allowance or credits.</span><span lang="pt-BR">Entre pelo navegador com uma conta elegível. Para traduzir seus textos, é preciso ter internet. As traduções podem consumir franquia ou créditos.</span></p></li>
+      </ol>
+    </section>
+    <section class="wrap info" id="faq">
+      <div>
+        <h2><span lang="en">Questions</span><span lang="pt-BR">Dúvidas</span></h2>
+        <a class="more" href="https://github.com/PedroTuunelis/Traduz/blob/main/SUPPORT.md"><span lang="en">Get support</span><span lang="pt-BR">Obter ajuda</span> <svg width="13" height="13" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="answers">
         <details>
@@ -117,16 +131,12 @@
           <p><span lang="en">Traduz is free and <a href="https://github.com/PedroTuunelis/Traduz">open source</a>. You can practice offline without an account. For your own text, you need internet access and an eligible ChatGPT account. Translations may use your allowance or credits.</span><span lang="pt-BR">O Traduz é gratuito e tem <a href="https://github.com/PedroTuunelis/Traduz">código aberto</a>. Você pode praticar sem internet e sem entrar na conta. Para traduzir seus textos, é preciso ter internet e uma conta elegível do ChatGPT. As traduções podem consumir franquia ou créditos.</span></p>
         </details>
         <details>
-          <summary><span lang="en">How do I get started?</span><span lang="pt-BR">Como começo a usar?</span></summary>
-          <p><span lang="en">You need Windows x64 with .NET Framework 4.8. The portable ZIP is unsigned. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/GUIA.md">Verify the download</a>, extract all six files together and open <strong>Traduz.exe</strong>. Choose your languages and shortcut, then select <strong>Save and practice</strong>.</span><span lang="pt-BR">Use o Windows x64 com .NET Framework 4.8. O ZIP portátil não tem assinatura digital. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/GUIA.md#português">Confira o arquivo</a>, extraia os seis itens na mesma pasta e abra <strong>Traduz.exe</strong>. Escolha seus idiomas e atalho e clique em <strong>Salvar e praticar</strong>.</span></p>
-        </details>
-        <details>
           <summary><span lang="en">Which languages can I choose?</span><span lang="pt-BR">Quais idiomas posso escolher?</span></summary>
           <p><span lang="en">Choose a primary language and two targets from Arabic, Brazilian Portuguese, Dutch, English, French, German, Hindi, Italian, Japanese, Korean, Russian, Simplified Chinese and Spanish. The interface follows Windows by default. Change it separately under <strong>Preferences → Languages</strong>.</span><span lang="pt-BR">Escolha um idioma principal e dois destinos entre alemão, árabe, chinês simplificado, coreano, espanhol, francês, hindi, inglês, italiano, japonês, neerlandês, português brasileiro e russo. A interface acompanha o Windows. Você pode alterá-la em <strong>Preferências → Idiomas</strong>.</span></p>
         </details>
         <details>
           <summary><span lang="en">What happens to my text?</span><span lang="pt-BR">O que acontece com meu texto?</span></summary>
-          <p><span lang="en">Traduz sends the selection and matching glossary terms to OpenAI. Only translate text you can share. If Traduz needs the clipboard, a copy can remain there even after cancellation. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/PRIVACIDADE.md">Read the privacy guide</a>.</span><span lang="pt-BR">O Traduz envia à OpenAI a seleção e os termos correspondentes do glossário. Traduza só o que puder compartilhar. Se o Traduz precisar da área de transferência, uma cópia pode ficar nela mesmo após o cancelamento. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/PRIVACIDADE.md#português">Veja como os dados são tratados</a>.</span></p>
+          <p><span lang="en">Traduz sends the selection and matching glossary terms to OpenAI. Only translate text you can share. If Traduz needs the clipboard, a copy can remain there even after cancellation. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/PRIVACY.md">Read the privacy guide</a>.</span><span lang="pt-BR">O Traduz envia à OpenAI a seleção e os termos correspondentes do glossário. Traduza só o que puder compartilhar. Se o Traduz precisar da área de transferência, uma cópia pode ficar nela mesmo após o cancelamento. <a href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/PRIVACY.md#português">Veja como os dados são tratados</a>.</span></p>
         </details>
         <details>
           <summary><span lang="en">Will it work in my app?</span><span lang="pt-BR">Funciona no meu aplicativo?</span></summary>
@@ -136,34 +146,36 @@
     </section>
   </main>
   <footer class="wrap">
-    <a class="brand" href="#top"><img alt="" src="traduz.svg" width="36" height="36">Traduz</a>
+    <a class="brand" href="#top"><img alt="" src="media/traduz.svg" width="36" height="36">Traduz</a>
     <span>By Tuunelis</span>
     <nav>
-      <a href="https://github.com/PedroTuunelis/Traduz/blob/main/PRIVACIDADE.md"><span lang="en">Privacy</span><span lang="pt-BR">Privacidade</span></a>
+      <a data-guide href="https://github.com/PedroTuunelis/Traduz/blob/main/docs/PRIVACY.md"><span lang="en">Privacy</span><span lang="pt-BR">Privacidade</span></a>
       <a href="https://github.com/PedroTuunelis/Traduz/releases"><span lang="en">Releases</span><span lang="pt-BR">Versões</span></a>
       <a href="https://github.com/PedroTuunelis/Traduz/blob/main/CONTRIBUTING.md"><span lang="en">Contribute</span><span lang="pt-BR">Contribuir</span></a>
       <a href="https://github.com/PedroTuunelis/Traduz">GitHub <svg width="12" height="12" aria-hidden="true"><use href="#arrow"/></svg></a>
     </nav>
   </footer>
   <dialog aria-labelledby="film-title">
-    <div class="bar">
-      <strong id="film-title"><span lang="en">The shortest way</span><span lang="pt-BR">O caminho mais curto</span></strong>
-      <a href="traduz.mp4" download><span lang="en">Download MP4</span><span lang="pt-BR">Baixar MP4</span></a>
-      <form method="dialog">
-        <button type="submit" autofocus><span class="sr"><span lang="en">Close</span><span lang="pt-BR">Fechar</span></span>×</button>
-      </form>
+    <div class="projector">
+      <div class="screen">
+        <img class="match" src="media/insert.webp" width="1920" height="1080" alt="">
+        <video playsinline preload="none" aria-labelledby="film-title"></video>
+        <button class="sound" hidden><span lang="en">Sound on</span><span lang="pt-BR">Ativar som</span></button>
+        <button class="resume" hidden>
+          <svg width="21" height="21" aria-hidden="true"><use href="#triangle"/></svg>
+          <span lang="en">Play film</span><span lang="pt-BR">Assistir</span>
+        </button>
+      </div>
+      <div class="bar">
+        <strong id="film-title"><span lang="en">The shortest way</span><span lang="pt-BR">O caminho mais curto</span></strong>
+        <a class="file" href="media/film-en.mp4" download><span lang="en">Download MP4</span><span lang="pt-BR">Baixar MP4</span></a>
+        <button class="close" autofocus>
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 3 14 14M17 3 3 17" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          <span class="sr"><span lang="en">Close film</span><span lang="pt-BR">Fechar filme</span></span>
+        </button>
+      </div>
+      <p class="error" role="status" hidden><span lang="en">The film couldn’t load. Try the MP4 link above.</span><span lang="pt-BR">O filme não carregou. Tente baixar o MP4 pelo link acima.</span></p>
     </div>
-    <button class="start-film" hidden>
-      <img width="1440" height="810" alt="" loading="lazy" src="film.jpg">
-      <span class="watch">
-        <svg width="16" height="16" aria-hidden="true"><use href="#triangle"/></svg>
-        <span lang="en">Play film</span><span lang="pt-BR">Assistir</span> <small>0:30</small>
-      </span>
-    </button>
-    <video controls playsinline preload="none" aria-labelledby="film-title">
-      <track kind="captions" srclang="en" label="English" data-src="film-en.vtt">
-      <track kind="captions" srclang="pt-BR" label="Português" data-src="film-pt.vtt">
-    </video>
   </dialog>
 </body>
 </html>

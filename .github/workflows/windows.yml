@@ -12,16 +12,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compilar e testar sem conta real
+      - name: Build and run tests without a live account
         shell: pwsh
         run: |
           ./Build.ps1 -Test -WindowsTest -MenuTest
-          ./publicacao/Conferir.ps1
-      - name: Simular entregas assinada e sem assinatura e atualização com backup
+          ./scripts/Validate.ps1
+      - name: Simulate signed and unsigned releases and updates with backup
         shell: pwsh
         run: |
-          ./publicacao/Testar-Fluxo.ps1 -Laboratorio "$env:RUNNER_TEMP\entrega"
-          ./publicacao/Testar-Atualizacao.ps1 -Laboratorio "$env:RUNNER_TEMP\atualizacao"
-      - name: Verificar a lista do pacote local
+          ./scripts/Test-Release.ps1 -Laboratorio "$env:RUNNER_TEMP\release"
+          ./scripts/Test-Update.ps1 -Laboratorio "$env:RUNNER_TEMP\update"
+      - name: Verify local package contents
         shell: pwsh
-        run: ./Empacotar.ps1 -Destino "$env:RUNNER_TEMP\traduz-local"
+        run: ./scripts/Package.ps1 -Destino "$env:RUNNER_TEMP\traduz-local"
