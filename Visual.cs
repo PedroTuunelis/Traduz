@@ -55,7 +55,7 @@ namespace Traduz {
     }
     internal static Font Editorial(float size){return new Font("Constantia",size,GraphicsUnit.Pixel);}
     internal static Font Titulo(float size){return new Font("Segoe UI",size,FontStyle.Bold,GraphicsUnit.Pixel);}
-    internal static void Cena(Graphics g,Rectangle r,Theme t,float z){
+    internal static void Cena(Graphics g,Rectangle r,Theme t,float z,int margemInferior=Int32.MaxValue){
       if(r.Width<=0||r.Height<=0)return;
       using(var b=new SolidBrush(t.screen))g.FillRectangle(b,r);
       if(SystemInformation.HighContrast)return;
@@ -65,7 +65,7 @@ namespace Traduz {
         g.SetClip(r,CombineMode.Intersect);
         int penumbra=Math.Max(1,Math.Min(r.Height/2,(int)(35*z)));
         Luz(g,r.Right,r.Top,r.Width*.62f,penumbra,Ink(0x50202A));
-        Luz(g,r.Left,r.Bottom,r.Width*.78f,penumbra,Ink(0x51221D));
+        Luz(g,r.Left,r.Bottom,r.Width*.78f,Math.Min(penumbra,margemInferior),Ink(0x51221D));
       }finally{g.Restore(prev);}
     }
     static void Luz(Graphics g,float x,float y,float rx,float ry,Color quente){

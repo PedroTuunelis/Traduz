@@ -307,6 +307,31 @@ namespace Traduz {
         Console.WriteLine("OK Leitura: cópia simulada com Ctrl+C e Ctrl+Insert nos dois campos, com e sem seleção");
       }
     }
+    static void TamanhoLeitura(){
+      var area=new Rectangle(0,0,1920,1080);
+      using(var tela=new Leitura()){
+        foreach(float zoom in new[]{1f,1.25f,1.5f,1.75f,2f}){
+          var dados=new Versoes("Thank you!","Obrigado!","PT",false,"Natural","EN");
+          tela.PrepararLista(dados,area,zoom,false);
+          tela.Show();Conferir(tela);
+          var caixa=(RichTextBox)tela.Controls[0];
+          var normal=tela.Size;
+          Exigir(normal.Width<=440*zoom&&normal.Height<=175*zoom&&
+            caixa.Text=="Obrigado!"&&caixa.Height>=caixa.Font.Height,
+            "A leitura de uma linha deve caber no painel compacto.");
+          var ajustes=Botao(tela,"Ajustes");
+          var ponto=ajustes.PointToScreen(Point.Empty);
+          ajustes.PerformClick();Conferir(tela);
+          Console.WriteLine("Leitura {0:P0} curta {1}, ajustes {2}",zoom,normal,tela.Size);
+          Exigir(tela.Width==normal.Width&&tela.Height>normal.Height&&tela.Height<=310*zoom&&
+            ajustes.PointToScreen(Point.Empty)==ponto,"Ajustes deve crescer sem deslocar o botão.");
+          ajustes.PerformClick();Conferir(tela);
+          Exigir(tela.Size==normal&&ajustes.PointToScreen(Point.Empty)==ponto,
+            "Recolher os ajustes deve recuperar o tamanho e a posição.");
+          tela.Limpar();
+        }
+      }
+    }
     static void Comparar(){
       const string inicio="Café ☕\nàs dez em São Paulo.";
       const string outra="Café ☕\r\nàs onze em São Paulo.";
@@ -345,6 +370,7 @@ namespace Traduz {
         tela.Atualizar("A conexão com o provedor foi interrompida. Tente novamente depois de conferir a conexão.");
         Conferir(tela);tela.Limpar();
         tela.PrepararLista(dados,area,1,true);tela.Show();Conferir(tela);
+        Exigir(tela.Width<=480&&tela.Height<=area.Height,"Um trecho longo deve usar rolagem e respeitar o monitor.");
         caixa.Select(0,1);
         Exigir(caixa.Text==grande&&caixa.SelectionBackColor.ToArgb()==caixa.BackColor.ToArgb(),
           "Texto extenso deve manter o fundo normal sem reaproveitar destaques.");
@@ -548,6 +574,7 @@ namespace Traduz {
         TestarCopia();
         TestarConta(pasta);
         TestarPainel(pasta);
+        TamanhoLeitura();
         Comparar();
         ConferirIdiomas();
         TrocarIdiomas();

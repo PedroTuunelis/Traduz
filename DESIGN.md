@@ -16,13 +16,13 @@ colors:
 typography:
   frase:
     fontFamily: "Constantia"
-    fontSize: "26px"
+    fontSize: "22px"
   frase-compacta:
     fontFamily: "Constantia"
-    fontSize: "24px"
+    fontSize: "20px"
   leitura:
     fontFamily: "Constantia"
-    fontSize: "18px"
+    fontSize: "17px"
   rotulo:
     fontFamily: "Segoe UI"
     fontSize: "14px"
@@ -70,7 +70,7 @@ O botão principal baixa o ZIP portátil. O filme abre com controles e legendas 
 
 ## Layout
 
-A janela de leitura tem até 578 px lógicos de largura. Preserve a posição das ações ao abrir e recolher Ajustes. Idioma, tom e versão ocupam o topo. O texto vem antes da comparação. Na área inferior, destaque Copiar. No menu, dê espaço à tecla configurada mesmo que precise de outra linha.
+A janela de leitura parte de 432 px lógicos de largura. Textos longos usam 468 px e rolagem. A seleção de idioma e a correção usam 508 px. Reserve espaço extra quando o rótulo de conferência precisar. Preserve a posição do botão ao abrir e recolher Ajustes. Idioma, tom e versão ocupam o topo. O texto vem antes da comparação. Na área inferior, destaque Copiar. No menu, dê espaço à tecla configurada mesmo que precise de outra linha.
 
 ## Elevation & Depth
 

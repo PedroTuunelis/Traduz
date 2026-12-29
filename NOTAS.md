@@ -2,6 +2,10 @@
 
 [Português](#português) · [Guide](GUIA.md) · [Privacy](PRIVACIDADE.md)
 
+## Build 1.0.0.18
+
+- Short translations take up less screen space. Longer text can scroll. Opening and closing **Adjust** keeps the button in place, including on a larger secondary display.
+
 ## Build 1.0.0.17
 
 - Start with the language suggested by Windows and try two local examples before signing in. The tray menu includes **About Traduz**.
@@ -15,6 +19,10 @@ Since RC14, the interface follows Windows across 13 languages, with an English f
 Windows x64 and .NET Framework 4.8 are required. Real translations need internet and an eligible ChatGPT account and may consume credits. This build is unsigned. See the guide before updating and check [compatibility](https://github.com/PedroTuunelis/Traduz/blob/main/docs/COMPATIBILITY.md) for test coverage.
 
 ## Português
+
+### Compilação 1.0.0.18
+
+- Traduções curtas ocupam menos espaço na tela. Textos longos têm rolagem. O botão **Ajustes** fica no lugar ao abrir e recolher as opções, inclusive em um segundo monitor maior.
 
 ### Compilação 1.0.0.17
 

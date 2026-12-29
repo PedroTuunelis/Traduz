@@ -42,6 +42,8 @@ namespace Traduz {
   // A tradução automática e os botões preservam o foco do editor.
   // A abertura pelo menu permite navegar pelo teclado.
   internal sealed class Leitura:Form {
+    const int LarguraCurta=432, LarguraTexto=468, LarguraComparacao=508;
+    const int BotaoAjustes=88, BotaoCopiar=99, Intervalo=6;
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     readonly Timer vigia=new Timer{Interval=55},feedback=new Timer{Interval=1600},movimento=new Timer{Interval=16};
@@ -87,6 +89,7 @@ namespace Traduz {
     }
     bool Comparando{get{return Parcial||comparado.TextLength!=0;}}
     int topoAcoes,referencia,cabecalho,larguraLegenda,ultimaVersao;
+    int MargemLuz{get{return seletor!=null?topoAcoes:Math.Max(1,topoAcoes-(Comparando?comparado.Bottom:texto.Bottom));}}
     bool centralizada,abaixo;
     bool realce,corrigido;
     bool soltou,aberto,pendente,escSolto;
@@ -302,7 +305,7 @@ namespace Traduz {
         var t=pai.cores;if(t==null)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
         bool tela=Tipo!=0&&!pai.Recolhida;
-        if(tela)Visual.Cena(g,new Rectangle(-Left,-Top,pai.ClientSize.Width,pai.topoAcoes),t,pai.escala);
+        if(tela)Visual.Cena(g,new Rectangle(-Left,-Top,pai.ClientSize.Width,pai.topoAcoes),t,pai.escala,pai.MargemLuz);
         else g.Clear(t.bg);
 
         bool alto=SystemInformation.HighContrast,aceso=Enabled&&(dentro||pressionado);
@@ -490,8 +493,8 @@ namespace Traduz {
         // Reserve as duas bordas para que o aviso de cancelamento continue
         // à vista, inclusive se estiver no canto superior do monitor.
         local.Area.Inflate(0,-D(108));
-        int margem=D(14),w=Math.Min(D(578),local.Area.Width-2*margem);
-        int h=Math.Min(D(176),local.Area.Height-2*margem);
+        int margem=D(14),w=Math.Min(D(LarguraCurta),local.Area.Width-2*margem);
+        int h=Math.Min(D(116),local.Area.Height-2*margem);
         Bounds=local.Posicionar(w,h,margem);
         using(var p=Visual.Round(0,0,w,h,D(14)))Region=new Region(p);
       }
@@ -590,7 +593,7 @@ namespace Traduz {
         escrita=idioma;
         escala=zoom;
         var antigas=new[]{corpo,frase,compacta,rotulo,acao,pequena,destino,detalhe};
-        corpo=Escrita.Fonte(idioma,D(18));frase=Escrita.Fonte(idioma,D(26));compacta=Escrita.Fonte(idioma,D(24));
+        corpo=Escrita.Fonte(idioma,D(17));frase=Escrita.Fonte(idioma,D(22));compacta=Escrita.Fonte(idioma,D(20));
         destino=Visual.Titulo(D(15));rotulo=Visual.Face(D(14),false);detalhe=Visual.Face(D(13),false);
         acao=Visual.Face(D(14),true);pequena=Visual.Face(D(13),true);
         // O WinForms pode reter a instância antiga se dois fatores de escala
@@ -728,7 +731,7 @@ namespace Traduz {
       comparado.RightToLeft=Escrita.Direcao(idioma);
       comparado.ResetFont();
       if(fonteComparada!=null)fonteComparada.Dispose();
-      comparado.Font=fonteComparada=Escrita.Fonte(idioma,D(18));
+      comparado.Font=fonteComparada=Escrita.Fonte(idioma,D(17));
       comparado.Text=Campo.Normal(valor).Replace("\n","\r\n");
       comparado.Select(0,0);comparado.ClearUndo();
     }
@@ -758,7 +761,7 @@ namespace Traduz {
         Visual.Flags|TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl);
     }
     void Compor(string valor){
-      int maximo=Math.Min(D(578),area.Width-D(32))-D(76);
+      int maximo=Math.Min(D(LarguraTexto),area.Width-D(32))-D(44);
       centralizada=false;larguraLegenda=0;
       if(valor.Length<=384){
         foreach(var fonte in new[]{frase,compacta}){
@@ -774,7 +777,7 @@ namespace Traduz {
               if(tentativa.Width<=metade&&tentativa.Height<=bloco.Height)b=metade;else a=metade;
             }
           }
-          larguraLegenda=Math.Min(maximo,b+D(15));
+          larguraLegenda=Math.Min(maximo,(bloco.Height<=fonte.Height?bloco.Width:b)+D(15));
           return;
         }
       }
@@ -878,7 +881,7 @@ namespace Traduz {
         para.AccessibleName=UI.T("Idioma de destino")+" · "+para.Text;
         de.Font=para.Font=retraduzir.Font=pequena;
         int mudar=Math.Max(D(134),TextRenderer.MeasureText(retraduzir.Text,pequena,Size.Empty,Visual.Flags).Width+D(18));
-        mudar=Math.Min(mudar,largura-D(296));
+        mudar=Math.Min(mudar,largura-D(252));
         int campo=(largura-mudar-D(36))/2;
         y=copiarOriginal.Bottom+D(3);
         de.Bounds=new Rectangle(margem,y,campo,alturaOriginal);
@@ -906,7 +909,7 @@ namespace Traduz {
       cancelar.Visible=pendente;
       if(pendente)cancelar.Bounds=new Rectangle(margem+largura-D(112),fim,D(112),altura);
 
-      int intervalo=D(6),x=margem,metade=(largura-intervalo)/2;
+      int intervalo=D(Intervalo),x=margem,metade=(largura-intervalo)/2;
       if(corrigido){
         int terco=(largura-2*intervalo)/3;
         corrigir.Bounds=new Rectangle(x,fim,terco,altura);
@@ -916,8 +919,8 @@ namespace Traduz {
         copiarOriginal.Bounds=new Rectangle(x,fim,metade,altura);
         x=copiarOriginal.Right+intervalo;
       }else{
-        x=margem+largura-D(127);
-        if(ajustar)expandir.Bounds=new Rectangle(margem,fim,D(93),altura);
+        x=margem+largura-D(BotaoCopiar);
+        if(ajustar)expandir.Bounds=new Rectangle(margem,fim,D(BotaoAjustes),altura);
         if(verificar){
           int inicio=ajustar?expandir.Right+intervalo:margem;
           conferir.Bounds=new Rectangle(inicio,fim,x-intervalo-inicio,altura);
@@ -931,7 +934,9 @@ namespace Traduz {
                     int extraAjustes,bool ajustes,Point? fixar){
       int h=topoAcoes+topo+altura+baseRodape+extraAjustes;
       int y=topoAcoes+topo;
-      if(fixar.HasValue)abaixo=ajustes&&fixar.Value.Y-y-extraAjustes<area.Top+margem;
+      // MaxWindowTrackSize limita o tamanho, não a posição no monitor.
+      Rectangle monitor=ancora.Area;
+      if(fixar.HasValue)abaixo=ajustes&&fixar.Value.Y-y-extraAjustes<monitor.Top+margem;
       if((expandir.TabIndex<tons[0].TabIndex)!=(ajustes&&abaixo))Ordenar(ajustes&&abaixo);
       int acoes=y+(ajustes&&!abaixo?extraAjustes:0);
       Rodape(recuo,w-2*recuo,altura,acoes,ajustes);
@@ -939,8 +944,8 @@ namespace Traduz {
       Ajustes(recuo,w-2*recuo,tonsY,altura,alturaOriginal,ajustes);
       var pos=ancora.Posicionar(w,h,margem);
       if(fixar.HasValue){
-        pos.X=Math.Max(area.Left+margem,Math.Min(area.Right-margem-w,fixar.Value.X-expandir.Left));
-        pos.Y=Math.Max(area.Top+margem,Math.Min(area.Bottom-margem-h,fixar.Value.Y-acoes));
+        pos.X=Math.Max(monitor.Left+margem,Math.Min(monitor.Right-margem-w,fixar.Value.X-expandir.Left));
+        pos.Y=Math.Max(monitor.Top+margem,Math.Min(monitor.Bottom-margem-h,fixar.Value.Y-acoes));
       }
       Bounds=pos;
       using(var p=Visual.Round(0,0,w,h,D(14)))Region=new Region(p);
@@ -959,28 +964,38 @@ namespace Traduz {
         bool compacto=area.Height<D(String.IsNullOrEmpty(recado)?456:520),comparar=lista.Textos.Count>1;
         bool amostra=comparar&&!Comparando,ajustes=aberto&&!pendente&&!Comparando;
         comparado.Visible=Comparando;
-        int margem=D(compacto?8:16),w=Math.Min(D(578),area.Width-2*margem);
-        int x=D(compacto?19:25),largura=w-2*x;
-        int altura=D(compacto?34:41),piso=D(compacto?6:18),topo=D(compacto?5:10);
-        int alturaOriginal=ajustes&&!String.IsNullOrEmpty(lista.Original)?D(compacto?29:34):0;
+        int margem=D(compacto?8:16),x=D(16);
+        // Uma frase curta ocupa só a largura das ações. Uma comparação, um
+        // rótulo longo ou os controles de idioma podem pedir mais espaço.
+        int w=seletor!=null||corrigido?D(LarguraComparacao):
+          !centralizada||Comparando||comparar?D(LarguraTexto):Math.Max(D(LarguraCurta),larguraLegenda+D(44));
+        if(Reversivel&&!Comparando){
+          var legenda=UI.F("Conferir em {0}",Linguas.Texto(lista.Principal));
+          w=Math.Max(w,TextRenderer.MeasureText(legenda,acao).Width+
+            D(BotaoAjustes)+D(BotaoCopiar)+2*(D(Intervalo)+x)+D(6));
+        }
+        w=Math.Min(w,area.Width-2*margem);
+        int largura=w-2*x;
+        int altura=D(compacto?34:36),piso=D(compacto?6:10),topo=D(compacto?5:7);
+        int alturaOriginal=ajustes&&!String.IsNullOrEmpty(lista.Original)?D(compacto?29:31):0;
         int extras=alturaOriginal==0?0:(Linguas.Valido(idiomaPara)?2:1)*(alturaOriginal+D(3));
-        int extraAjustes=ajustes?altura+D(compacto?4:10)+extras:0;
+        int extraAjustes=ajustes?altura+D(compacto?4:6)+extras:0;
         int rodape=topo+altura+piso+extraAjustes;
-        cabecalho=D(compacto?44:55);Navegacao(w,x,comparar);
+        cabecalho=D(compacto?44:46);Navegacao(w,x,comparar);
         if(seletor!=null){MostrarIdiomas(w,margem,x,altura);return;}
 
         int aviso=String.IsNullOrEmpty(recado)?0:
           Math.Min(D(compacto&&!Comparando?46:88),Medida(recado,rotulo,largura).Height+D(compacto?7:14));
-        int resumo=amostra?D(compacto?34:51):0;
-        int entrada=D(compacto?6:centralizada?26:14);
+        int resumo=amostra?D(compacto?34:39):0;
+        int entrada=D(compacto?6:10);
         // A luz junto ao rodapé precisa terminar fora dos dois campos opacos.
-        int saida=compacto?D(8):!amostra&&aviso==0?D(35):D(centralizada?30:18);
-        int divisao=Comparando?D(compacto?32:39):0;
+        int saida=D(compacto?8:amostra||aviso!=0?12:18);
+        int divisao=Comparando?D(32):0;
         int livre=area.Height-2*margem-cabecalho-rodape-aviso-resumo-entrada-saida-divisao;
         int necessario=Comparando?Medir(comparado,largura):0;
-        int limite=Math.Min(livre-Math.Min(livre/2,necessario),D(Comparando?200:288));
+        int limite=Math.Min(livre-Math.Min(livre/2,necessario),D(Comparando?168:230));
 
-        int coluna=centralizada?larguraLegenda:largura;
+        int coluna=centralizada?Math.Min(largura,Math.Max(larguraLegenda,D(200))):largura;
         int medido=Medir(texto,coluna);
         int y=cabecalho+entrada;
         texto.Bounds=new Rectangle((w-coluna)/2,y,coluna,Math.Min(limite,Math.Max(texto.Font.Height+D(8),medido)));
@@ -991,10 +1006,6 @@ namespace Traduz {
           if(linhas==1)texto.Height=Math.Min(limite,texto.Font.Height+D(9));
           else if(linhas>1&&texto.Height<limite)
             texto.Height=Math.Min(limite,Math.Max(texto.Height,linhas*texto.Font.Height+D(8)));
-        }
-        if(centralizada&&!compacto&&!Comparando){
-          int folga=Math.Max(0,Math.Min(livre,D(136)-entrada-saida)-texto.Height);
-          texto.Top+=folga/2;saida+=folga-folga/2;
         }
         y=texto.Bottom+saida;
         comparacao.Visible=amostra;comparacao.Enabled=!pendente;
@@ -1008,7 +1019,7 @@ namespace Traduz {
           y=comparacao.Bottom;
         }
         if(Comparando){
-          int ht=Math.Min(Math.Min(livre-texto.Height,D(214)),Math.Max(comparado.Font.Height+D(8),necessario));
+          int ht=Math.Min(Math.Min(livre-texto.Height,D(174)),Math.Max(comparado.Font.Height+D(8),necessario));
           Dimensionar(comparado,new Rectangle(x,texto.Bottom+divisao,largura,ht),necessario);
           y=comparado.Bottom+saida;
         }
@@ -1019,7 +1030,7 @@ namespace Traduz {
       Invalidate(true);
     }
     void Cabecalho(Graphics g,TextFormatFlags flags){
-      int margem=D(25),meio=fechar.Top+fechar.Height/2;
+      int margem=D(16),meio=fechar.Top+fechar.Height/2;
       Visual.Selo(g,margem,meio-D(14),D(30));
       int x=margem+D(39),fim=(anterior.Visible?anterior.Left:recolher.Left)-D(6);
       string detalheTom=lista.Correcao?"":lista.Atual==0?UI.T(lista.TomInicial):Rotulo(lista.Atual);
@@ -1048,7 +1059,7 @@ namespace Traduz {
       if(lista==null||cores==null)return;
       var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
       var flags=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
-      if(!Recolhida)Visual.Cena(g,new Rectangle(0,0,Width,topoAcoes),cores,escala);
+      if(!Recolhida)Visual.Cena(g,new Rectangle(0,0,Width,topoAcoes),cores,escala,MargemLuz);
       using(var p=Visual.Round(escala/2,escala/2,Width-escala,Height-escala,D(Recolhida?12:14)))
       using(var pen=new Pen(Recolhida?cores.edge:cores.line,escala)){
         g.DrawPath(pen,p);

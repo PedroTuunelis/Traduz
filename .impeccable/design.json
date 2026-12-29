@@ -55,7 +55,7 @@
       "refersTo": "legenda",
       "description": "Mostra uma frase traduzida.",
       "html": "<div class=\"legenda\" lang=\"es\">¿Podemos hablar mañana?</div>",
-      "css": ".legenda { padding:32px 20px; background:#161215; color:#fff3e0; text-align:center; font:26px Constantia,serif }"
+      "css": ".legenda { padding:10px 16px 18px; background:#161215; color:#fff3e0; text-align:center; font:22px Constantia,serif }"
     },
     {
       "name": "Ação sobre vinho",
